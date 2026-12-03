@@ -5,6 +5,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Detalhes do pedido</title>
+  <script src="../../js/theme.js"></script>
+  <script src="../../js/motion.js" defer></script>
   <link rel="stylesheet" href="../../css/style.css">
 </head>
 
@@ -29,6 +31,21 @@
     <p id="detailsError" class="error" role="alert"></p>
     <p id="detailsStatus" class="muted small" role="status"></p>
     <div id="detailsContent" class="hidden">
+      <section id="statusSection" class="panel hidden">
+        <h2>Status do pedido</h2>
+        <form id="statusForm">
+          <div class="field"><label for="orderStatus">Status</label><select id="orderStatus">
+              <option value="pendente" disabled>Pendente</option><option value="em aberto">Em aberto</option><option value="concluido">Concluído</option>
+            </select></div>
+          <div id="statusDocumentFields" class="hidden">
+            <div class="field"><label for="statusDocumentType">Tipo de documento</label><select id="statusDocumentType">
+                <option value="">Selecione AF ou OS</option><option value="AF">AF - materiais</option><option value="OS">OS - serviços</option>
+              </select></div>
+            <div class="field"><label for="statusDocumentNumber">Número da AF/OS</label><input id="statusDocumentNumber" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80"><span class="field-hint">Somente dígitos; o ano é o da data do pedido.</span></div>
+          </div>
+          <div class="dialog-actions"><button class="btn btn-primary" type="submit">Atualizar status</button></div>
+        </form>
+      </section>
       <section id="deadlineSection" class="panel hidden">
         <h2>Prazo de entrega</h2>
         <form id="deadlineForm">
@@ -36,20 +53,27 @@
           <div class="dialog-actions"><button class="btn btn-primary" type="submit">Atualizar prazo</button></div>
         </form>
       </section>
-      <section class="panel detail-section">
-        <h2>Comentários</h2>
+      <button id="openComments" type="button" class="btn btn-primary comments-trigger" aria-controls="commentsDrawer" aria-expanded="false">Comentários</button>
+      <dialog id="commentsDrawer" class="dialog comments-drawer" aria-labelledby="commentsTitle">
+        <div class="dialog-head">
+          <h2 id="commentsTitle">Comentários</h2>
+          <button id="closeComments" type="button" class="icon-btn" aria-label="Fechar comentários">×</button>
+        </div>
         <p class="muted small">Mensagens visíveis aos usuários autorizados a acessar este pedido.</p>
         <div id="detailComments" class="comments-list" aria-live="polite"></div>
         <form id="commentForm"><label for="message">Nova mensagem</label><textarea id="message" rows="3"
             maxlength="2000" required></textarea>
+          <p id="commentError" class="error" role="alert"></p>
+          <p id="commentStatus" class="muted small" role="status"></p>
           <div class="dialog-actions"><button class="btn btn-primary" type="submit">Enviar mensagem</button></div>
         </form>
-      </section>
+      </dialog>
       <section class="panel detail-section">
         <h2>Notas fiscais</h2>
         <ul id="invoicesList"></ul>
-        <form id="invoiceForm" class="hidden"><label for="invoice">Adicionar nota fiscal (PDF ou XML, até 5
-            MB)</label><input id="invoice" type="file" accept=".pdf,.xml" required>
+        <form id="invoiceForm" class="hidden">
+          <div class="field"><label for="invoiceNumber">Número da nota fiscal</label><input id="invoiceNumber" type="text" maxlength="50" required></div>
+          <label for="invoice">Adicionar nota fiscal (PDF ou XML, até 5 MB)</label><input id="invoice" type="file" accept=".pdf,.xml" required>
           <div class="dialog-actions"><button class="btn btn-primary" type="submit">Enviar nota</button></div>
         </form>
       </section>
@@ -57,7 +81,10 @@
   </main>
   <script src="../../config/config.js"></script>
   <script src="../../js/order-data.js"></script>
+  <script src="../../js/department-data.js"></script>
   <script src="../../js/auth-ui.js"></script>
+  <script src="../../js/comments-drawer.js"></script>
+  <script src="../../js/comment-ui.js"></script>
   <script src="../../js/pedido.js"></script>
 </body>
 

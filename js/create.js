@@ -6,6 +6,11 @@
   const editingId = new URLSearchParams(location.search).get("id");
   let codeGenerationSequence = 0;
   let newComments = [];
+  let currentUser;
+  let linkedOrder = true;
+  let availableItems = [];
+  let availabilitySequence = 0;
+  let editingOrder = null;
 
   const localDate = () => {
     const now = new Date();
@@ -120,6 +125,27 @@
       <td class="line-delivered">${money(item.valor_entregue ?? deliveredQuantity * price)}</td>
       <td class="line-open">${money(item.valor_aberto ?? Math.max(0, quantity - deliveredQuantity) * price)}</td>
       <td><div class="item-actions"><button type="button" class="complete-item" aria-label="Marcar item como entregue" title="Marcar entrega completa">✓</button><button type="button" class="remove-item" aria-label="Remover item" title="Remover item">×</button></div></td>`;
+    if (linkedOrder) {
+      const description = row.querySelector(".item-description");
+      description.type = "hidden";
+      description.required = false;
+      const select = document.createElement("select");
+      select.className = "item-catalog";
+      select.required = true;
+      select.setAttribute("aria-label", "Item da licitação");
+      select.appendChild(new Option("Selecione um item", ""));
+      availableItems.forEach((candidate) => {
+        const previousQuantity = editingOrder?.itens.find((old) => old.catalogItemId === candidate.itemId)?.quantidade || 0;
+        select.appendChild(new Option(`${candidate.description} (${candidate.unit}) — saldo: ${candidate.available + previousQuantity}`, candidate.itemId));
+      });
+      if (item.catalogItemId) select.value = item.catalogItemId;
+      select.addEventListener("change", () => {
+        const selected = availableItems.find((candidate) => candidate.itemId === select.value);
+        description.value = selected ? selected.description : "";
+      });
+      description.before(select);
+      row.querySelector(".item-quantity").step = "0.001";
+    }
     $("itemsBody").appendChild(row);
     row.querySelectorAll("input").forEach((input) => input.addEventListener("input", updateTotal));
     row.querySelector(".complete-item").addEventListener("click", () => {
@@ -164,31 +190,13 @@
   };
   const renderComments = (comments) => {
     const list = $("commentsList");
-    list.replaceChildren();
-    if (!comments.length) {
-      const empty = document.createElement("p");
-      empty.className = "comments-empty";
-      empty.textContent = "Nenhum comentário registrado.";
-      list.appendChild(empty);
-      return;
-    }
-    comments.forEach((comment) => {
-      const entry = document.createElement("article");
-      entry.className = "comment";
-      const date = document.createElement("time");
-      date.dateTime = comment.data;
-      date.textContent = `${comment.autor ? comment.autor + " · " : ""}${new Date(comment.data).toLocaleString("pt-BR")}`;
-      const text = document.createElement("p");
-      text.textContent = comment.texto;
-      entry.append(date, text);
-      list.appendChild(entry);
-    });
+    window.CommentUI.render(list, comments, "Nenhum comentário registrado.");
     list.scrollTop = list.scrollHeight;
   };
   const addComment = () => {
     const text = $("commentText").value.trim();
     if (!text) return;
-    newComments.push({ texto: text, data: new Date().toISOString() });
+    newComments.push({ texto: text, autor: currentUser.username, autor_nome: currentUser.displayName, autor_tipo: currentUser.role, data: new Date().toISOString() });
     $("commentText").value = "";
     const existing = orders.find((order) => order.id === editingId);
     renderComments([...(existing ? existing.comentarios : []), ...newComments]);
@@ -202,9 +210,50 @@
     $("supplierCode").value = order.codigo_fornecedor || "";
     $("copySupplierCode").disabled = !order.codigo_fornecedor;
     $("afNumber").value = order.AF;
+    $("documentType").value = order.tipo_documento;
     $("itemsBody").innerHTML = "";
     order.itens.forEach(addItemRow);
     renderComments(order.comentarios);
+  };
+  const refreshAvailability = async () => {
+    const sequence = ++availabilitySequence;
+    availableItems = [];
+    $("itemsBody").replaceChildren();
+    updateTotal();
+    const tenderId = $("orderTender").value;
+    const departmentId = $("orderDepartment").value;
+    if (!tenderId || !departmentId) {
+      $("availabilityStatus").textContent = "Selecione a licitação e o departamento para escolher os itens.";
+      return;
+    }
+    $("availabilityStatus").textContent = "Consultando saldos...";
+    try {
+      const result = await request(`/api/tenders/${encodeURIComponent(tenderId)}/availability?departmentId=${encodeURIComponent(departmentId)}`, { auth: true });
+      if (sequence !== availabilitySequence) return;
+      availableItems = result;
+      $("availabilityStatus").textContent = result.length ? "O saldo é conferido novamente ao salvar." : "Não há itens com limite para este departamento.";
+      if (editingOrder) setFormOrder(editingOrder);
+      else if (result.length) addItemRow();
+    } catch (error) {
+      if (sequence === availabilitySequence) $("availabilityStatus").textContent = error.message;
+    }
+  };
+  const initializeCatalog = async (user, order) => {
+    const [tenders, departments] = await Promise.all([
+      request("/api/tenders", { auth: true }), window.DepartmentData.load()
+    ]);
+    $("orderTender").replaceChildren(new Option("Selecione uma licitação", ""), ...tenders.map((tender) => new Option(tender.name, tender.id)));
+    const allowed = user.role === "solicitador" ? departments.filter((department) => user.departmentIds.includes(department.id)) : departments;
+    $("orderDepartment").replaceChildren(new Option("Selecione um departamento", ""), ...allowed.map((department) => new Option(department.name, department.id)));
+    $("orderTender").required = true;
+    $("orderDepartment").required = true;
+    if (order) {
+      $("orderTender").value = order.tenderId;
+      $("orderDepartment").value = order.departmentId;
+      $("orderTender").disabled = true;
+      $("orderDepartment").disabled = true;
+    }
+    await refreshAvailability();
   };
   window.addEventListener("authchange", () => {
     if (!sessionStorage.getItem("kova_token")) {
@@ -220,28 +269,35 @@
     }
     try {
       const user = await request("/api/me", { auth: true });
+      currentUser = user;
       sessionStorage.setItem("kova_user", user.username);
       sessionStorage.setItem("kova_role", user.role);
       window.dispatchEvent(new Event("authchange"));
-      if (!(editingId ? user.role === "comprador" : ["solicitador", "comprador"].includes(user.role))) {
+      if (!(editingId ? ["comprador", "administrador"].includes(user.role) : ["solicitador", "comprador", "administrador"].includes(user.role))) {
         $("accessMessage").textContent = editingId
           ? "Somente compradores podem editar pedidos."
           : "Somente compradores e solicitadores podem criar pedidos.";
         return;
       }
-      if (!editingId) {
-        $("orderDate").value = localDate();
-        $("deliveryDeadline").value = estimateDeadline($("orderDate").value);
-        addItemRow();
-        renderComments([]);
-      }
       if (editingId) orders = await loadOrders();
       if (editingId) {
         const order = orders.find((candidate) => candidate.id === editingId);
         if (!order) throw new Error(`O pedido ${editingId} não foi encontrado.`);
-        $("pageTitle").textContent = `Editar ${order.id}`;
+        editingOrder = order;
+        linkedOrder = Boolean(order.tenderId);
+        $("pageTitle").textContent = `Editar ${window.OrderData.orderLabel(order)}`;
         $("submitOrder").textContent = "Salvar alterações";
-        setFormOrder(order);
+        if (linkedOrder) await initializeCatalog(user, order);
+        else {
+          $("tenderField").hidden = true;
+          $("orderDepartmentField").hidden = true;
+          setFormOrder(order);
+        }
+      } else {
+        $("orderDate").value = localDate();
+        $("deliveryDeadline").value = estimateDeadline($("orderDate").value);
+        renderComments([]);
+        await initializeCatalog(user);
       }
       $("accessMessage").classList.add("hidden");
       $("createPanel").classList.remove("hidden");
@@ -250,7 +306,16 @@
     }
   };
 
-  $("addItemBtn").addEventListener("click", () => addItemRow());
+  $("orderTender").addEventListener("change", refreshAvailability);
+  $("orderDepartment").addEventListener("change", refreshAvailability);
+  $("addItemBtn").addEventListener("click", () => {
+    if (linkedOrder && !availableItems.length) {
+      $("formError").textContent = "Selecione uma licitação e um departamento com itens disponíveis.";
+      return;
+    }
+    $("formError").textContent = "";
+    addItemRow();
+  });
   $("addCommentBtn").addEventListener("click", addComment);
   $("orderForm").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -260,6 +325,7 @@
       addComment();
       const items = [...$("itemsBody").rows].map((row, index) => ({
         codigo: index + 1,
+        ...(linkedOrder ? { catalogItemId: row.querySelector(".item-catalog").value } : {}),
         descricao: row.querySelector(".item-description").value.trim(),
         quantidade: Number(row.querySelector(".item-quantity").value),
         quantidade_entregue: Number(row.querySelector(".item-delivered").value),
@@ -292,12 +358,14 @@
         fornecedor: supplierName,
         codigo_fornecedor: supplierCode,
         AF: $("afNumber").value.trim(),
+        tipo_documento: $("documentType").value,
+        ...(linkedOrder ? { tenderId: $("orderTender").value, departmentId: $("orderDepartment").value } : {}),
         novos_comentarios: newComments.map((comment) => comment.texto),
         itens: items
       };
       if (!order.data || !order.descricao || !order.fornecedor) throw new Error("Informe a data, a descrição e o fornecedor.");
       const saved = await saveOrder(order, editingId);
-      window.alert(`Pedido ${saved.id} salvo com sucesso.`);
+      window.alert(`Pedido ${window.OrderData.orderLabel(saved)} salvo com sucesso.`);
       if (editingId) {
         window.location.href = "pedidos.html";
       } else {
@@ -309,9 +377,11 @@
         $("copySupplierCode").disabled = true;
         $("copyCodeStatus").textContent = "";
         $("itemsBody").innerHTML = "";
+        updateTotal();
         newComments = [];
         renderComments([]);
-        addItemRow();
+        availableItems = [];
+        $("availabilityStatus").textContent = "Selecione a licitação e o departamento para escolher os itens.";
       }
     } catch (error) {
       $("formError").textContent = error.message || "Não foi possível salvar o pedido.";

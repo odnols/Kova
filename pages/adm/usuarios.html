@@ -6,6 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101827">
   <title>Cadastros pendentes - Pedidos</title>
+  <script src="../../js/theme.js"></script>
+  <script src="../../js/motion.js" defer></script>
   <link rel="stylesheet" href="../../css/style.css">
 </head>
 
@@ -32,7 +34,12 @@
       <p>Confirme o nome e, para fornecedores, o vínculo com o código informado por um canal confiável. Conhecer o
         código não comprova a identidade.</p>
     </div>
-    <section class="panel">
+    <nav class="admin-tabs" aria-label="Guias administrativas">
+      <a class="btn btn-secondary" href="cadastros.html">Licitações e cadastros</a>
+      <a class="btn btn-secondary" href="usuarios.html" aria-current="page">Usuários</a>
+    </nav>
+    <section class="panel registration-panel">
+      <h2>Solicitações</h2>
       <p id="registrationError" class="error" role="alert"></p>
       <p id="registrationStatus" class="muted" role="status"></p>
       <div id="registrationsList" aria-live="polite"></div>
@@ -40,6 +47,7 @@
   </main>
   <script src="../../config/config.js"></script>
   <script src="../../js/order-data.js"></script>
+  <script src="../../js/department-data.js"></script>
   <script src="../../js/auth-ui.js"></script>
   <script src="../../js/usuarios.js"></script>
 </body>

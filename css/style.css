@@ -16,7 +16,8 @@
 
 body {
     margin: 0;
-    min-height: 100vh
+    min-height: 100vh;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23grain)' opacity='.07'/%3E%3C/svg%3E")
 }
 
 .hidden {
@@ -72,6 +73,18 @@ body {
     text-decoration: none;
     font-size: 12px;
     font-weight: 600
+}
+
+.theme-toggle {
+    border: 0;
+    background: transparent;
+    font-family: inherit;
+    cursor: pointer
+}
+
+.theme-toggle:focus-visible {
+    outline: 2px solid #a9bdff;
+    outline-offset: 2px
 }
 
 .nav-link:hover,
@@ -662,7 +675,8 @@ input {
     font: 13px 'DM Sans', sans-serif
 }
 
-.field input {
+.field input,
+.field select {
     width: 100%;
     height: 41px;
     border: 1px solid #dfe5ed;
@@ -671,7 +685,8 @@ input {
     outline: none
 }
 
-.field input:focus {
+.field input:focus,
+.field select:focus {
     border-color: #7c98f8;
     box-shadow: 0 0 0 3px #315ee812
 }
@@ -735,6 +750,55 @@ input {
     gap: 8px
 }
 
+.registration-panel {
+    margin-top: 20px
+}
+
+.department-form {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 18px
+}
+
+.department-form .field {
+    flex: 1 1 220px
+}
+
+.department-field {
+    min-width: 0;
+    padding: 0;
+    border: 0
+}
+
+.department-field legend {
+    font-size: 12px;
+    font-weight: 600;
+    color: #46546a
+}
+
+.department-options {
+    display: grid;
+    gap: 8px;
+    max-height: 180px;
+    overflow: auto;
+    margin-top: 9px
+}
+
+.department-options label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0
+}
+
+.department-options input[type="checkbox"] {
+    width: auto;
+    height: auto;
+    flex: none
+}
+
 .dialog-head {
     display: flex;
     justify-content: space-between;
@@ -778,7 +842,8 @@ input {
 }
 
 .items-heading h3 {
-    font: 700 14px Manrope;
+    font: 600 12px Arial, sans-serif;
+    color: #46546a;
     margin: 0 0 4px
 }
 
@@ -870,6 +935,15 @@ input {
     width: min(760px, calc(100% - 28px))
 }
 
+.status-dialog {
+    width: min(410px, calc(100% - 28px))
+}
+
+.status-dialog .field,
+#statusDocumentFields .field {
+    margin-top: 16px
+}
+
 .json-content {
     background: #111b2b;
     color: #d7e4f5;
@@ -904,10 +978,7 @@ input {
 }
 
 .order-editor {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 260px;
-    gap: 22px;
-    align-items: start
+    min-width: 0
 }
 
 .order-fields {
@@ -974,17 +1045,30 @@ input {
     font-weight: 700
 }
 
-.comments-panel {
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: #f8faff;
-    padding: 16px;
-    min-width: 0
+.comments-trigger {
+    position: fixed;
+    right: 0;
+    top: 50%;
+    z-index: 20;
+    transform: translateY(-50%);
+    writing-mode: vertical-rl;
+    border-radius: 9px 0 0 9px;
+    padding: 14px 10px
 }
 
-.comments-panel h3 {
-    margin: 0 0 6px;
-    font-size: 14px
+.comments-trigger:hover {
+    transform: translateY(-50%)
+}
+
+.comments-drawer {
+    position: fixed;
+    inset: 0 0 0 auto;
+    margin: 0;
+    width: min(420px, 100%);
+    max-width: 100%;
+    height: 100vh;
+    max-height: 100vh;
+    border-radius: 0
 }
 
 .comments-list {
@@ -1009,9 +1093,15 @@ input {
     padding: 10px
 }
 
+.comment-system {
+    background: #eff5ff;
+    border-color: #dbe8ff
+}
+
 .comment time {
     color: var(--muted);
-    font-size: 10px
+    font-size: 10px;
+    overflow-wrap: anywhere
 }
 
 .comment p {
@@ -1022,7 +1112,7 @@ input {
     overflow-wrap: anywhere
 }
 
-.comments-panel textarea {
+.comments-drawer textarea {
     display: block;
     width: 100%;
     resize: vertical;
@@ -1032,7 +1122,7 @@ input {
     font: 13px Arial, sans-serif
 }
 
-.comments-panel .btn {
+.comments-drawer > .btn {
     margin-top: 8px
 }
 
@@ -1041,7 +1131,8 @@ input {
 }
 
 .detail-section h2,
-#deadlineSection h2 {
+#deadlineSection h2,
+#statusSection h2 {
     font-size: 16px;
     margin: 0 0 12px
 }
@@ -1065,9 +1156,258 @@ input {
     margin: 8px 0
 }
 
-@media(max-width:1000px) {
-    .order-editor {
-        grid-template-columns: 1fr
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    color: #e5eaf4;
+    background: #0c1320;
+    --navy: #080f1c;
+    --blue: #466de9;
+    --muted: #a4b2c7;
+    --line: #334159
+}
+
+[data-theme="dark"] .panel,
+[data-theme="dark"] .stat-card,
+[data-theme="dark"] .supplier-summary,
+[data-theme="dark"] .supplier-card,
+[data-theme="dark"] .dialog,
+[data-theme="dark"] .comment {
+    background: #182436;
+    border-color: var(--line);
+    color: #e5eaf4;
+    box-shadow: 0 4px 18px #00000020
+}
+
+[data-theme="dark"] .comment-system {
+    background: #1c3045;
+    border-color: #365a78
+}
+
+[data-theme="dark"] .page-heading h1,
+[data-theme="dark"] .stat-card strong,
+[data-theme="dark"] .dialog-head h2,
+[data-theme="dark"] .supplier-summary-heading h2,
+[data-theme="dark"] .supplier-card-head h3,
+[data-theme="dark"] .supplier-order-meta strong,
+[data-theme="dark"] .supplier-card-totals strong,
+[data-theme="dark"] .order-description,
+[data-theme="dark"] .order-financial strong,
+[data-theme="dark"] .order-total strong,
+[data-theme="dark"] .empty-state strong {
+    color: #e5eaf4
+}
+
+[data-theme="dark"] .stat-label,
+[data-theme="dark"] .stat-foot,
+[data-theme="dark"] .field-hint,
+[data-theme="dark"] .eyebrow,
+[data-theme="dark"] .order-meta,
+[data-theme="dark"] .order-financial,
+[data-theme="dark"] .supplier-order-meta > span,
+[data-theme="dark"] .supplier-card-totals,
+[data-theme="dark"] #invoicesList {
+    color: #a4b2c7
+}
+
+[data-theme="dark"] label,
+[data-theme="dark"] .items-heading h3,
+[data-theme="dark"] .supplier-search-field label,
+[data-theme="dark"] .supplier-status-field label,
+[data-theme="dark"] .department-field legend {
+    color: #c4cfdf
+}
+
+[data-theme="dark"] input:not([type="checkbox"]),
+[data-theme="dark"] select,
+[data-theme="dark"] textarea {
+    background: #101b2b;
+    border-color: #40506a;
+    color: #edf2fb
+}
+
+[data-theme="dark"] input::placeholder,
+[data-theme="dark"] textarea::placeholder {
+    color: #a0afc4
+}
+
+[data-theme="dark"] .search-box input {
+    background: transparent
+}
+
+[data-theme="dark"] .btn-secondary,
+[data-theme="dark"] .action-btn,
+[data-theme="dark"] .icon-btn {
+    background: #2a3950;
+    border-color: #40506a;
+    color: #d3def1
+}
+
+[data-theme="dark"] .btn-ghost {
+    color: #bdcbe0
+}
+
+[data-theme="dark"] .action-btn:hover,
+[data-theme="dark"] .action-btn:disabled {
+    background: #354765;
+    color: #dbe6ff
+}
+
+[data-theme="dark"] .notice {
+    background: #1b2b47;
+    border-color: #3b5683;
+    color: #cfddf8
+}
+
+[data-theme="dark"] .summary-total {
+    background: #1d3152;
+    border-color: #405d8e
+}
+
+[data-theme="dark"] .summary-total strong,
+[data-theme="dark"] .order-number,
+[data-theme="dark"] .supplier-code strong {
+    color: #abc2ff
+}
+
+[data-theme="dark"] .summary-delivered {
+    background: #193c34;
+    border-color: #326d58
+}
+
+[data-theme="dark"] .summary-delivered strong {
+    color: #9ce0b8
+}
+
+[data-theme="dark"] .summary-open {
+    background: #413421;
+    border-color: #806334
+}
+
+[data-theme="dark"] .summary-open strong {
+    color: #f3cf86
+}
+
+[data-theme="dark"] .supplier-card.overdue {
+    background: #44252c;
+    border-color: #9b5964
+}
+
+[data-theme="dark"] .status-pill {
+    background: #49391e;
+    color: #f3cf86
+}
+
+[data-theme="dark"] .status-pill.concluido,
+[data-theme="dark"] .complete-item {
+    background: #204638;
+    color: #a3e6ba
+}
+
+[data-theme="dark"] .remove-item {
+    background: #532b34;
+    color: #ffc0c7
+}
+
+[data-theme="dark"] .error {
+    color: #ff9a9a
+}
+
+[data-theme="dark"] .items-table th {
+    background: #26354a;
+    color: #b8c5d8
+}
+
+[data-theme="dark"] .items-table td,
+[data-theme="dark"] .order-row {
+    border-color: var(--line)
+}
+
+[data-theme="dark"] main a:not(.btn):not(.action-btn),
+[data-theme="dark"] .dialog a {
+    color: #b1c6ff
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    :root,
+    body,
+    .topbar,
+    .panel,
+    .stat-card,
+    .notice,
+    .supplier-summary,
+    .supplier-card,
+    .dialog,
+    .comment,
+    .order-row,
+    .btn,
+    .action-btn,
+    .status-pill,
+    .icon-btn,
+    .items-table th,
+    .items-table td,
+    input,
+    select,
+    textarea,
+    label,
+    h1,
+    h2,
+    h3,
+    p,
+    strong,
+    span {
+        transition: background-color .25s ease, color .25s ease, border-color .25s ease, box-shadow .25s ease
+    }
+
+    .btn {
+        transition: background-color .25s ease, color .25s ease, box-shadow .25s ease, transform .15s ease, filter .15s ease
+    }
+
+    .login-dialog.dialog-resizing {
+        transition: height .3s ease, background-color .25s ease, color .25s ease, box-shadow .25s ease
+    }
+
+    .reveal-pending {
+        opacity: 0;
+        transform: translateY(12px);
+        transition: opacity .4s ease, transform .4s ease, background-color .25s ease, color .25s ease, border-color .25s ease, box-shadow .25s ease
+    }
+
+    .reveal-pending.reveal-visible {
+        opacity: 1;
+        transform: none
+    }
+
+    .dialog[open] {
+        animation: dialog-rise .3s ease both
+    }
+
+    .comments-drawer[open] {
+        animation: drawer-enter .3s ease both
+    }
+
+    .dialog[open]::backdrop {
+        animation: backdrop-fade .3s ease both
+    }
+}
+
+@keyframes dialog-rise {
+    from { opacity: 0; transform: translateY(12px) }
+    to { opacity: 1; transform: translateY(0) }
+}
+
+@keyframes backdrop-fade {
+    from { opacity: 0 }
+    to { opacity: 1 }
+}
+
+@keyframes drawer-enter {
+    from { opacity: 0; transform: translateX(24px) }
+    to { opacity: 1; transform: translateX(0) }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .btn:hover {
+        transform: none
     }
 }
 
@@ -1218,4 +1558,22 @@ input {
         padding: 19px
     }
 
+}
+.admin-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.tender-item {
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  padding: 1rem;
+  margin: 1rem 0;
+}
+
+.items-table select {
+  width: 100%;
+  min-width: 180px;
 }

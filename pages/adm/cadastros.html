@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>Cadastros - Pedidos</title>
+  <script src="../../js/theme.js"></script>
+  <script src="../../js/motion.js" defer></script>
+  <link rel="stylesheet" href="../../css/style.css">
+</head>
+
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../index.html"><span class="brand-mark">P</span><span>Pedidos</span></a>
+    <nav class="main-nav" aria-label="Navegação principal">
+      <a class="nav-link" href="../../index.html">Início</a>
+      <a class="nav-link" href="../pedidos/pedidos.html">Consultar pedidos</a>
+      <a class="nav-link create-link" href="../pedidos/criar.html">Criar pedido</a>
+      <a id="authButton" class="nav-link" href="#login">Entrar</a>
+    </nav>
+  </header>
+  <main class="container">
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow">ADMINISTRAÇÃO</p>
+        <h1>Cadastros</h1>
+        <p class="muted">Configure as licitações e os dados utilizados nos pedidos.</p>
+      </div>
+    </div>
+    <p id="catalogAccess" class="notice" role="status">Verificando acesso...</p>
+    <div id="catalogPanel" hidden>
+      <nav class="admin-tabs" aria-label="Guias de cadastros">
+        <button type="button" class="btn btn-secondary" data-tab="tenders">Licitações</button>
+        <button type="button" class="btn btn-secondary" data-tab="items">Itens</button>
+        <button type="button" class="btn btn-secondary" data-tab="units">Unidades de medida</button>
+        <button type="button" class="btn btn-secondary" data-tab="departments">Departamentos</button>
+        <a class="btn btn-secondary" href="usuarios.html">Usuários</a>
+      </nav>
+      <p id="catalogError" class="error" role="alert"></p>
+      <section id="tab-tenders" class="panel">
+        <h2>Licitações</h2>
+        <p class="muted">Informe o total de cada item e os limites individuais dos departamentos.</p>
+        <form id="tenderForm">
+          <div class="field"><label for="tenderName">Identificação da licitação</label><input id="tenderName"
+              minlength="2" maxlength="120" required></div>
+          <div id="tenderItems"></div>
+          <div class="dialog-actions">
+            <button type="button" id="addTenderItem" class="btn btn-secondary">Adicionar item</button>
+            <button type="submit" class="btn btn-primary">Salvar licitação</button>
+            <button type="button" id="cancelTender" class="btn btn-secondary" hidden>Cancelar edição</button>
+          </div>
+        </form>
+        <p id="tenderStatus" class="muted" role="status"></p>
+        <div id="tenderList"></div>
+      </section>
+      <section id="tab-items" class="panel" hidden>
+        <h2>Itens</h2>
+        <form id="itemForm" class="department-form">
+          <div class="field"><label for="itemName">Descrição</label><input id="itemName" minlength="2" maxlength="120"
+              required></div>
+          <div class="field"><label for="itemUnit">Unidade de medida</label><select id="itemUnit" required></select>
+          </div>
+          <button class="btn btn-primary btn-small" type="submit">Adicionar</button>
+        </form>
+        <p id="itemStatus" class="muted" role="status"></p>
+        <div id="itemList"></div>
+      </section>
+      <section id="tab-units" class="panel" hidden>
+        <h2>Unidades de medida</h2>
+        <form id="unitForm" class="department-form">
+          <div class="field"><label for="unitName">Nome ou sigla</label><input id="unitName" minlength="1"
+              maxlength="120" required></div>
+          <button class="btn btn-primary btn-small" type="submit">Adicionar</button>
+        </form>
+        <p id="unitStatus" class="muted" role="status"></p>
+        <div id="unitList"></div>
+      </section>
+      <section id="tab-departments" class="panel" hidden>
+        <div id="departmentAdminPanel" hidden>
+          <h2>Departamentos</h2>
+          <p class="muted">Departamentos vinculados a usuários ou licitações não podem ser excluídos.</p>
+          <form id="departmentForm" class="department-form">
+            <div class="field"><label for="departmentName">Nome do departamento</label><input id="departmentName"
+                minlength="2" maxlength="120" required></div>
+            <button id="saveDepartment" class="btn btn-primary btn-small" type="submit">Adicionar</button>
+            <button id="cancelDepartment" class="btn btn-secondary btn-small hidden" type="button">Cancelar
+              edição</button>
+          </form>
+          <p id="departmentError" class="error" role="alert"></p>
+          <p id="departmentStatus" class="muted" role="status"></p>
+          <div id="departmentList"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script src="../../config/config.js"></script>
+  <script src="../../js/order-data.js"></script>
+  <script src="../../js/department-data.js"></script>
+  <script src="../../js/auth-ui.js"></script>
+  <script src="../../js/departamentos.js"></script>
+  <script src="../../js/cadastros.js"></script>
+</body>
+
+</html>

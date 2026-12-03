@@ -6,6 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101827">
   <title>Criar pedido</title>
+  <script src="../../js/theme.js"></script>
+  <script src="../../js/motion.js" defer></script>
   <link rel="stylesheet" href="../../css/style.css">
 </head>
 
@@ -39,6 +41,8 @@
         <div class="order-editor">
           <div class="order-fields">
             <div class="form-grid">
+              <div id="tenderField" class="field"><label for="orderTender">Licitação</label><select id="orderTender"><option value="">Selecione uma licitação</option></select></div>
+              <div id="orderDepartmentField" class="field"><label for="orderDepartment">Departamento</label><select id="orderDepartment"><option value="">Selecione um departamento</option></select></div>
               <div class="field"><label for="orderDate">Data</label><input id="orderDate" type="date" required></div>
               <div class="field"><label for="orderDescription">Descrição do pedido</label><input id="orderDescription"
                   type="text" maxlength="180" placeholder="Ex.: Aquisição de materiais" required></div>
@@ -56,13 +60,17 @@
                   CPF/CNPJ normalizado. Não é anonimização; prefira CNPJ quando os pedidos forem públicos.</span><span
                   id="copyCodeStatus" class="field-hint" role="status"></span>
               </div>
-              <div class="field"><label for="afNumber">Número da AF/OS</label><input id="afNumber" type="text"
-                  maxlength="80" placeholder="Ex.: 0000"></div>
+              <div class="field"><label for="documentType">Tipo de documento</label><select id="documentType" required>
+                  <option value="">Selecione AF ou OS</option><option value="AF">AF - materiais</option><option value="OS">OS - serviços</option>
+                </select></div>
+              <div class="field"><label for="afNumber">Número da AF/OS (opcional)</label><input id="afNumber" type="text"
+                  inputmode="numeric" pattern="[0-9]+" maxlength="80" placeholder="Ex.: 8235"><span class="field-hint">Somente dígitos. O ano será o da data do pedido; se o número ficar vazio, o comprador deverá preenchê-lo ao liberar o pedido.</span></div>
               <div class="field"><label for="deliveryDeadline">Prazo para entrega</label><input id="deliveryDeadline"
                   type="date" required><span class="field-hint">Estimado em 7 dias úteis após a data do pedido, sem
                   feriados nacionais. Você pode alterar o prazo; mudar a data do pedido recalcula a estimativa.</span>
               </div>
             </div>
+            <p id="availabilityStatus" class="field-hint" role="status"></p>
             <div class="items-heading">
               <div>
                 <h3>Itens do pedido</h3>
@@ -97,15 +105,19 @@
                   id="formOpen">R$ 0,00</strong></article>
             </div>
           </div>
-          <aside class="comments-panel" aria-labelledby="commentsTitle">
-            <h3 id="commentsTitle">Comentários</h3>
+          <button id="openComments" type="button" class="btn btn-primary comments-trigger" aria-controls="commentsDrawer" aria-expanded="false">Comentários</button>
+          <dialog id="commentsDrawer" class="dialog comments-drawer" aria-labelledby="commentsTitle">
+            <div class="dialog-head">
+              <h2 id="commentsTitle">Comentários</h2>
+              <button id="closeComments" type="button" class="icon-btn" aria-label="Fechar comentários">×</button>
+            </div>
             <p class="muted small">Registre observações sobre o pedido. Os comentários são salvos junto com o pedido.
             </p>
             <div id="commentsList" class="comments-list" aria-live="polite"></div>
             <label for="commentText">Novo comentário</label>
             <textarea id="commentText" maxlength="2000" rows="3" placeholder="Escreva um comentário"></textarea>
             <button id="addCommentBtn" type="button" class="btn btn-secondary btn-small">Adicionar comentário</button>
-          </aside>
+          </dialog>
         </div>
         <p id="formError" class="error" role="alert"></p>
         <div class="dialog-actions"><button id="submitOrder" class="btn btn-primary" type="submit">Salvar
@@ -116,7 +128,10 @@
   <div id="toast" class="toast" role="status"></div>
   <script src="../../config/config.js"></script>
   <script src="../../js/order-data.js"></script>
+  <script src="../../js/department-data.js"></script>
   <script src="../../js/auth-ui.js"></script>
+  <script src="../../js/comments-drawer.js"></script>
+  <script src="../../js/comment-ui.js"></script>
   <script src="../../js/create.js"></script>
 </body>
 

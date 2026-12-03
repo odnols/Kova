@@ -2,6 +2,13 @@
   "use strict";
   const roundMoney = (value) => Number(value.toFixed(2));
   const money = (value) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value) || 0);
+  const dateFormatter = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "long", year: "numeric", timeZone: "UTC" });
+  const formatDate = (value) => {
+    if (!value) return "Não informado";
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00Z`) : new Date(NaN);
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return "Data inválida";
+    return dateFormatter.format(date);
+  };
   const localDate = () => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -24,10 +31,17 @@
       throw new Error("Há um pedido inválido no arquivo de dados.");
     }
     const statusValue = String(order.status || "").toLocaleLowerCase("pt-BR");
-    const status = ["concluido", "concluído"].includes(statusValue) ? "concluido" : "em aberto";
+    const status = ["concluido", "concluído"].includes(statusValue) ? "concluido" : statusValue === "pendente" ? "pendente" : "em aberto";
     const supplierCode = String(order.codigo_fornecedor || "").toLowerCase();
     if (supplierCode && !/^[0-9a-f]{16}$/.test(supplierCode)) {
       throw new Error(`O pedido ${order.id} tem um código de fornecedor inválido. Use os primeiros 16 caracteres hexadecimais do código antigo.`);
+    }
+    if (order.tipo_documento !== undefined && !["", "AF", "OS"].includes(order.tipo_documento)) {
+      throw new Error(`O pedido ${order.id} tem um tipo de documento inválido.`);
+    }
+    if (order.codigos_documento !== undefined && (!Array.isArray(order.codigos_documento) ||
+      order.codigos_documento.some((code) => typeof code !== "string"))) {
+      throw new Error(`O pedido ${order.id} tem códigos de documento inválidos.`);
     }
     const comments = order.comentarios === undefined ? [] : order.comentarios;
     if (!Array.isArray(comments) || comments.some((comment) =>
@@ -70,6 +84,7 @@
       fornecedor: String(order.fornecedor || ""),
       codigo_fornecedor: supplierCode,
       AF: String(order.AF || order.af || ""),
+      tipo_documento: order.tipo_documento || "",
       status,
       comentarios: comments,
       itens: items,
@@ -119,8 +134,10 @@
   const saveOrder = async (order, id) => normalizeOrder(await request(id ? `/api/orders/${encodeURIComponent(id)}` : "/api/orders", {
     method: id ? "PUT" : "POST", auth: true, body: JSON.stringify(order)
   }));
-  const setStatus = async (order, status) => normalizeOrder(await request(`/api/orders/${encodeURIComponent(order.id)}/status`, {
-    method: "PATCH", auth: true, body: JSON.stringify({ status, versao: order.versao })
+  const orderLabel = (order) => order.identificado && order.tipo_documento && order.AF ? `${order.data.slice(2, 4)} ${order.tipo_documento} ${order.AF}` : order.id;
+  const orderIdentifier = (order) => order.identificado && order.codigo_documento ? order.codigo_documento : order.id;
+  const setStatus = async (order, status, document = {}) => normalizeOrder(await request(`/api/orders/${encodeURIComponent(order.id)}/status`, {
+    method: "PATCH", auth: true, body: JSON.stringify({ ...document, status, versao: order.versao })
   }));
-  window.OrderData = Object.freeze({ money, normalizeOrder, loadOrders, saveOrder, setStatus, request, supplierCodeFromDocument, supplierKey, normalizeTaxDocument });
+  window.OrderData = Object.freeze({ money, formatDate, normalizeOrder, loadOrders, saveOrder, setStatus, orderLabel, orderIdentifier, request, supplierCodeFromDocument, supplierKey, normalizeTaxDocument });
 })();

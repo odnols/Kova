@@ -1,16 +1,17 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const { money, loadOrders, setStatus } = window.OrderData;
+  const { money, formatDate, loadOrders, setStatus, orderLabel, orderIdentifier } = window.OrderData;
   let orders = [];
   let currentOrder = null;
+  let pendingStatus = null;
   const role = sessionStorage.getItem("kova_role");
   const authenticated = Boolean(sessionStorage.getItem("kova_token"));
   const urlCode = new URLSearchParams(location.search).get("code") || "";
   let loadSequence = 0;
 
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
-  const statusName = (status) => status === "concluido" ? "Finalizado" : "Em aberto";
+  const statusName = (status) => status === "concluido" ? "Finalizado" : status === "pendente" ? "Pendente" : "Em aberto";
   const localDate = () => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -32,7 +33,7 @@
     }
     if (status) filtered = filtered.filter((order) => order.status === status);
     if (query) {
-      filtered = filtered.filter((order) => [order.id, order.descricao, order.AF]
+      filtered = filtered.filter((order) => [order.id, orderIdentifier(order), orderLabel(order), order.descricao, order.AF]
         .some((value) => String(value || "").toLocaleLowerCase("pt-BR").includes(query)));
     }
     return { orders: filtered, code, invalidCode: false };
@@ -45,11 +46,11 @@
   };
   const orderActions = (order) => `
     <div class="order-actions order-actions-wrap">
-      ${authenticated ? `<a class="action-btn" href="pedido.html?id=${encodeURIComponent(order.id)}">Detalhes</a>` : ""}
+      ${authenticated ? `<a class="action-btn" href="pedido.html?id=${encodeURIComponent(orderIdentifier(order))}">Detalhes</a>` : ""}
       ${authenticated ? `<button class="action-btn" data-action="json" data-id="${escapeHtml(order.id)}" type="button">JSON</button>` : ""}
-      ${role === "comprador" ? `<a class="action-btn" href="criar.html?id=${encodeURIComponent(order.id)}">Editar</a>
-      <button class="action-btn status-action" data-action="status" data-status="concluido" data-id="${escapeHtml(order.id)}" type="button" ${order.status === "concluido" ? "disabled" : ""}>Concluído</button>
-      <button class="action-btn status-action" data-action="status" data-status="em aberto" data-id="${escapeHtml(order.id)}" type="button" ${order.status === "em aberto" ? "disabled" : ""}>Em aberto</button>` : ""}
+      ${["comprador", "administrador"].includes(role) ? `<a class="action-btn" href="criar.html?id=${encodeURIComponent(order.id)}">Editar</a>
+      <button class="action-btn status-action" data-action="status" data-status="concluido" data-id="${escapeHtml(order.id)}" type="button" ${order.status !== "em aberto" ? "disabled" : ""}>Concluído</button>
+      <button class="action-btn status-action" data-action="status" data-status="em aberto" data-id="${escapeHtml(order.id)}" type="button" ${order.status === "em aberto" ? "disabled" : ""}>${order.status === "pendente" ? "Liberar pedido" : "Em aberto"}</button>` : ""}
     </div>`;
   const renderRegularOrders = (filtered, invalidCode) => {
     if (!filtered.length) {
@@ -61,8 +62,8 @@
     }
     $("ordersList").innerHTML = filtered.map((order) => `
       <article class="order-row">
-        <div><div class="order-number">${escapeHtml(order.id)}</div><div class="order-meta">${escapeHtml(order.data)}</div></div>
-        <div><div class="order-description">${escapeHtml(order.descricao)}</div><div class="order-meta">Fornecedor: ${escapeHtml(order.fornecedor)} · Código: ${escapeHtml(order.codigo_fornecedor || "—")} · AF: ${escapeHtml(order.AF || "—")}</div><div class="order-meta">Prazo para entrega: ${escapeHtml(order.data_entrega || "Não informado")}</div></div>
+        <div><div class="order-number">${escapeHtml(orderLabel(order))}</div><div class="order-meta">Emissão: ${escapeHtml(formatDate(order.data))}</div></div>
+        <div><div class="order-description">${escapeHtml(order.descricao)}</div><div class="order-meta">Fornecedor: ${escapeHtml(order.fornecedor)}${!order.identificado && order.AF ? ` · ${escapeHtml(order.tipo_documento || "AF/OS")}: ${escapeHtml(order.AF)}` : ""}</div><div class="order-meta">Prazo de entrega: ${escapeHtml(formatDate(order.data_entrega))}</div></div>
         <div><span class="status-pill ${order.status === "concluido" ? "concluido" : ""}">${statusName(order.status)}</span><div class="order-meta">${order.itens.length} item(ns)</div></div>
         <div class="order-financial"><span>Total: ${money(order.total)}</span><span>Entregue: ${money(order.valor_entregue)}</span><strong>Em aberto: ${money(order.valor_aberto)}</strong></div>
         ${orderActions(order)}
@@ -89,12 +90,12 @@
       return `
             <article class="supplier-card${overdue ? " overdue" : ""}">
               <div class="supplier-card-head">
-                <div><p class="eyebrow">${escapeHtml(order.id)} · ${escapeHtml(order.data)}</p><h3>${escapeHtml(order.descricao)}</h3></div>
+                <div><p class="eyebrow">${escapeHtml(orderLabel(order))} · Emissão: ${escapeHtml(formatDate(order.data))}</p><h3>${escapeHtml(order.descricao)}</h3></div>
                 <div class="supplier-card-badges">${overdue ? '<span class="overdue-pill">Prazo vencido</span>' : ""}<span class="status-pill ${order.status === "concluido" ? "concluido" : ""}">${statusName(order.status)}</span></div>
               </div>
               <div class="supplier-order-meta">
-                <span>AF: <strong>${escapeHtml(order.AF || "—")}</strong></span>
-                <span>Prazo de entrega: <strong>${escapeHtml(order.data_entrega || "Não informado")}</strong></span>
+                ${!order.identificado && order.AF ? `<span>${escapeHtml(order.tipo_documento || "AF/OS")}: <strong>${escapeHtml(order.AF)}</strong></span>` : ""}
+                <span>Prazo de entrega: <strong>${escapeHtml(formatDate(order.data_entrega))}</strong></span>
               </div>
               <div class="table-scroll">
                 <table class="items-table supplier-items">
@@ -169,6 +170,12 @@
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  const changeStatus = async (order, status, document = {}) => {
+    const updated = await setStatus(order, status, document);
+    orders = orders.map((candidate) => candidate.id === updated.id ? updated : candidate);
+    renderOrders();
+    toast(`Status de ${orderLabel(updated)} alterado para “${statusName(updated.status)}”.`);
+  };
 
   $("supplierCodeSearch").value = urlCode;
   $("supplierCodeSearch").readOnly = !authenticated;
@@ -183,24 +190,41 @@
     if (!order) return;
     if (button.dataset.action === "json") {
       currentOrder = order;
-      $("jsonTitle").textContent = order.id;
+      $("jsonTitle").textContent = orderLabel(order);
       $("jsonContent").textContent = JSON.stringify(order, null, 2);
       $("jsonDialog").showModal();
       return;
     }
     if (button.dataset.action === "status" && button.dataset.status !== order.status) {
-      button.disabled = true;
-      try {
-        const updated = await setStatus(order, button.dataset.status);
-        orders = orders.map((candidate) => candidate.id === updated.id ? updated : candidate);
-        renderOrders();
-        toast(`Status de ${updated.id} alterado para “${statusName(updated.status)}”.`);
-      } catch (error) {
-        button.disabled = false;
-        window.alert(error.message);
-      }
+      pendingStatus = { order, status: button.dataset.status };
+      $("statusType").value = order.tipo_documento;
+      $("statusNumber").value = order.AF;
+      $("statusDocumentError").textContent = "";
+      $("statusDialog").showModal();
     }
   });
+  $("statusDocumentForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!pendingStatus) return;
+    const button = event.currentTarget.querySelector('button[type="submit"]');
+    button.disabled = true;
+    $("closeStatusDialog").disabled = true;
+    $("statusDocumentError").textContent = "";
+    try {
+      await changeStatus(pendingStatus.order, pendingStatus.status, { tipo_documento: $("statusType").value, AF: $("statusNumber").value.trim() });
+      $("statusDialog").close();
+    } catch (error) {
+      $("statusDocumentError").textContent = error.message;
+    } finally {
+      button.disabled = false;
+      $("closeStatusDialog").disabled = false;
+    }
+  });
+  $("closeStatusDialog").addEventListener("click", () => $("statusDialog").close());
+  $("statusDialog").addEventListener("cancel", (event) => {
+    if ($("closeStatusDialog").disabled) event.preventDefault();
+  });
+  $("statusDialog").addEventListener("close", () => { pendingStatus = null; });
   $("closeJson").addEventListener("click", () => $("jsonDialog").close());
   $("downloadJsonBtn").addEventListener("click", () => {
     if (currentOrder) downloadOrder(currentOrder);
