@@ -23,8 +23,8 @@
     const status = $("statusFilter").value;
     let filtered = orders;
     if (code) {
-      if (!/^[0-9a-f]{64}$/.test(code)) return {orders:[], code, invalidCode:true};
-      filtered = filtered.filter((order) => String(order.codigo_fornecedor || "").toLowerCase() === code);
+      if (!/^[0-9a-f]{16}$/.test(code)) return {orders:[], code, invalidCode:true};
+      filtered = filtered.filter((order) => order.codigo_fornecedor === code);
     }
     if (status) filtered = filtered.filter((order) => order.status === status);
     if (query) {
@@ -49,7 +49,7 @@
   const renderRegularOrders = (filtered, invalidCode) => {
     if (!filtered.length) {
       const message = invalidCode
-        ? "Informe o código hexadecimal completo (64 caracteres)."
+        ? "Informe um código hexadecimal de 16 caracteres."
         : orders.length ? "Nenhum pedido corresponde aos filtros selecionados." : "Nenhum pedido cadastrado.";
       $("ordersList").innerHTML = `<div class="empty-state"><div class="empty-symbol">⌕</div><strong>${message}</strong></div>`;
       return;
@@ -144,6 +144,7 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  $("supplierCodeSearch").value = new URLSearchParams(location.search).get("code") || "";
   $("searchInput").addEventListener("input", renderOrders);
   $("supplierCodeSearch").addEventListener("input", renderOrders);
   $("statusFilter").addEventListener("change", renderOrders);

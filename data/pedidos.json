@@ -5,7 +5,7 @@
     "data_entrega": "2026-12-14",
     "descricao": "pedido teste",
     "fornecedor": "Teste",
-    "codigo_fornecedor": "380147c93b0a96892b06fbc7c940870599c36b7d38c63d7890f8a9ae75ce5180",
+    "codigo_fornecedor": "380147c93b0a9689",
     "AF": "2000",
     "status": "em aberto",
     "itens": [
@@ -30,7 +30,7 @@
     "data_entrega": "2026-12-14",
     "descricao": "pedido teste",
     "fornecedor": "Teste",
-    "codigo_fornecedor": "380147c93b0a96892b06fbc7c940870599c36b7d38c63d7890f8a9ae75ce5180",
+    "codigo_fornecedor": "380147c93b0a9689",
     "AF": "2001",
     "status": "em aberto",
     "itens": [

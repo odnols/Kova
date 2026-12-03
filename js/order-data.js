@@ -17,7 +17,7 @@
     const kind = document.length === 11 ? "CPF" : "CNPJ";
     const input = new TextEncoder().encode(`${kind}:${document}`);
     const hash = await globalThis.crypto.subtle.digest("SHA-256", input);
-    return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("").slice(0, 16);
   };
   const normalizeOrder = (order) => {
     if (!order || typeof order !== "object" || !/^PED-\d{6,}$/.test(String(order.id || "")) || !Array.isArray(order.itens)) {
@@ -25,6 +25,16 @@
     }
     const statusValue = String(order.status || "").toLocaleLowerCase("pt-BR");
     const status = ["concluido", "concluído"].includes(statusValue) ? "concluido" : "em aberto";
+    const supplierCode = String(order.codigo_fornecedor || "").toLowerCase();
+    if (supplierCode && !/^[0-9a-f]{16}$/.test(supplierCode)) {
+      throw new Error(`O pedido ${order.id} tem um código de fornecedor inválido. Use os primeiros 16 caracteres hexadecimais do código antigo.`);
+    }
+    const comments = order.comentarios === undefined ? [] : order.comentarios;
+    if (!Array.isArray(comments) || comments.some((comment) =>
+      !comment || typeof comment !== "object" || typeof comment.texto !== "string" ||
+      !comment.texto.trim() || typeof comment.data !== "string" || !Number.isFinite(Date.parse(comment.data)))) {
+      throw new Error(`O pedido ${order.id} tem comentários inválidos.`);
+    }
     const items = order.itens.map((item, index) => {
       if (!item || typeof item !== "object") throw new Error(`O pedido ${order.id} tem um item inválido.`);
       const quantity = Number(item.quantidade);
@@ -58,9 +68,10 @@
       data_entrega:String(order.data_entrega || ""),
       descricao:String(order.descricao || ""),
       fornecedor:String(order.fornecedor || ""),
-      codigo_fornecedor:String(order.codigo_fornecedor || ""),
+      codigo_fornecedor:supplierCode,
       AF:String(order.AF || order.af || ""),
       status,
+      comentarios:comments,
       itens:items,
       total,
       valor_entregue:delivered,

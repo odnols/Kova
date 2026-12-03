@@ -5,6 +5,7 @@
   let orders = [];
   const editingId = new URLSearchParams(location.search).get("id");
   let codeGenerationSequence = 0;
+  let newComments = [];
 
   const localDate = () => {
     const now = new Date();
@@ -92,9 +93,20 @@
       <td class="line-total">${money(item.valor_total ?? quantity * price)}</td>
       <td class="line-delivered">${money(item.valor_entregue ?? deliveredQuantity * price)}</td>
       <td class="line-open">${money(item.valor_aberto ?? Math.max(0, quantity - deliveredQuantity) * price)}</td>
-      <td><button type="button" class="remove-item" aria-label="Remover item">×</button></td>`;
+      <td><div class="item-actions"><button type="button" class="complete-item" aria-label="Marcar item como entregue" title="Marcar entrega completa">✓</button><button type="button" class="remove-item" aria-label="Remover item" title="Remover item">×</button></div></td>`;
     $("itemsBody").appendChild(row);
     row.querySelectorAll("input").forEach((input) => input.addEventListener("input", updateTotal));
+    row.querySelector(".complete-item").addEventListener("click", () => {
+      const quantity = row.querySelector(".item-quantity");
+      if (!quantity.validity.valid || !quantity.value) {
+        $("formError").textContent = "Informe uma quantidade total válida para marcar a entrega completa.";
+        quantity.focus();
+        return;
+      }
+      $("formError").textContent = "";
+      row.querySelector(".item-delivered").value = quantity.value;
+      updateTotal();
+    });
     row.querySelector(".remove-item").addEventListener("click", () => {
       row.remove();
       updateTotal();
@@ -124,6 +136,37 @@
     $("formDelivered").textContent = money(Number(deliveredTotal.toFixed(2)));
     $("formOpen").textContent = money(Number(openTotal.toFixed(2)));
   };
+  const renderComments = (comments) => {
+    const list = $("commentsList");
+    list.replaceChildren();
+    if (!comments.length) {
+      const empty = document.createElement("p");
+      empty.className = "comments-empty";
+      empty.textContent = "Nenhum comentário registrado.";
+      list.appendChild(empty);
+      return;
+    }
+    comments.forEach((comment) => {
+      const entry = document.createElement("article");
+      entry.className = "comment";
+      const date = document.createElement("time");
+      date.dateTime = comment.data;
+      date.textContent = new Date(comment.data).toLocaleString("pt-BR");
+      const text = document.createElement("p");
+      text.textContent = comment.texto;
+      entry.append(date, text);
+      list.appendChild(entry);
+    });
+    list.scrollTop = list.scrollHeight;
+  };
+  const addComment = () => {
+    const text = $("commentText").value.trim();
+    if (!text) return;
+    newComments.push({texto:text, data:new Date().toISOString()});
+    $("commentText").value = "";
+    const existing = orders.find((order) => order.id === editingId);
+    renderComments([...(existing ? existing.comentarios : []), ...newComments]);
+  };
   const setFormOrder = (order) => {
     $("orderDate").value = order.data;
     $("deliveryDeadline").value = order.data_entrega || estimateDeadline(order.data);
@@ -135,12 +178,14 @@
     $("afNumber").value = order.AF;
     $("itemsBody").innerHTML = "";
     order.itens.forEach(addItemRow);
+    renderComments(order.comentarios);
   };
   const initialize = async () => {
     if (!editingId) {
       $("orderDate").value = localDate();
       $("deliveryDeadline").value = estimateDeadline($("orderDate").value);
       addItemRow();
+      renderComments([]);
     }
     try {
       orders = await loadOrders();
@@ -158,10 +203,12 @@
   };
 
   $("addItemBtn").addEventListener("click", () => addItemRow());
+  $("addCommentBtn").addEventListener("click", addComment);
   $("orderForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     $("formError").textContent = "";
     try {
+      addComment();
       orders = await loadOrders();
       const items = [...$("itemsBody").rows].map((row, index) => ({
         codigo:index + 1,
@@ -200,6 +247,7 @@
         codigo_fornecedor:supplierCode,
         AF:$("afNumber").value.trim(),
         status:existing?.status || "em aberto",
+        comentarios:[...(existing ? existing.comentarios : []), ...newComments],
         itens:items
       });
       if (!order.data || !order.descricao || !order.fornecedor) throw new Error("Informe a data, a descrição e o fornecedor.");
@@ -219,6 +267,8 @@
         $("copySupplierCode").disabled = true;
         $("copyCodeStatus").textContent = "";
         $("itemsBody").innerHTML = "";
+        newComments = [];
+        renderComments([]);
         addItemRow();
       }
     } catch (error) {
