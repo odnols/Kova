@@ -7,33 +7,17 @@ Site estático com API Node.js e MongoDB. O GitHub Pages hospeda somente o site;
 - `index.html`: consulta de pedidos por código do fornecedor.
 - `criar.html`: criação e edição dos pedidos.
 - `pedido.html`: prazos, mensagens e notas fiscais.
-- `server/`: API e acesso ao MongoDB. O arquivo antigo `data/pedidos.json` não é importado nem usado pela aplicação.
+- A API e o acesso ao MongoDB ficam no projeto irmão `KovAPI`. O arquivo antigo `data/pedidos.json` não é importado nem usado pela aplicação.
 
-## Configuração da API
+## Configuração e publicação do site
 
-1. Instale Node.js 20 ou superior e execute `npm install`.
-2. Crie um banco MongoDB vazio, configure a rede e um usuário de banco com as permissões necessárias. Não compartilhe nem publique a URI.
-3. Copie `.env.example` para `.env` localmente e preencha `MONGODB_URI`, `MONGODB_DB` e `ALLOWED_ORIGINS`. `ALLOWED_ORIGINS` contém as origens completas do site, separadas por vírgula, sem caminhos ou barra final, por exemplo `https://usuario.github.io`. Para desenvolvimento, sirva o site por HTTP e inclua sua origem, por exemplo `http://localhost:5500`.
-4. Execute `npm start`. A API cria os índices necessários na inicialização; erros de conexão impedem a inicialização.
-5. Em produção, configure as mesmas variáveis no provedor de hospedagem da API. Use HTTPS e configure `TRUST_PROXY` com a quantidade exata de proxies confiáveis entre o cliente e a API; deixe `0` se a API receber conexões diretamente.
-6. Altere `window.API_BASE_URL` em `js/config.js` para a URL HTTPS pública da API, sem barra final. Esse endereço é público; não inclua credenciais nele.
-7. Em **Settings → Pages**, selecione **GitHub Actions**. O workflow publica somente as páginas e os arquivos CSS/JavaScript a cada push para `main`, sem a API e o JSON antigo.
-
-A limitação de tentativas de login é por IP e por processo. Em hospedagens com múltiplas instâncias, configure limitação compartilhada no proxy ou provedor; configure o proxy confiável corretamente para não bloquear usuários indevidamente.
-
-Execute `npm test` para verificar a API. Para incluir o teste de persistência real, defina `TEST_MONGODB_URI` apontando para um servidor MongoDB de teste isolado; o teste cria e remove um banco temporário próprio.
+1. Configure e hospede o projeto separado `KovAPI` conforme o README dele, permitindo a origem deste site em `ALLOWED_ORIGINS`.
+2. Altere `window.API_BASE_URL` em `js/config.js` para a URL HTTPS pública da API, sem barra final. Esse endereço é público; não inclua credenciais nele. Para desenvolvimento local, sirva o site por HTTP e use a URL local da API.
+3. Em **Settings → Pages**, selecione **GitHub Actions**. O workflow publica somente as páginas e os arquivos CSS/JavaScript a cada push para `main`, sem a API e o JSON antigo.
 
 ## Contas e permissões
 
-Um administrador com acesso seguro ao ambiente da API cria as contas individualmente usando um terminal interativo conectado ao mesmo banco:
-
-```powershell
-npm run create-user -- usuario solicitador
-npm run create-user -- usuario comprador
-npm run create-user -- usuario fornecedor CODIGODE16DIGITOS
-```
-
-Para fornecedores, substitua `CODIGODE16DIGITOS` pelo código hexadecimal real. Informe a senha quando solicitado, sem colocá-la no comando, no repositório ou em mensagens. Ela deve ter entre 12 e 128 caracteres. A criação e administração de contas é feita pelo terminal do administrador, não pela página pública.
+Um administrador com acesso seguro ao ambiente da API cria as contas individualmente no projeto `KovAPI`, conforme as instruções de seu README. A criação e administração de contas é feita pelo terminal do administrador, não pela página pública.
 
 - Sem login: consulta apenas os pedidos associados ao código informado; mensagens e notas fiscais não são disponibilizadas.
 - Solicitador: cria pedidos e envia mensagens. A tela de criação exige uma sessão válida de solicitador ou comprador.
