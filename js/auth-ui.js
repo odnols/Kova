@@ -1,8 +1,9 @@
 (() => {
   "use strict";
+  const siteRoot = new URL("../", document.currentScript.src);
   const button = document.getElementById("authButton");
   const registrationsLink = document.createElement("a");
-  registrationsLink.href = "usuarios.html";
+  registrationsLink.href = new URL("pages/adm/usuarios.html", siteRoot).href;
   registrationsLink.className = "nav-link hidden";
   registrationsLink.textContent = "Cadastros";
   if (location.pathname.split("/").pop() === "usuarios.html") {
@@ -97,7 +98,7 @@
     const link = event.target.closest("[data-login]");
     if (!link) return;
     event.preventDefault();
-    openLogin(link.dataset.loginNext === "pedidos.html" ? "pedidos.html" : "");
+    openLogin(link.dataset.loginNext === "pedidos.html" ? new URL("pages/pedidos/pedidos.html", siteRoot).href : "");
   });
   registration.addEventListener("submit", async (event) => {
     event.preventDefault();

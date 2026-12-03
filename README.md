@@ -5,16 +5,17 @@ Site estático com API Node.js e MongoDB. O GitHub Pages hospeda somente o site;
 ## Páginas e dados
 
 - `index.html`: página inicial; links com código do fornecedor direcionam à consulta pública.
-- `pedidos.html`: consulta de pedidos para usuários autenticados ou por código do fornecedor na URL.
-- `criar.html`: criação e edição dos pedidos.
-- `pedido.html`: prazos, mensagens e notas fiscais.
-- `usuarios.html`: revisão de cadastros pendentes por moderadores.
-- A API e o acesso ao MongoDB ficam no projeto irmão `KovAPI`. O arquivo antigo `data/pedidos.json` não é importado nem usado pela aplicação.
+- `pages/pedidos/pedidos.html`: consulta de pedidos para usuários autenticados ou por código do fornecedor na URL.
+- `pages/pedidos/criar.html`: criação e edição dos pedidos.
+- `pages/pedidos/pedido.html`: prazos, mensagens e notas fiscais.
+- `pages/adm/usuarios.html`: revisão de cadastros pendentes por moderadores.
+- `config/config.js`: configuração do endereço da API. Os scripts e estilos ficam em `js/` e `css/`.
+- A API e o acesso ao MongoDB ficam no projeto irmão `KovAPI`; a aplicação não usa um arquivo JSON local de pedidos.
 
 ## Configuração e publicação do site
 
 1. Configure e hospede o projeto separado `KovAPI` conforme o README dele, permitindo a origem deste site em `ALLOWED_ORIGINS`.
-2. Altere `window.API_BASE_URL` em `js/config.js` para a URL HTTPS pública da API, sem barra final. Esse endereço é público; não inclua credenciais nele. Para desenvolvimento local, sirva o site por HTTP e use a URL local da API.
+2. Altere `window.API_BASE_URL` em `config/config.js` para a URL HTTPS pública da API, sem barra final. Esse endereço é público; não inclua credenciais nele. Para desenvolvimento local, sirva o site por HTTP e use a URL local da API.
 3. Em **Settings → Pages**, selecione **GitHub Actions**. O workflow publica somente as páginas e os arquivos CSS/JavaScript a cada push para `main`, sem a API e o JSON antigo.
 
 ## Contas e permissões
@@ -40,7 +41,7 @@ O campo de documento formata números como CPF até 11 dígitos e como CNPJ a pa
 
 - Cada pedido possui fornecedor, número da AF e status (`em aberto` ou `concluido`).
 - O código hexadecimal é determinístico: pedidos com o mesmo CPF/CNPJ normalizado recebem o mesmo código.
-- Para a consulta pública, abra `index.html?code=CODIGO` ou `pedidos.html?code=CODIGO`, usando o código hexadecimal de 16 caracteres do fornecedor. Usuários autenticados podem filtrar pelo código na consulta. O filtro de status permite exibir pedidos em aberto ou finalizados.
+- Para a consulta pública, abra `index.html?code=CODIGO` ou `pages/pedidos/pedidos.html?code=CODIGO`, usando o código hexadecimal de 16 caracteres do fornecedor. Usuários autenticados podem filtrar pelo código na consulta. O filtro de status permite exibir pedidos em aberto ou finalizados.
 - Cada pedido possui prazo de entrega (`data_entrega`).
 - O prazo é estimado em sete dias úteis a partir do dia seguinte à data do pedido, excluindo sábados, domingos e feriados nacionais, inclusive a Paixão de Cristo. Pontos facultativos e feriados estaduais e municipais não são considerados.
 - O prazo pode ser alterado manualmente. Ao mudar a data do pedido, a estimativa é recalculada; ao abrir um pedido para edição, o prazo salvo é preservado até a data ser alterada.
@@ -95,6 +96,6 @@ Exemplo resumido do formato:
 
 ## Privacidade e limites
 
-Os dados básicos de pedidos são públicos para quem conhecer o código do fornecedor. O workflow não publica `data/pedidos.json` no Pages, mas o arquivo continua acessível no histórico e no repositório se este for público. Não publique informações pessoais ou sigilosas.
+Os dados básicos de pedidos são públicos para quem conhecer o código do fornecedor. O arquivo JSON antigo não é publicado no Pages, mas pode continuar acessível no histórico do repositório. Não publique informações pessoais ou sigilosas.
 
 O SHA-256 não é anonimização: códigos derivados de CPF podem ser descobertos por tentativa e comparação. Prefira usar CNPJ. Se o uso de CPF for necessário, avalie se o repositório e os pedidos podem ficar públicos antes de publicar.

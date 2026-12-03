@@ -79,7 +79,7 @@
     };
   };
   const request = async (path, options = {}) => {
-    if (!window.API_BASE_URL) throw new Error("Configure o endereço da API em js/config.js.");
+    if (!window.API_BASE_URL) throw new Error("Configure o endereço da API em config/config.js.");
     const headers = { ...options.headers };
     if (options.body && !(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
     if (options.auth) {
