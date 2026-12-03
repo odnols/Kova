@@ -1,0 +1,246 @@
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const {money, normalizeOrder, loadOrders, downloadOrders, supplierCodeFromDocument, supplierKey} = window.OrderData;
+  let orders = [];
+  const editingId = new URLSearchParams(location.search).get("id");
+  let codeGenerationSequence = 0;
+
+  const localDate = () => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  };
+  const nationalHolidays = (year) => {
+    const a = year % 19;
+    const b = Math.floor(year / 100);
+    const c = year % 100;
+    const d = Math.floor(b / 4);
+    const e = b % 4;
+    const f = Math.floor((b + 8) / 25);
+    const g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4);
+    const k = c % 4;
+    const l = (32 + 2 * e + 2 * i - h - k + 700) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const easter = h + l - 7 * m + 114;
+    const goodFriday = new Date(0);
+    goodFriday.setFullYear(year, Math.floor(easter / 31) - 1, (easter % 31) + 1);
+    goodFriday.setDate(goodFriday.getDate() - 2);
+    return new Set([
+      "01-01", "04-21", "05-01", "09-07", "10-12", "11-02", "11-15", "11-20", "12-25",
+      `${String(goodFriday.getMonth() + 1).padStart(2, "0")}-${String(goodFriday.getDate()).padStart(2, "0")}`
+    ]);
+  };
+  const estimateDeadline = (dateValue) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) return "";
+    const [year, month, day] = dateValue.split("-").map(Number);
+    const date = new Date(0);
+    date.setHours(12, 0, 0, 0);
+    date.setFullYear(year, month - 1, day);
+    const holidays = new Map();
+    let businessDays = 0;
+    while (businessDays < 7) {
+      date.setDate(date.getDate() + 1);
+      const currentYear = date.getFullYear();
+      if (!holidays.has(currentYear)) holidays.set(currentYear, nationalHolidays(currentYear));
+      const monthDay = `${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      if (date.getDay() !== 0 && date.getDay() !== 6 && !holidays.get(currentYear).has(monthDay)) businessDays++;
+    }
+    return `${String(date.getFullYear()).padStart(4, "0")}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  };
+  const nextId = () => {
+    const maximum = orders.reduce((max, order) => Math.max(max, Number(order.id.replace("PED-", "")) || 0), 0);
+    return `PED-${String(maximum + 1).padStart(6, "0")}`;
+  };
+  const refreshSupplierCode = async () => {
+    const sequence = ++codeGenerationSequence;
+    const documentValue = $("supplierDocument").value.trim();
+    $("supplierCode").value = "";
+    $("copySupplierCode").disabled = true;
+    $("copyCodeStatus").textContent = "";
+    if (!documentValue) {
+      const current = orders.find((order) => order.id === editingId);
+      if (current && supplierKey(current.fornecedor) === supplierKey($("supplier").value) && current.codigo_fornecedor) {
+        $("supplierCode").value = current.codigo_fornecedor;
+        $("copySupplierCode").disabled = false;
+        $("copyCodeStatus").textContent = "Código atual preservado.";
+      }
+      return;
+    }
+    try {
+      const code = await supplierCodeFromDocument(documentValue);
+      if (sequence !== codeGenerationSequence || documentValue !== $("supplierDocument").value.trim()) return;
+      $("supplierCode").value = code;
+      $("copySupplierCode").disabled = false;
+    } catch (error) {
+      if (sequence !== codeGenerationSequence) return;
+      $("supplierCode").value = "";
+      $("copySupplierCode").disabled = true;
+      $("copyCodeStatus").textContent = error.message;
+    }
+  };
+  const addItemRow = (item = {descricao:"",quantidade:1,quantidade_entregue:0,valor_unitario:0}) => {
+    const quantity = Number(item.quantidade) || 1;
+    const deliveredQuantity = Number(item.quantidade_entregue) || 0;
+    const price = Number(item.valor_unitario) || 0;
+    const row = document.createElement("tr");
+    row.innerHTML = `<td><input class="item-description" aria-label="Descrição do item" placeholder="Descrição do item" maxlength="200" value="${String(item.descricao || "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}" required></td>
+      <td><input class="item-quantity" aria-label="Quantidade total" type="number" min="0.001" step="any" value="${quantity}" required></td>
+      <td><input class="item-delivered" aria-label="Quantidade entregue" type="number" min="0" max="${quantity}" step="any" value="${deliveredQuantity}" required></td>
+      <td><input class="item-price" aria-label="Valor unitário" type="number" min="0" step="0.01" value="${price}" required></td>
+      <td class="line-total">${money(item.valor_total ?? quantity * price)}</td>
+      <td class="line-delivered">${money(item.valor_entregue ?? deliveredQuantity * price)}</td>
+      <td class="line-open">${money(item.valor_aberto ?? Math.max(0, quantity - deliveredQuantity) * price)}</td>
+      <td><button type="button" class="remove-item" aria-label="Remover item">×</button></td>`;
+    $("itemsBody").appendChild(row);
+    row.querySelectorAll("input").forEach((input) => input.addEventListener("input", updateTotal));
+    row.querySelector(".remove-item").addEventListener("click", () => {
+      row.remove();
+      updateTotal();
+    });
+    updateTotal();
+  };
+  const updateTotal = () => {
+    let total = 0;
+    let deliveredTotal = 0;
+    let openTotal = 0;
+    [...$("itemsBody").rows].forEach((row) => {
+      const quantity = Number(row.querySelector(".item-quantity").value) || 0;
+      const deliveredQuantity = Number(row.querySelector(".item-delivered").value) || 0;
+      const price = Number(row.querySelector(".item-price").value) || 0;
+      const itemTotal = Number((quantity * price).toFixed(2));
+      const itemDelivered = Number((deliveredQuantity * price).toFixed(2));
+      const itemOpen = Number((Math.max(0, quantity - deliveredQuantity) * price).toFixed(2));
+      total += itemTotal;
+      deliveredTotal += itemDelivered;
+      openTotal += itemOpen;
+      row.querySelector(".line-total").textContent = money(itemTotal);
+      row.querySelector(".line-delivered").textContent = money(itemDelivered);
+      row.querySelector(".line-open").textContent = money(itemOpen);
+      row.querySelector(".item-delivered").max = String(quantity);
+    });
+    $("formTotal").textContent = money(Number(total.toFixed(2)));
+    $("formDelivered").textContent = money(Number(deliveredTotal.toFixed(2)));
+    $("formOpen").textContent = money(Number(openTotal.toFixed(2)));
+  };
+  const setFormOrder = (order) => {
+    $("orderDate").value = order.data;
+    $("deliveryDeadline").value = order.data_entrega || estimateDeadline(order.data);
+    $("orderDescription").value = order.descricao;
+    $("supplier").value = order.fornecedor;
+    $("supplierDocument").value = "";
+    $("supplierCode").value = order.codigo_fornecedor || "";
+    $("copySupplierCode").disabled = !order.codigo_fornecedor;
+    $("afNumber").value = order.AF;
+    $("itemsBody").innerHTML = "";
+    order.itens.forEach(addItemRow);
+  };
+  const initialize = async () => {
+    if (!editingId) {
+      $("orderDate").value = localDate();
+      $("deliveryDeadline").value = estimateDeadline($("orderDate").value);
+      addItemRow();
+    }
+    try {
+      orders = await loadOrders();
+      if (editingId) {
+        const order = orders.find((candidate) => candidate.id === editingId);
+        if (!order) throw new Error(`O pedido ${editingId} não foi encontrado no arquivo publicado.`);
+        $("pageTitle").textContent = `Editar ${order.id}`;
+        $("submitOrder").textContent = "Salvar alterações e gerar JSON";
+        setFormOrder(order);
+      }
+    } catch (error) {
+      $("formError").textContent = error.message || "Não foi possível carregar os pedidos.";
+      $("submitOrder").disabled = true;
+    }
+  };
+
+  $("addItemBtn").addEventListener("click", () => addItemRow());
+  $("orderForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    $("formError").textContent = "";
+    try {
+      orders = await loadOrders();
+      const items = [...$("itemsBody").rows].map((row, index) => ({
+        codigo:index + 1,
+        descricao:row.querySelector(".item-description").value.trim(),
+        quantidade:Number(row.querySelector(".item-quantity").value),
+        quantidade_entregue:Number(row.querySelector(".item-delivered").value),
+        valor_unitario:Number(row.querySelector(".item-price").value)
+      }));
+      if (!items.length || items.some((item) => !item.descricao || !Number.isFinite(item.quantidade) || item.quantidade <= 0 ||
+          !Number.isFinite(item.quantidade_entregue) || item.quantidade_entregue < 0 || item.quantidade_entregue > item.quantidade ||
+          !Number.isFinite(item.valor_unitario) || item.valor_unitario < 0)) {
+        throw new Error("Verifique os itens: a quantidade entregue deve estar entre zero e a quantidade total.");
+      }
+      const id = editingId || nextId();
+      const existing = orders.find((candidate) => candidate.id === id);
+      if (editingId && !existing) throw new Error(`O pedido ${id} não foi encontrado no arquivo atual.`);
+      const deliveryDeadline = $("deliveryDeadline").value;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(deliveryDeadline)) throw new Error("Informe o prazo para entrega.");
+      const supplierName = $("supplier").value.trim();
+      const documentValue = $("supplierDocument").value.trim();
+      let supplierCode = "";
+      if (documentValue) {
+        supplierCode = await supplierCodeFromDocument(documentValue);
+      } else if (existing && existing.codigo_fornecedor && supplierKey(existing.fornecedor) === supplierKey(supplierName)) {
+        supplierCode = existing.codigo_fornecedor;
+      } else {
+        throw new Error("Informe o CPF/CNPJ para gerar o código do fornecedor.");
+      }
+      const order = normalizeOrder({
+        ...(existing || {}),
+        id,
+        data:$("orderDate").value,
+        data_entrega:deliveryDeadline,
+        descricao:$("orderDescription").value.trim(),
+        fornecedor:supplierName,
+        codigo_fornecedor:supplierCode,
+        AF:$("afNumber").value.trim(),
+        status:existing?.status || "em aberto",
+        itens:items
+      });
+      if (!order.data || !order.descricao || !order.fornecedor) throw new Error("Informe a data, a descrição e o fornecedor.");
+      const updatedOrders = editingId
+        ? orders.map((candidate) => candidate.id === id ? order : candidate)
+        : [...orders, order];
+      orders = downloadOrders(updatedOrders);
+      $("supplierCode").value = orders.find((candidate) => candidate.id === id).codigo_fornecedor;
+      window.alert(`Arquivo pedidos.json gerado com ${editingId ? "as alterações do pedido " + id : "o pedido " + id}. Substitua site/data/pedidos.json por esse arquivo e publique as alterações no GitHub.`);
+      if (editingId) {
+        window.location.href = "index.html";
+      } else {
+        $("orderForm").reset();
+        $("orderDate").value = localDate();
+        $("deliveryDeadline").value = estimateDeadline($("orderDate").value);
+        $("supplierCode").value = "";
+        $("copySupplierCode").disabled = true;
+        $("copyCodeStatus").textContent = "";
+        $("itemsBody").innerHTML = "";
+        addItemRow();
+      }
+    } catch (error) {
+      $("formError").textContent = error.message || "Não foi possível gerar o arquivo de pedidos.";
+    }
+  });
+
+  const updateEstimatedDeadline = () => {
+    $("deliveryDeadline").value = estimateDeadline($("orderDate").value);
+  };
+  $("orderDate").addEventListener("input", updateEstimatedDeadline);
+  $("orderDate").addEventListener("change", updateEstimatedDeadline);
+  $("supplierDocument").addEventListener("input", refreshSupplierCode);
+  $("supplier").addEventListener("input", refreshSupplierCode);
+  $("copySupplierCode").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("supplierCode").value);
+      $("copyCodeStatus").textContent = "Código copiado.";
+    } catch {
+      $("supplierCode").select();
+      $("copyCodeStatus").textContent = "Selecione o código e copie manualmente.";
+    }
+  });
+  initialize();
+})();
