@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>Consultar pedidos</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+  <header class="topbar">
+    <a class="brand" href="index.html"><span class="brand-mark">P</span><span>Pedidos</span></a>
+    <nav class="main-nav" aria-label="Navegação principal">
+      <a class="nav-link" href="index.html">Início</a>
+      <a class="nav-link active" href="pedidos.html" aria-current="page">Consultar pedidos</a>
+      <a class="nav-link create-link" href="criar.html">Criar pedido</a>
+      <a id="authButton" class="nav-link" href="#login">Entrar</a>
+    </nav>
+  </header>
+  <main class="container">
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow">CONSULTA</p>
+        <h1>Pedidos cadastrados</h1>
+        <p class="muted">Pesquise e consulte os pedidos cadastrados.</p>
+      </div>
+      <a class="btn btn-primary create-link" href="criar.html">＋ Criar pedido</a>
+    </div>
+    <div class="notice">
+      <strong>Consulta pública</strong>
+      <p>Consulte os pedidos pelo código do fornecedor. Para comentários, notas e alterações, entre com sua conta.</p>
+    </div>
+    <div class="stats-grid">
+      <article class="stat-card"><span class="stat-label">Pedidos cadastrados</span><strong
+          id="totalOrders">0</strong><span class="stat-foot">Registros publicados</span></article>
+      <article class="stat-card"><span class="stat-label">Valor total</span><strong id="totalValue">R$
+          0,00</strong><span class="stat-foot">Soma dos pedidos listados</span></article>
+      <article class="stat-card"><span class="stat-label">Valor entregue</span><strong id="deliveredValue">R$
+          0,00</strong><span class="stat-foot">Itens já entregues</span></article>
+      <article class="stat-card"><span class="stat-label">Valor em aberto</span><strong id="openValue">R$
+          0,00</strong><span class="stat-foot">Saldo a entregar</span></article>
+    </div>
+    <section class="panel supplier-filter">
+      <div class="supplier-search-field">
+        <label for="supplierCodeSearch">Filtrar fornecedor por código</label>
+        <input id="supplierCodeSearch" type="search" placeholder="Cole o código do fornecedor" autocomplete="off">
+      </div>
+      <div class="field supplier-status-field">
+        <label for="statusFilter">Status dos pedidos</label>
+        <select id="statusFilter">
+          <option value="">Todos</option>
+          <option value="em aberto">Em aberto</option>
+          <option value="concluido">Finalizado</option>
+        </select>
+      </div>
+    </section>
+    <div id="codeMigrationNotice" class="notice hidden">
+      <strong>Há pedidos sem código de fornecedor</strong>
+      <p>Edite os pedidos antigos e informe o CPF/CNPJ para gerar o código correspondente.</p>
+      <a id="legacyEditLink" class="btn btn-secondary btn-small" href="#">Editar pedido</a>
+    </div>
+    <section class="panel">
+      <div class="list-toolbar">
+        <div>
+          <h2>Lista de pedidos</h2>
+          <p class="muted small">Os dados são carregados pela API.</p>
+        </div>
+        <div class="search-box"><span>⌕</span><input id="searchInput" type="search"
+            placeholder="Pesquisar número, descrição ou AF..." aria-label="Pesquisar pedidos"></div>
+      </div>
+      <div id="ordersList" class="orders-list" aria-live="polite">
+        <div class="empty-state"><strong>Carregando pedidos...</strong></div>
+      </div>
+    </section>
+  </main>
+  <dialog id="jsonDialog" class="dialog json-dialog">
+    <div class="dialog-head">
+      <div>
+        <p class="eyebrow">DADOS DO REGISTRO</p>
+        <h2 id="jsonTitle">Pedido</h2>
+      </div><button type="button" class="icon-btn" id="closeJson" aria-label="Fechar">×</button>
+    </div>
+    <pre id="jsonContent" class="json-content"></pre>
+    <div class="dialog-actions"><button id="downloadJsonBtn" class="btn btn-primary" type="button">Exportar
+        JSON</button></div>
+  </dialog>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="js/config.js"></script>
+  <script src="js/order-data.js"></script>
+  <script src="js/auth-ui.js"></script>
+  <script src="js/view.js"></script>
+</body>
+
+</html>

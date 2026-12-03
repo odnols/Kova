@@ -21,7 +21,7 @@ jobs:
       - name: Preparar arquivos públicos
         run: |
           mkdir public
-          cp index.html criar.html login.html pedido.html public/
+          cp index.html pedidos.html criar.html pedido.html usuarios.html public/
           cp -R css js public/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

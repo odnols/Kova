@@ -6,6 +6,7 @@
   let currentOrder = null;
   const role = sessionStorage.getItem("kova_role");
   const authenticated = Boolean(sessionStorage.getItem("kova_token"));
+  const urlCode = new URLSearchParams(location.search).get("code") || "";
   let loadSequence = 0;
 
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
@@ -115,6 +116,13 @@
       </section>`;
   };
   const renderOrders = () => {
+    if (!authenticated && !/^[0-9a-f]{16}$/.test(urlCode.trim().toLowerCase())) {
+      updateStats([]);
+      $("ordersList").innerHTML = urlCode.trim()
+        ? '<div class="empty-state"><strong>Código do fornecedor inválido.</strong><p>Verifique o link recebido ou <a href="#login" data-login data-login-next="pedidos.html">entre no sistema</a>.</p></div>'
+        : '<div class="empty-state"><strong>Entre no sistema para consultar seus pedidos.</strong><p><a href="#login" data-login>Efetuar login</a> ou utilize o link com o código do fornecedor.</p></div>';
+      return;
+    }
     const result = getFilteredOrders();
     updateStats(result.orders);
     if (result.code && result.invalidCode) {
@@ -132,8 +140,7 @@
     const code = $("supplierCodeSearch").value.trim().toLowerCase();
     if (!authenticated && !/^[0-9a-f]{16}$/.test(code)) {
       orders = [];
-      updateStats(orders);
-      $("ordersList").innerHTML = '<div class="empty-state"><strong>Informe o código do fornecedor para consultar seus pedidos.</strong></div>';
+      renderOrders();
       return;
     }
     try {
@@ -163,9 +170,11 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  $("supplierCodeSearch").value = new URLSearchParams(location.search).get("code") || "";
+  $("supplierCodeSearch").value = urlCode;
+  $("supplierCodeSearch").readOnly = !authenticated;
+  if (!authenticated) $("supplierCodeSearch").placeholder = "Código informado no link";
   $("searchInput").addEventListener("input", renderOrders);
-  $("supplierCodeSearch").addEventListener("input", authenticated ? renderOrders : load);
+  $("supplierCodeSearch").addEventListener("input", renderOrders);
   $("statusFilter").addEventListener("change", renderOrders);
   $("ordersList").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");

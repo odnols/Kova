@@ -4,9 +4,11 @@ Site estático com API Node.js e MongoDB. O GitHub Pages hospeda somente o site;
 
 ## Páginas e dados
 
-- `index.html`: consulta de pedidos por código do fornecedor.
+- `index.html`: página inicial; links com código do fornecedor direcionam à consulta pública.
+- `pedidos.html`: consulta de pedidos para usuários autenticados ou por código do fornecedor na URL.
 - `criar.html`: criação e edição dos pedidos.
 - `pedido.html`: prazos, mensagens e notas fiscais.
+- `usuarios.html`: revisão de cadastros pendentes por moderadores.
 - A API e o acesso ao MongoDB ficam no projeto irmão `KovAPI`. O arquivo antigo `data/pedidos.json` não é importado nem usado pela aplicação.
 
 ## Configuração e publicação do site
@@ -17,9 +19,13 @@ Site estático com API Node.js e MongoDB. O GitHub Pages hospeda somente o site;
 
 ## Contas e permissões
 
-Um administrador com acesso seguro ao ambiente da API cria as contas individualmente no projeto `KovAPI`, conforme as instruções de seu README. A criação e administração de contas é feita pelo terminal do administrador, não pela página pública.
+Um administrador cria as contas de comprador no projeto `KovAPI`, conforme as instruções de seu README. Novos solicitadores e fornecedores podem solicitar uma conta na janela de login; ela só permite acesso após aprovação de um administrador em **Cadastros**.
 
-- Sem login: consulta apenas os pedidos associados ao código informado; mensagens e notas fiscais não são disponibilizadas.
+Use **Entrar** para abrir a janela de login sobre a página atual.
+
+O administrador deve verificar a identidade e, para fornecedores, o vínculo com o código informado por um canal confiável antes de aprovar: conhecer o código não comprova a identidade. Cadastros recusados não permitem acesso e devem ser tratados pelo administrador da API.
+
+- Sem login: consulta apenas os pedidos associados ao código informado na URL; sem código, a página sugere entrar no sistema. Mensagens e notas fiscais não são disponibilizadas.
 - Solicitador: cria pedidos e envia mensagens. A tela de criação exige uma sessão válida de solicitador ou comprador.
 - Comprador: cria e edita pedidos, altera status e envia mensagens.
 - Fornecedor: acessa apenas os pedidos vinculados ao código de sua conta, altera prazos, envia mensagens e anexa notas fiscais PDF ou XML de até 5 MB.
@@ -34,7 +40,7 @@ O campo de documento formata números como CPF até 11 dígitos e como CNPJ a pa
 
 - Cada pedido possui fornecedor, número da AF e status (`em aberto` ou `concluido`).
 - O código hexadecimal é determinístico: pedidos com o mesmo CPF/CNPJ normalizado recebem o mesmo código.
-- Na consulta, use o código hexadecimal de 16 caracteres para filtrar os pedidos daquele fornecedor, ou abra `index.html?code=CODIGO` para aplicar o filtro ao carregar a página. O filtro de status permite exibir pedidos em aberto ou finalizados.
+- Para a consulta pública, abra `index.html?code=CODIGO` ou `pedidos.html?code=CODIGO`, usando o código hexadecimal de 16 caracteres do fornecedor. Usuários autenticados podem filtrar pelo código na consulta. O filtro de status permite exibir pedidos em aberto ou finalizados.
 - Cada pedido possui prazo de entrega (`data_entrega`).
 - O prazo é estimado em sete dias úteis a partir do dia seguinte à data do pedido, excluindo sábados, domingos e feriados nacionais, inclusive a Paixão de Cristo. Pontos facultativos e feriados estaduais e municipais não são considerados.
 - O prazo pode ser alterado manualmente. Ao mudar a data do pedido, a estimativa é recalculada; ao abrir um pedido para edição, o prazo salvo é preservado até a data ser alterada.

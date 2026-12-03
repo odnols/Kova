@@ -13,9 +13,10 @@
   <header class="topbar">
     <a class="brand" href="index.html"><span class="brand-mark">P</span><span>Pedidos</span></a>
     <nav class="main-nav" aria-label="Navegação principal">
-      <a class="nav-link" href="index.html">Consultar pedidos</a>
+      <a class="nav-link" href="index.html">Início</a>
+      <a class="nav-link" href="pedidos.html">Consultar pedidos</a>
       <a class="nav-link active create-link" href="criar.html" aria-current="page">Criar pedido</a>
-      <a id="authButton" class="nav-link" href="login.html">Entrar</a>
+      <a id="authButton" class="nav-link" href="#login">Entrar</a>
     </nav>
   </header>
   <main class="container">
@@ -25,11 +26,12 @@
         <h1 id="pageTitle">Criar pedido</h1>
         <p class="muted">Preencha os dados para salvar o pedido.</p>
       </div>
-      <a class="btn btn-secondary" href="index.html">Consultar pedidos</a>
+      <a class="btn btn-secondary" href="pedidos.html">Consultar pedidos</a>
     </div>
     <div class="notice">
       <strong>Alterações de pedidos</strong>
-      <p>Entre com sua conta para salvar alterações. Os dados básicos dos pedidos podem ser consultados pelo código do fornecedor; comentários exigem login.</p>
+      <p>Entre com sua conta para salvar alterações. Os dados básicos dos pedidos podem ser consultados pelo código do
+        fornecedor; comentários exigem login.</p>
     </div>
     <p id="accessMessage" class="notice" role="status">Verificando acesso...</p>
     <section id="createPanel" class="panel create-panel hidden">
@@ -106,7 +108,8 @@
           </aside>
         </div>
         <p id="formError" class="error" role="alert"></p>
-        <div class="dialog-actions"><button id="submitOrder" class="btn btn-primary" type="submit">Salvar pedido</button></div>
+        <div class="dialog-actions"><button id="submitOrder" class="btn btn-primary" type="submit">Salvar
+            pedido</button></div>
       </form>
     </section>
   </main>

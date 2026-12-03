@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>Cadastros pendentes - Pedidos</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+  <header class="topbar">
+    <a class="brand" href="index.html"><span class="brand-mark">P</span><span>Pedidos</span></a>
+    <nav class="main-nav" aria-label="Navegação principal">
+      <a class="nav-link" href="index.html">Início</a>
+      <a class="nav-link" href="pedidos.html">Consultar pedidos</a>
+      <a class="nav-link create-link" href="criar.html">Criar pedido</a>
+      <a id="authButton" class="nav-link" href="#login">Entrar</a>
+    </nav>
+  </header>
+  <main class="container">
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow">ADMINISTRAÇÃO</p>
+        <h1>Cadastros pendentes</h1>
+        <p class="muted">Analise solicitações de acesso ao sistema.</p>
+      </div>
+    </div>
+    <div class="notice">
+      <strong>Verifique a identidade antes de aprovar</strong>
+      <p>Confirme o nome e, para fornecedores, o vínculo com o código informado por um canal confiável. Conhecer o
+        código não comprova a identidade.</p>
+    </div>
+    <section class="panel">
+      <p id="registrationError" class="error" role="alert"></p>
+      <p id="registrationStatus" class="muted" role="status"></p>
+      <div id="registrationsList" aria-live="polite"></div>
+    </section>
+  </main>
+  <script src="js/config.js"></script>
+  <script src="js/order-data.js"></script>
+  <script src="js/auth-ui.js"></script>
+  <script src="js/usuarios.js"></script>
+</body>
+
+</html>

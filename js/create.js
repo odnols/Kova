@@ -299,7 +299,7 @@
       const saved = await saveOrder(order, editingId);
       window.alert(`Pedido ${saved.id} salvo com sucesso.`);
       if (editingId) {
-        window.location.href = "index.html";
+        window.location.href = "pedidos.html";
       } else {
         orders.push(saved);
         $("orderForm").reset();
