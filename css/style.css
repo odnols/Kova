@@ -539,7 +539,8 @@ body {
     outline: 0;
     width: 100%;
     font: 13px 'DM Sans', sans-serif;
-    color: #263448
+    color: #263448;
+    background: transparent
 }
 
 .orders-list {
