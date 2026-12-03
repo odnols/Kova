@@ -1,11 +1,14 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const {money, loadOrders, downloadOrders} = window.OrderData;
+  const { money, loadOrders, setStatus } = window.OrderData;
   let orders = [];
   let currentOrder = null;
+  const role = sessionStorage.getItem("kova_role");
+  const authenticated = Boolean(sessionStorage.getItem("kova_token"));
+  let loadSequence = 0;
 
-  const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+  const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   const statusName = (status) => status === "concluido" ? "Finalizado" : "Em aberto";
   const localDate = () => {
     const now = new Date();
@@ -23,7 +26,7 @@
     const status = $("statusFilter").value;
     let filtered = orders;
     if (code) {
-      if (!/^[0-9a-f]{16}$/.test(code)) return {orders:[], code, invalidCode:true};
+      if (!/^[0-9a-f]{16}$/.test(code)) return { orders: [], code, invalidCode: true };
       filtered = filtered.filter((order) => order.codigo_fornecedor === code);
     }
     if (status) filtered = filtered.filter((order) => order.status === status);
@@ -31,7 +34,7 @@
       filtered = filtered.filter((order) => [order.id, order.descricao, order.AF]
         .some((value) => String(value || "").toLocaleLowerCase("pt-BR").includes(query)));
     }
-    return {orders:filtered, code, invalidCode:false};
+    return { orders: filtered, code, invalidCode: false };
   };
   const updateStats = (filtered) => {
     $("totalOrders").textContent = filtered.length;
@@ -41,15 +44,16 @@
   };
   const orderActions = (order) => `
     <div class="order-actions order-actions-wrap">
-      <a class="action-btn" href="criar.html?id=${encodeURIComponent(order.id)}">Editar</a>
-      <button class="action-btn" data-action="json" data-id="${escapeHtml(order.id)}" type="button">JSON</button>
+      ${authenticated ? `<a class="action-btn" href="pedido.html?id=${encodeURIComponent(order.id)}">Detalhes</a>` : ""}
+      ${authenticated ? `<button class="action-btn" data-action="json" data-id="${escapeHtml(order.id)}" type="button">JSON</button>` : ""}
+      ${role === "comprador" ? `<a class="action-btn" href="criar.html?id=${encodeURIComponent(order.id)}">Editar</a>
       <button class="action-btn status-action" data-action="status" data-status="concluido" data-id="${escapeHtml(order.id)}" type="button" ${order.status === "concluido" ? "disabled" : ""}>Concluído</button>
-      <button class="action-btn status-action" data-action="status" data-status="em aberto" data-id="${escapeHtml(order.id)}" type="button" ${order.status === "em aberto" ? "disabled" : ""}>Em aberto</button>
+      <button class="action-btn status-action" data-action="status" data-status="em aberto" data-id="${escapeHtml(order.id)}" type="button" ${order.status === "em aberto" ? "disabled" : ""}>Em aberto</button>` : ""}
     </div>`;
   const renderRegularOrders = (filtered, invalidCode) => {
     if (!filtered.length) {
       const message = invalidCode
-        ? "Informe um código hexadecimal de 16 caracteres."
+        ? "Informe um código do fornecedor."
         : orders.length ? "Nenhum pedido corresponde aos filtros selecionados." : "Nenhum pedido cadastrado.";
       $("ordersList").innerHTML = `<div class="empty-state"><div class="empty-symbol">⌕</div><strong>${message}</strong></div>`;
       return;
@@ -75,13 +79,13 @@
         <div class="supplier-summary">
           <div class="supplier-summary-heading">
             <div><p class="eyebrow">FORNECEDOR</p><h2>${escapeHtml(supplier)}</h2></div>
-            <div class="supplier-code"><span>Código hexadecimal</span><strong>${escapeHtml(code)}</strong></div>
+            <div class="supplier-code"><span>Código</span><strong>${escapeHtml(code)}</strong></div>
             <span>${filtered.length} pedido(s) · ${closedCount} finalizado(s)</span>
           </div>
         </div>
         <div class="supplier-cards">${filtered.map((order) => {
-          const overdue = order.status === "em aberto" && order.data_entrega && order.data_entrega < localDate();
-          return `
+      const overdue = order.status === "em aberto" && order.data_entrega && order.data_entrega < localDate();
+      return `
             <article class="supplier-card${overdue ? " overdue" : ""}">
               <div class="supplier-card-head">
                 <div><p class="eyebrow">${escapeHtml(order.id)} · ${escapeHtml(order.data)}</p><h3>${escapeHtml(order.descricao)}</h3></div>
@@ -107,7 +111,7 @@
               <div class="supplier-card-totals"><span>Total <strong>${money(order.total)}</strong></span><span>Entregue <strong>${money(order.valor_entregue)}</strong></span><span>Em aberto <strong>${money(order.valor_aberto)}</strong></span></div>
               ${orderActions(order)}
             </article>`;
-        }).join("")}</div>
+    }).join("")}</div>
       </section>`;
   };
   const renderOrders = () => {
@@ -117,13 +121,25 @@
       renderRegularOrders([], true);
     } else if (result.code) {
       renderSupplierOrders(result.orders, result.code);
+    } else if (role === "fornecedor" && result.orders.length) {
+      renderSupplierOrders(result.orders, result.orders[0].codigo_fornecedor);
     } else {
       renderRegularOrders(result.orders, false);
     }
   };
   const load = async () => {
+    const sequence = ++loadSequence;
+    const code = $("supplierCodeSearch").value.trim().toLowerCase();
+    if (!authenticated && !/^[0-9a-f]{16}$/.test(code)) {
+      orders = [];
+      updateStats(orders);
+      $("ordersList").innerHTML = '<div class="empty-state"><strong>Informe o código do fornecedor para consultar seus pedidos.</strong></div>';
+      return;
+    }
     try {
-      orders = await loadOrders();
+      const loaded = await loadOrders(authenticated ? "" : code);
+      if (sequence !== loadSequence) return;
+      orders = loaded;
       const withoutCode = orders.find((order) => order.fornecedor && !order.codigo_fornecedor);
       if (withoutCode) {
         $("codeMigrationNotice").classList.remove("hidden");
@@ -131,11 +147,14 @@
       }
       renderOrders();
     } catch (error) {
-      $("ordersList").innerHTML = `<div class="empty-state"><strong>Não foi possível carregar os pedidos</strong><p>${escapeHtml(error.message)}</p><p>Verifique se <code>data/pedidos.json</code> está publicado e contém dados válidos.</p></div>`;
+      if (sequence !== loadSequence) return;
+      orders = [];
+      updateStats(orders);
+      $("ordersList").innerHTML = `<div class="empty-state"><strong>Não foi possível carregar os pedidos</strong><p>${escapeHtml(error.message)}</p></div>`;
     }
   };
   const downloadOrder = (order) => {
-    const blob = new Blob([JSON.stringify(order, null, 2)], {type:"application/json"});
+    const blob = new Blob([JSON.stringify(order, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -146,9 +165,9 @@
 
   $("supplierCodeSearch").value = new URLSearchParams(location.search).get("code") || "";
   $("searchInput").addEventListener("input", renderOrders);
-  $("supplierCodeSearch").addEventListener("input", renderOrders);
+  $("supplierCodeSearch").addEventListener("input", authenticated ? renderOrders : load);
   $("statusFilter").addEventListener("change", renderOrders);
-  $("ordersList").addEventListener("click", (event) => {
+  $("ordersList").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");
     if (!button) return;
     const order = orders.find((candidate) => candidate.id === button.dataset.id);
@@ -161,10 +180,16 @@
       return;
     }
     if (button.dataset.action === "status" && button.dataset.status !== order.status) {
-      order.status = button.dataset.status;
-      downloadOrders(orders);
-      renderOrders();
-      toast(`Status de ${order.id} alterado para “${statusName(order.status)}”. Publique o JSON baixado para salvar.`);
+      button.disabled = true;
+      try {
+        const updated = await setStatus(order, button.dataset.status);
+        orders = orders.map((candidate) => candidate.id === updated.id ? updated : candidate);
+        renderOrders();
+        toast(`Status de ${updated.id} alterado para “${statusName(updated.status)}”.`);
+      } catch (error) {
+        button.disabled = false;
+        window.alert(error.message);
+      }
     }
   });
   $("closeJson").addEventListener("click", () => $("jsonDialog").close());

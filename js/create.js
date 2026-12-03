@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const {money, normalizeOrder, loadOrders, downloadOrders, supplierCodeFromDocument, supplierKey} = window.OrderData;
+  const { money, loadOrders, saveOrder, request, supplierCodeFromDocument, supplierKey, normalizeTaxDocument } = window.OrderData;
   let orders = [];
   const editingId = new URLSearchParams(location.search).get("id");
   let codeGenerationSequence = 0;
@@ -50,9 +50,35 @@
     }
     return `${String(date.getFullYear()).padStart(4, "0")}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   };
-  const nextId = () => {
-    const maximum = orders.reduce((max, order) => Math.max(max, Number(order.id.replace("PED-", "")) || 0), 0);
-    return `PED-${String(maximum + 1).padStart(6, "0")}`;
+  const formatSupplierDocument = () => {
+    const input = $("supplierDocument");
+    const value = input.value.toUpperCase();
+    if (/[^A-Z0-9\s./-]/.test(value)) return;
+    const start = normalizeTaxDocument(value.slice(0, input.selectionStart)).length;
+    const end = normalizeTaxDocument(value.slice(0, input.selectionEnd)).length;
+    const document = normalizeTaxDocument(value);
+    const cpf = /^\d*$/.test(document) && document.length <= 11;
+    const sizes = cpf ? [3, 3, 3, 2] : [2, 3, 3, 4, 2];
+    const separators = cpf ? [".", ".", "-"] : [".", ".", "/", "-"];
+    let formatted = "";
+    let offset = 0;
+    sizes.forEach((size, index) => {
+      const part = document.slice(offset, offset + size);
+      if (part && index) formatted += separators[index - 1];
+      formatted += part;
+      offset += size;
+    });
+    formatted += document.slice(offset);
+    const position = (count) => {
+      if (!count) return 0;
+      let seen = 0;
+      for (let index = 0; index < formatted.length; index++) {
+        if (/[A-Z0-9]/.test(formatted[index]) && ++seen === count) return index + 1;
+      }
+      return formatted.length;
+    };
+    input.value = formatted;
+    input.setSelectionRange(position(start), position(end));
   };
   const refreshSupplierCode = async () => {
     const sequence = ++codeGenerationSequence;
@@ -81,12 +107,12 @@
       $("copyCodeStatus").textContent = error.message;
     }
   };
-  const addItemRow = (item = {descricao:"",quantidade:1,quantidade_entregue:0,valor_unitario:0}) => {
+  const addItemRow = (item = { descricao: "", quantidade: 1, quantidade_entregue: 0, valor_unitario: 0 }) => {
     const quantity = Number(item.quantidade) || 1;
     const deliveredQuantity = Number(item.quantidade_entregue) || 0;
     const price = Number(item.valor_unitario) || 0;
     const row = document.createElement("tr");
-    row.innerHTML = `<td><input class="item-description" aria-label="Descrição do item" placeholder="Descrição do item" maxlength="200" value="${String(item.descricao || "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}" required></td>
+    row.innerHTML = `<td><input class="item-description" aria-label="Descrição do item" placeholder="Descrição do item" maxlength="200" value="${String(item.descricao || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))}" required></td>
       <td><input class="item-quantity" aria-label="Quantidade total" type="number" min="0.001" step="any" value="${quantity}" required></td>
       <td><input class="item-delivered" aria-label="Quantidade entregue" type="number" min="0" max="${quantity}" step="any" value="${deliveredQuantity}" required></td>
       <td><input class="item-price" aria-label="Valor unitário" type="number" min="0" step="0.01" value="${price}" required></td>
@@ -151,7 +177,7 @@
       entry.className = "comment";
       const date = document.createElement("time");
       date.dateTime = comment.data;
-      date.textContent = new Date(comment.data).toLocaleString("pt-BR");
+      date.textContent = `${comment.autor ? comment.autor + " · " : ""}${new Date(comment.data).toLocaleString("pt-BR")}`;
       const text = document.createElement("p");
       text.textContent = comment.texto;
       entry.append(date, text);
@@ -162,7 +188,7 @@
   const addComment = () => {
     const text = $("commentText").value.trim();
     if (!text) return;
-    newComments.push({texto:text, data:new Date().toISOString()});
+    newComments.push({ texto: text, data: new Date().toISOString() });
     $("commentText").value = "";
     const existing = orders.find((order) => order.id === editingId);
     renderComments([...(existing ? existing.comentarios : []), ...newComments]);
@@ -180,25 +206,47 @@
     order.itens.forEach(addItemRow);
     renderComments(order.comentarios);
   };
+  window.addEventListener("authchange", () => {
+    if (!sessionStorage.getItem("kova_token")) {
+      $("createPanel").classList.add("hidden");
+      $("accessMessage").textContent = "Sua sessão terminou. Entre novamente para criar ou editar pedidos.";
+      $("accessMessage").classList.remove("hidden");
+    }
+  });
   const initialize = async () => {
-    if (!editingId) {
-      $("orderDate").value = localDate();
-      $("deliveryDeadline").value = estimateDeadline($("orderDate").value);
-      addItemRow();
-      renderComments([]);
+    if (!sessionStorage.getItem("kova_token")) {
+      $("accessMessage").textContent = "Entre com uma conta autorizada para criar ou editar pedidos.";
+      return;
     }
     try {
-      orders = await loadOrders();
+      const user = await request("/api/me", { auth: true });
+      sessionStorage.setItem("kova_user", user.username);
+      sessionStorage.setItem("kova_role", user.role);
+      window.dispatchEvent(new Event("authchange"));
+      if (!(editingId ? user.role === "comprador" : ["solicitador", "comprador"].includes(user.role))) {
+        $("accessMessage").textContent = editingId
+          ? "Somente compradores podem editar pedidos."
+          : "Somente compradores e solicitadores podem criar pedidos.";
+        return;
+      }
+      if (!editingId) {
+        $("orderDate").value = localDate();
+        $("deliveryDeadline").value = estimateDeadline($("orderDate").value);
+        addItemRow();
+        renderComments([]);
+      }
+      if (editingId) orders = await loadOrders();
       if (editingId) {
         const order = orders.find((candidate) => candidate.id === editingId);
-        if (!order) throw new Error(`O pedido ${editingId} não foi encontrado no arquivo publicado.`);
+        if (!order) throw new Error(`O pedido ${editingId} não foi encontrado.`);
         $("pageTitle").textContent = `Editar ${order.id}`;
-        $("submitOrder").textContent = "Salvar alterações e gerar JSON";
+        $("submitOrder").textContent = "Salvar alterações";
         setFormOrder(order);
       }
+      $("accessMessage").classList.add("hidden");
+      $("createPanel").classList.remove("hidden");
     } catch (error) {
-      $("formError").textContent = error.message || "Não foi possível carregar os pedidos.";
-      $("submitOrder").disabled = true;
+      $("accessMessage").textContent = error.message || "Não foi possível verificar o acesso.";
     }
   };
 
@@ -207,24 +255,23 @@
   $("orderForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     $("formError").textContent = "";
+    $("submitOrder").disabled = true;
     try {
       addComment();
-      orders = await loadOrders();
       const items = [...$("itemsBody").rows].map((row, index) => ({
-        codigo:index + 1,
-        descricao:row.querySelector(".item-description").value.trim(),
-        quantidade:Number(row.querySelector(".item-quantity").value),
-        quantidade_entregue:Number(row.querySelector(".item-delivered").value),
-        valor_unitario:Number(row.querySelector(".item-price").value)
+        codigo: index + 1,
+        descricao: row.querySelector(".item-description").value.trim(),
+        quantidade: Number(row.querySelector(".item-quantity").value),
+        quantidade_entregue: Number(row.querySelector(".item-delivered").value),
+        valor_unitario: Number(row.querySelector(".item-price").value)
       }));
       if (!items.length || items.some((item) => !item.descricao || !Number.isFinite(item.quantidade) || item.quantidade <= 0 ||
-          !Number.isFinite(item.quantidade_entregue) || item.quantidade_entregue < 0 || item.quantidade_entregue > item.quantidade ||
-          !Number.isFinite(item.valor_unitario) || item.valor_unitario < 0)) {
+        !Number.isFinite(item.quantidade_entregue) || item.quantidade_entregue < 0 || item.quantidade_entregue > item.quantidade ||
+        !Number.isFinite(item.valor_unitario) || item.valor_unitario < 0)) {
         throw new Error("Verifique os itens: a quantidade entregue deve estar entre zero e a quantidade total.");
       }
-      const id = editingId || nextId();
-      const existing = orders.find((candidate) => candidate.id === id);
-      if (editingId && !existing) throw new Error(`O pedido ${id} não foi encontrado no arquivo atual.`);
+      const existing = orders.find((candidate) => candidate.id === editingId);
+      if (editingId && !existing) throw new Error(`O pedido ${editingId} não foi encontrado.`);
       const deliveryDeadline = $("deliveryDeadline").value;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(deliveryDeadline)) throw new Error("Informe o prazo para entrega.");
       const supplierName = $("supplier").value.trim();
@@ -237,29 +284,24 @@
       } else {
         throw new Error("Informe o CPF/CNPJ para gerar o código do fornecedor.");
       }
-      const order = normalizeOrder({
-        ...(existing || {}),
-        id,
-        data:$("orderDate").value,
-        data_entrega:deliveryDeadline,
-        descricao:$("orderDescription").value.trim(),
-        fornecedor:supplierName,
-        codigo_fornecedor:supplierCode,
-        AF:$("afNumber").value.trim(),
-        status:existing?.status || "em aberto",
-        comentarios:[...(existing ? existing.comentarios : []), ...newComments],
-        itens:items
-      });
+      const order = {
+        versao: existing?.versao,
+        data: $("orderDate").value,
+        data_entrega: deliveryDeadline,
+        descricao: $("orderDescription").value.trim(),
+        fornecedor: supplierName,
+        codigo_fornecedor: supplierCode,
+        AF: $("afNumber").value.trim(),
+        novos_comentarios: newComments.map((comment) => comment.texto),
+        itens: items
+      };
       if (!order.data || !order.descricao || !order.fornecedor) throw new Error("Informe a data, a descrição e o fornecedor.");
-      const updatedOrders = editingId
-        ? orders.map((candidate) => candidate.id === id ? order : candidate)
-        : [...orders, order];
-      orders = downloadOrders(updatedOrders);
-      $("supplierCode").value = orders.find((candidate) => candidate.id === id).codigo_fornecedor;
-      window.alert(`Arquivo pedidos.json gerado com ${editingId ? "as alterações do pedido " + id : "o pedido " + id}. Substitua site/data/pedidos.json por esse arquivo e publique as alterações no GitHub.`);
+      const saved = await saveOrder(order, editingId);
+      window.alert(`Pedido ${saved.id} salvo com sucesso.`);
       if (editingId) {
         window.location.href = "index.html";
       } else {
+        orders.push(saved);
         $("orderForm").reset();
         $("orderDate").value = localDate();
         $("deliveryDeadline").value = estimateDeadline($("orderDate").value);
@@ -272,7 +314,9 @@
         addItemRow();
       }
     } catch (error) {
-      $("formError").textContent = error.message || "Não foi possível gerar o arquivo de pedidos.";
+      $("formError").textContent = error.message || "Não foi possível salvar o pedido.";
+    } finally {
+      $("submitOrder").disabled = false;
     }
   });
 
@@ -281,7 +325,10 @@
   };
   $("orderDate").addEventListener("input", updateEstimatedDeadline);
   $("orderDate").addEventListener("change", updateEstimatedDeadline);
-  $("supplierDocument").addEventListener("input", refreshSupplierCode);
+  $("supplierDocument").addEventListener("input", () => {
+    formatSupplierDocument();
+    refreshSupplierCode();
+  });
   $("supplier").addEventListener("input", refreshSupplierCode);
   $("copySupplierCode").addEventListener("click", async () => {
     try {

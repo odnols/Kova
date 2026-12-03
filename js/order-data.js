@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const roundMoney = (value) => Number(value.toFixed(2));
-  const money = (value) => new Intl.NumberFormat("pt-BR", {style:"currency",currency:"BRL"}).format(Number(value) || 0);
+  const money = (value) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value) || 0);
   const localDate = () => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -41,48 +41,73 @@
       const delivered = Number(item.quantidade_entregue || 0);
       const price = Number(item.valor_unitario);
       if (!String(item.descricao || "").trim() || !Number.isFinite(quantity) || quantity <= 0 ||
-          !Number.isFinite(delivered) || delivered < 0 || delivered > quantity ||
-          !Number.isFinite(price) || price < 0) {
+        !Number.isFinite(delivered) || delivered < 0 || delivered > quantity ||
+        !Number.isFinite(price) || price < 0) {
         throw new Error(`O pedido ${order.id} tem um item com quantidade ou valor inválido.`);
       }
       const total = roundMoney(quantity * price);
       const deliveredValue = roundMoney(delivered * price);
       return {
         ...item,
-        codigo:Number(item.codigo) || index + 1,
-        descricao:String(item.descricao).trim(),
-        quantidade:quantity,
-        quantidade_entregue:delivered,
-        valor_unitario:price,
-        valor_total:total,
-        valor_entregue:deliveredValue,
-        valor_aberto:roundMoney(total - deliveredValue)
+        codigo: Number(item.codigo) || index + 1,
+        descricao: String(item.descricao).trim(),
+        quantidade: quantity,
+        quantidade_entregue: delivered,
+        valor_unitario: price,
+        valor_total: total,
+        valor_entregue: deliveredValue,
+        valor_aberto: roundMoney(total - deliveredValue)
       };
     });
     const total = roundMoney(items.reduce((sum, item) => sum + item.valor_total, 0));
     const delivered = roundMoney(items.reduce((sum, item) => sum + item.valor_entregue, 0));
     return {
       ...order,
-      id:String(order.id),
-      data:String(order.data || localDate()),
-      data_entrega:String(order.data_entrega || ""),
-      descricao:String(order.descricao || ""),
-      fornecedor:String(order.fornecedor || ""),
-      codigo_fornecedor:supplierCode,
-      AF:String(order.AF || order.af || ""),
+      id: String(order.id),
+      data: String(order.data || localDate()),
+      data_entrega: String(order.data_entrega || ""),
+      descricao: String(order.descricao || ""),
+      fornecedor: String(order.fornecedor || ""),
+      codigo_fornecedor: supplierCode,
+      AF: String(order.AF || order.af || ""),
       status,
-      comentarios:comments,
-      itens:items,
+      comentarios: comments,
+      itens: items,
       total,
-      valor_entregue:delivered,
-      valor_aberto:roundMoney(total - delivered)
+      valor_entregue: delivered,
+      valor_aberto: roundMoney(total - delivered)
     };
   };
-  const loadOrders = async () => {
-    const response = await fetch("data/pedidos.json", {cache:"no-store"});
-    if (!response.ok) throw new Error(`Não foi possível carregar os pedidos (HTTP ${response.status}).`);
-    const data = await response.json();
-    if (!Array.isArray(data)) throw new Error("O arquivo data/pedidos.json precisa conter uma lista JSON.");
+  const request = async (path, options = {}) => {
+    if (!window.API_BASE_URL) throw new Error("Configure o endereço da API em js/config.js.");
+    const headers = { ...options.headers };
+    if (options.body && !(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
+    if (options.auth) {
+      const token = sessionStorage.getItem("kova_token");
+      if (!token && options.auth !== "optional") throw new Error("Entre na sua conta para acessar esta função.");
+      if (token) headers.Authorization = `Bearer ${token}`;
+    }
+    let response;
+    try {
+      response = await fetch(`${window.API_BASE_URL}${path}`, { ...options, headers, cache: "no-store" });
+    } catch (error) {
+      throw new Error("Não foi possível conectar à API. Verifique a conexão e o endereço configurado.");
+    }
+    if (!response.ok) {
+      if (response.status === 401 && options.auth) {
+        sessionStorage.removeItem("kova_token");
+        sessionStorage.removeItem("kova_user");
+        sessionStorage.removeItem("kova_role");
+        window.dispatchEvent(new Event("authchange"));
+      }
+      const result = await response.json().catch(() => null);
+      throw new Error(result?.error || `Erro na API (HTTP ${response.status}).`);
+    }
+    return response.status === 204 ? null : options.blob ? response.blob() : response.json();
+  };
+  const loadOrders = async (code = "") => {
+    const data = await request(`/api/orders${code ? `?code=${encodeURIComponent(code)}` : ""}`, { auth: "optional" });
+    if (!Array.isArray(data)) throw new Error("A API retornou uma lista de pedidos inválida.");
     const orders = data.map(normalizeOrder);
     const ids = new Set();
     for (const order of orders) {
@@ -91,15 +116,11 @@
     }
     return orders;
   };
-  const downloadOrders = (orders) => {
-    const blob = new Blob([`${JSON.stringify(orders, null, 2)}\n`], {type:"application/json"});
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "pedidos.json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    return orders;
-  };
-  window.OrderData = Object.freeze({money, normalizeOrder, loadOrders, downloadOrders, supplierCodeFromDocument, supplierKey});
+  const saveOrder = async (order, id) => normalizeOrder(await request(id ? `/api/orders/${encodeURIComponent(id)}` : "/api/orders", {
+    method: id ? "PUT" : "POST", auth: true, body: JSON.stringify(order)
+  }));
+  const setStatus = async (order, status) => normalizeOrder(await request(`/api/orders/${encodeURIComponent(order.id)}/status`, {
+    method: "PATCH", auth: true, body: JSON.stringify({ status, versao: order.versao })
+  }));
+  window.OrderData = Object.freeze({ money, normalizeOrder, loadOrders, saveOrder, setStatus, request, supplierCodeFromDocument, supplierKey, normalizeTaxDocument });
 })();
