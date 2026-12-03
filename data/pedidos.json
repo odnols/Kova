@@ -1,1 +1,52 @@
-[]
+[
+  {
+    "id": "PED-000001",
+    "data": "2026-12-03",
+    "data_entrega": "2026-12-14",
+    "descricao": "pedido teste",
+    "fornecedor": "Teste",
+    "codigo_fornecedor": "380147c93b0a96892b06fbc7c940870599c36b7d38c63d7890f8a9ae75ce5180",
+    "AF": "2000",
+    "status": "em aberto",
+    "itens": [
+      {
+        "codigo": 1,
+        "descricao": "testeeeee",
+        "quantidade": 5,
+        "quantidade_entregue": 0,
+        "valor_unitario": 5,
+        "valor_total": 25,
+        "valor_entregue": 0,
+        "valor_aberto": 25
+      }
+    ],
+    "total": 25,
+    "valor_entregue": 0,
+    "valor_aberto": 25
+  },
+  {
+    "id": "PED-000002",
+    "data": "2026-12-03",
+    "data_entrega": "2026-12-14",
+    "descricao": "pedido teste",
+    "fornecedor": "Teste",
+    "codigo_fornecedor": "380147c93b0a96892b06fbc7c940870599c36b7d38c63d7890f8a9ae75ce5180",
+    "AF": "2001",
+    "status": "em aberto",
+    "itens": [
+      {
+        "codigo": 1,
+        "descricao": "testeeee2",
+        "quantidade": 50,
+        "quantidade_entregue": 0,
+        "valor_unitario": 5,
+        "valor_total": 250,
+        "valor_entregue": 0,
+        "valor_aberto": 250
+      }
+    ],
+    "total": 250,
+    "valor_entregue": 0,
+    "valor_aberto": 250
+  }
+]
