@@ -9,6 +9,8 @@
   <script src="../../js/theme.js"></script>
   <script src="../../js/motion.js" defer></script>
   <link rel="stylesheet" href="../../css/style.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-WBkoXxTeyMzxFvucerdX2k47Ae8pLWqQ08ItNpWCpg=" crossorigin=""/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-00V5yrIniDQQRBsCRR5rBuWDMy0ecMVnkV2BzH6nMQ=" crossorigin=""></script>
 </head>
 
 <body>
@@ -35,6 +37,7 @@
         <button type="button" class="btn btn-secondary" data-tab="tenders">Licitações</button>
         <button type="button" class="btn btn-secondary" data-tab="items">Itens</button>
         <button type="button" class="btn btn-secondary" data-tab="units">Unidades de medida</button>
+        <button type="button" class="btn btn-secondary" data-tab="locations">Locais de entrega</button>
         <button type="button" class="btn btn-secondary" data-tab="departments">Departamentos</button>
         <a class="btn btn-secondary" href="usuarios.html">Usuários</a>
       </nav>
@@ -60,6 +63,9 @@
         <form id="itemForm" class="department-form">
           <div class="field"><label for="itemName">Descrição</label><input id="itemName" minlength="2" maxlength="120"
               required></div>
+          <div class="field"><label for="itemAbbreviation">Nome Abreviado</label><input id="itemAbbreviation" minlength="1"
+              maxlength="20"></div>
+          <div class="field"><label for="itemDescription">Descrição completa</label><textarea id="itemDescription" maxlength="300" rows="2"></textarea></div>
           <div class="field"><label for="itemUnit">Unidade de medida</label><select id="itemUnit" required></select>
           </div>
           <button class="btn btn-primary btn-small" type="submit">Adicionar</button>
@@ -72,6 +78,9 @@
         <form id="unitForm" class="department-form">
           <div class="field"><label for="unitName">Nome ou sigla</label><input id="unitName" minlength="1"
               maxlength="120" required></div>
+          <div class="field"><label for="unitAbbreviation">Nome Abreviado</label><input id="unitAbbreviation" minlength="1"
+              maxlength="20"></div>
+          <div class="field"><label for="unitDescription">Descrição</label><textarea id="unitDescription" maxlength="300" rows="2"></textarea></div>
           <button class="btn btn-primary btn-small" type="submit">Adicionar</button>
         </form>
         <p id="unitStatus" class="muted" role="status"></p>
@@ -84,6 +93,7 @@
           <form id="departmentForm" class="department-form">
             <div class="field"><label for="departmentName">Nome do departamento</label><input id="departmentName"
                 minlength="2" maxlength="120" required></div>
+            <div class="field"><label for="departmentColor">Cor de destaque</label><input id="departmentColor" type="color"></div>
             <button id="saveDepartment" class="btn btn-primary btn-small" type="submit">Adicionar</button>
             <button id="cancelDepartment" class="btn btn-secondary btn-small hidden" type="button">Cancelar
               edição</button>
@@ -91,6 +101,25 @@
           <p id="departmentError" class="error" role="alert"></p>
           <p id="departmentStatus" class="muted" role="status"></p>
           <div id="departmentList"></div>
+        </div>
+      </section>
+      <section id="tab-locations" class="panel" hidden>
+        <h2>Locais de entrega</h2>
+        <form id="locationForm" class="department-form">
+          <div class="field"><label for="locationCEP">CEP</label><input id="locationCEP" placeholder="00000-000" maxlength="9" required></div>
+          <div class="field"><label for="locationNumber">Número</label><input id="locationNumber" type="number" min="0" required></div>
+          <div class="field"><label for="locationComplement">Complemento</label><input id="locationComplement" maxlength="120"></div>
+          <button class="btn btn-secondary btn-small" type="button" id="searchLocationBtn">Buscar</button>
+          <div id="locationAddressInfo" style="display: none; margin-top: 12px; padding: 12px; background: var(--bg-secondary); border-radius: 4px;">
+            <p id="locationAddressDisplay"></p>
+            <button class="btn btn-primary btn-small" type="submit" id="confirmLocationBtn">Confirmar e Adicionar</button>
+          </div>
+        </form>
+        <p id="locationStatus" class="muted" role="status"></p>
+        <div id="locationList"></div>
+        <div id="locationMapContainer" style="display: none;">
+          <h3>Preview do local</h3>
+          <div id="locationMap" style="height: 300px; border-radius: 4px; margin-top: 12px;"></div>
         </div>
       </section>
     </div>
@@ -101,6 +130,17 @@
   <script src="../../js/auth-ui.js"></script>
   <script src="../../js/departamentos.js"></script>
   <script src="../../js/cadastros.js"></script>
+  <script>
+    // Formatar CEP automaticamente
+    document.getElementById("locationCEP").addEventListener("input", (e) => {
+      let value = e.target.value.replace(/\D/g, "");
+      if (value.length <= 5) {
+        e.target.value = value;
+      } else {
+        e.target.value = value.slice(0, 5) + "-" + value.slice(5, 8);
+      }
+    });
+  </script>
 </body>
 
 </html>

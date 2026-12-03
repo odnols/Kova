@@ -3,6 +3,7 @@
   const panel = document.getElementById("departmentAdminPanel");
   const form = document.getElementById("departmentForm");
   const nameInput = document.getElementById("departmentName");
+  const colorInput = document.getElementById("departmentColor");
   const save = document.getElementById("saveDepartment");
   const cancel = document.getElementById("cancelDepartment");
   const list = document.getElementById("departmentList");
@@ -33,6 +34,17 @@
         row.className = "registration-row";
         const name = document.createElement("strong");
         name.textContent = department.name;
+        if (department.color) {
+          const colorBox = document.createElement("span");
+          colorBox.style.display = "inline-block";
+          colorBox.style.width = "12px";
+          colorBox.style.height = "12px";
+          colorBox.style.backgroundColor = department.color;
+          colorBox.style.borderRadius = "2px";
+          colorBox.style.marginLeft = "8px";
+          colorBox.style.border = "1px solid #ccc";
+          name.appendChild(colorBox);
+        }
         const actions = document.createElement("div");
         actions.className = "registration-actions";
         const edit = document.createElement("button");
@@ -42,6 +54,7 @@
         edit.addEventListener("click", () => {
           editingId = department.id;
           nameInput.value = department.name;
+          colorInput.value = department.color || "#000000";
           save.textContent = "Salvar";
           cancel.classList.remove("hidden");
           nameInput.focus();
@@ -82,7 +95,7 @@
     error.textContent = "";
     try {
       const path = editingId ? `/api/departments/${encodeURIComponent(editingId)}` : "/api/departments";
-      await window.OrderData.request(path, { method: editingId ? "PATCH" : "POST", auth: true, body: JSON.stringify({ name: nameInput.value }) });
+      await window.OrderData.request(path, { method: editingId ? "PATCH" : "POST", auth: true, body: JSON.stringify({ name: nameInput.value, color: colorInput.value }) });
       reset();
       await load();
       window.dispatchEvent(new Event("departmentschange"));

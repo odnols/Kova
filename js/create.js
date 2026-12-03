@@ -11,6 +11,7 @@
   let availableItems = [];
   let availabilitySequence = 0;
   let editingOrder = null;
+  let deliveryLocations = [];
 
   const localDate = () => {
     const now = new Date();
@@ -239,19 +240,24 @@
     }
   };
   const initializeCatalog = async (user, order) => {
-    const [tenders, departments] = await Promise.all([
-      request("/api/tenders", { auth: true }), window.DepartmentData.load()
+    const [tenders, departments, locations] = await Promise.all([
+      request("/api/tenders", { auth: true }), window.DepartmentData.load(), request("/api/delivery-locations", { auth: true })
     ]);
+    deliveryLocations = locations;
     $("orderTender").replaceChildren(new Option("Selecione uma licitação", ""), ...tenders.map((tender) => new Option(tender.name, tender.id)));
     const allowed = user.role === "solicitador" ? departments.filter((department) => user.departmentIds.includes(department.id)) : departments;
     $("orderDepartment").replaceChildren(new Option("Selecione um departamento", ""), ...allowed.map((department) => new Option(department.name, department.id)));
+    $("deliveryLocation").replaceChildren(new Option("Selecione um local", ""), ...locations.map((location) => new Option(location.name, location.id)));
     $("orderTender").required = true;
     $("orderDepartment").required = true;
+    $("deliveryLocation").required = true;
     if (order) {
       $("orderTender").value = order.tenderId;
       $("orderDepartment").value = order.departmentId;
+      $("deliveryLocation").value = order.deliveryLocationId || "";
       $("orderTender").disabled = true;
       $("orderDepartment").disabled = true;
+      $("deliveryLocation").disabled = true;
     }
     await refreshAvailability();
   };
@@ -359,7 +365,7 @@
         codigo_fornecedor: supplierCode,
         AF: $("afNumber").value.trim(),
         tipo_documento: $("documentType").value,
-        ...(linkedOrder ? { tenderId: $("orderTender").value, departmentId: $("orderDepartment").value } : {}),
+        ...(linkedOrder ? { tenderId: $("orderTender").value, departmentId: $("orderDepartment").value, deliveryLocationId: $("deliveryLocation").value } : {}),
         novos_comentarios: newComments.map((comment) => comment.texto),
         itens: items
       };

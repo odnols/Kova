@@ -2,7 +2,10 @@
   "use strict";
   const $ = (id) => document.getElementById(id);
   const request = window.OrderData.request;
-  let units = [], items = [], departments = [], tenders = [], editing = "";
+  let units = [], items = [], departments = [], tenders = [], locations = [];
+  let editingTender = "", editingUnit = "", editingItem = "", editingLocation = "";
+  let map = null;
+  let mapMarker = null;
   const option = (value, label) => new Option(label, value);
   const showError = (error) => { $("catalogError").textContent = error.message; };
   const showTab = (name) => {
@@ -27,6 +30,43 @@
       element.appendChild(row);
     });
   };
+
+  const initializeMap = () => {
+    if (map) return;
+    const container = $("locationMap");
+    if (!container || !container.offsetParent) return;
+    map = L.map(container).setView([-23.5505, -46.6333], 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors',
+      maxZoom: 19
+    }).addTo(map);
+  };
+
+  const updateMapPreview = async (cep, number, complement) => {
+    if (!cep || !number) {
+      $("locationMapContainer").style.display = "none";
+      if (mapMarker) mapMarker.remove();
+      mapMarker = null;
+      return;
+    }
+    try {
+      const cleanCEP = cep.replace(/\D/g, '');
+      const addressQuery = `${complement || ''}, ${number}, ${cleanCEP}, Brasil`;
+      const response = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(addressQuery)}&format=json&limit=1`);
+      const results = await response.json();
+      if (results.length === 0) return;
+      const { lat, lon } = results[0];
+      $("locationMapContainer").style.display = "block";
+      initializeMap();
+      map.setView([lat, lon], 16);
+      if (mapMarker) mapMarker.remove();
+      mapMarker = L.marker([lat, lon]).addTo(map).bindPopup(`${complement}<br/>Nº ${number}`);
+      mapMarker.openPopup();
+    } catch (error) {
+      console.error("Erro ao geocodificar endereço:", error);
+    }
+  };
+
   const addTenderItem = (entry = null) => {
     const section = document.createElement("section");
     section.className = "tender-item";
@@ -72,13 +112,15 @@
     section.append(fields, allocationHeading, allocationList, remove);
     $("tenderItems").appendChild(section);
   };
+
   const resetTender = () => {
-    editing = "";
+    editingTender = "";
     $("tenderForm").reset();
     $("tenderItems").replaceChildren();
     $("cancelTender").hidden = true;
     addTenderItem();
   };
+
   const render = () => {
     $("itemUnit").replaceChildren(option("", "Selecione uma unidade"), ...units.map((unit) => option(unit.id, unit.name)));
     $("tenderItems").querySelectorAll(".tender-item-select").forEach((select) => {
@@ -86,8 +128,135 @@
       select.replaceChildren(option("", "Selecione um item"), ...items.map((item) => option(item.id, `${item.name} (${item.unit})`)));
       select.value = selected;
     });
-    listText($("unitList"), units.map((unit) => unit.name), "Nenhuma unidade cadastrada.");
-    listText($("itemList"), items.map((item) => `${item.name} — ${item.unit}`), "Nenhum item cadastrado.");
+
+    const renderList = (element, items, renderFn) => {
+      element.replaceChildren();
+      if (!items.length) return;
+      items.forEach((item) => {
+        const row = document.createElement("div");
+        row.className = "registration-row";
+        const content = document.createElement("div");
+        content.innerHTML = renderFn(item);
+        row.appendChild(content);
+        element.appendChild(row);
+      });
+    };
+
+    renderList($("unitList"), units, (unit) => {
+      const actions = document.createElement("div");
+      actions.className = "registration-actions";
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "btn btn-secondary btn-small";
+      edit.textContent = "Editar";
+      edit.addEventListener("click", () => {
+        editingUnit = unit.id;
+        $("unitName").value = unit.name;
+        $("unitAbbreviation").value = unit.abbreviation || "";
+        $("unitDescription").value = unit.description || "";
+        $("unitForm").style.borderTop = "2px solid #315ee8";
+        $("unitName").focus();
+      });
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "btn btn-secondary btn-small";
+      remove.textContent = "Excluir";
+      remove.addEventListener("click", async () => {
+        if (!confirm(`Excluir a unidade ${unit.name}?`)) return;
+        edit.disabled = remove.disabled = true;
+        $("catalogError").textContent = "";
+        try {
+          await request(`/api/units/${encodeURIComponent(unit.id)}`, { method: "DELETE", auth: true });
+          if (editingUnit === unit.id) editingUnit = "";
+          await load();
+        } catch (error) {
+          showError(error);
+          edit.disabled = remove.disabled = false;
+        }
+      });
+      actions.append(edit, remove);
+      row.appendChild(actions);
+      return `<strong>${unit.name}${unit.abbreviation ? ` (${unit.abbreviation})` : ""}</strong>`;
+    });
+
+    renderList($("itemList"), items, (item) => {
+      const actions = document.createElement("div");
+      actions.className = "registration-actions";
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "btn btn-secondary btn-small";
+      edit.textContent = "Editar";
+      edit.addEventListener("click", () => {
+        editingItem = item.id;
+        $("itemName").value = item.name;
+        $("itemAbbreviation").value = item.abbreviation || "";
+        $("itemDescription").value = item.description || "";
+        $("itemUnit").value = item.unitId;
+        $("itemForm").style.borderTop = "2px solid #315ee8";
+        $("itemName").focus();
+      });
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "btn btn-secondary btn-small";
+      remove.textContent = "Excluir";
+      remove.addEventListener("click", async () => {
+        if (!confirm(`Excluir o item ${item.name}?`)) return;
+        edit.disabled = remove.disabled = true;
+        $("catalogError").textContent = "";
+        try {
+          await request(`/api/catalog-items/${encodeURIComponent(item.id)}`, { method: "DELETE", auth: true });
+          if (editingItem === item.id) editingItem = "";
+          await load();
+        } catch (error) {
+          showError(error);
+          edit.disabled = remove.disabled = false;
+        }
+      });
+      actions.append(edit, remove);
+      row.appendChild(actions);
+      return `<strong>${item.name}${item.abbreviation ? ` (${item.abbreviation})` : ""} — ${item.unit}</strong>`;
+    });
+
+    renderList($("locationList"), locations, (location) => {
+      const actions = document.createElement("div");
+      actions.className = "registration-actions";
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "btn btn-secondary btn-small";
+      edit.textContent = "Editar";
+      edit.addEventListener("click", () => {
+        editingLocation = location.id;
+        const descParts = location.description.match(/CEP: ([\d-]+), Nº (\d+)(?: - (.+))?/);
+        if (descParts) {
+          $("locationCEP").value = descParts[1];
+          $("locationNumber").value = descParts[2];
+          $("locationComplement").value = descParts[3] || "";
+        }
+        $("locationForm").style.borderTop = "2px solid #315ee8";
+        $("locationCEP").focus();
+      });
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "btn btn-secondary btn-small";
+      remove.textContent = "Excluir";
+      remove.addEventListener("click", async () => {
+        if (!confirm(`Excluir o local ${location.name}?`)) return;
+        edit.disabled = remove.disabled = true;
+        $("catalogError").textContent = "";
+        try {
+          await request(`/api/delivery-locations/${encodeURIComponent(location.id)}`, { method: "DELETE", auth: true });
+          if (editingLocation === location.id) editingLocation = "";
+          await load();
+        } catch (error) {
+          showError(error);
+          edit.disabled = remove.disabled = false;
+        }
+      });
+      actions.append(edit, remove);
+      row.appendChild(actions);
+      return `<strong>${location.name}</strong>`;
+    });
+
     $("tenderList").replaceChildren();
     $("tenderStatus").textContent = tenders.length ? "" : "Nenhuma licitação cadastrada.";
     tenders.forEach((tender) => {
@@ -100,7 +269,7 @@
       edit.className = "btn btn-secondary btn-small";
       edit.textContent = "Editar";
       edit.addEventListener("click", () => {
-        editing = tender.id;
+        editingTender = tender.id;
         $("tenderName").value = tender.name;
         $("tenderItems").replaceChildren();
         tender.items.forEach(addTenderItem);
@@ -111,32 +280,96 @@
       $("tenderList").appendChild(row);
     });
   };
+
   const load = async () => {
-    [units, items, departments, tenders] = await Promise.all([
+    [units, items, departments, tenders, locations] = await Promise.all([
       request("/api/units", { auth: true }), request("/api/catalog-items", { auth: true }),
-      window.DepartmentData.load(), request("/api/tenders", { auth: true })
+      window.DepartmentData.load(), request("/api/tenders", { auth: true }), request("/api/delivery-locations", { auth: true })
     ]);
     render();
   };
+
   const send = async (path, method, body) => request(path, { auth: true, method, body: JSON.stringify(body) });
+
   $("unitForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     $("catalogError").textContent = "";
     try {
-      await send("/api/units", "POST", { name: $("unitName").value });
+      await send(editingUnit ? `/api/units/${encodeURIComponent(editingUnit)}` : "/api/units", editingUnit ? "PATCH" : "POST", {
+        name: $("unitName").value, abbreviation: $("unitAbbreviation").value, description: $("unitDescription").value
+      });
       event.target.reset();
+      event.target.style.borderTop = "";
+      editingUnit = "";
       await load();
     } catch (error) { showError(error); }
   });
+
   $("itemForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     $("catalogError").textContent = "";
     try {
-      await send("/api/catalog-items", "POST", { name: $("itemName").value, unitId: $("itemUnit").value });
+      await send(editingItem ? `/api/catalog-items/${encodeURIComponent(editingItem)}` : "/api/catalog-items", editingItem ? "PATCH" : "POST", {
+        name: $("itemName").value, abbreviation: $("itemAbbreviation").value, description: $("itemDescription").value, unitId: $("itemUnit").value
+      });
       event.target.reset();
+      event.target.style.borderTop = "";
+      editingItem = "";
       await load();
     } catch (error) { showError(error); }
   });
+
+  $("locationForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    $("catalogError").textContent = "";
+    try {
+      const name = $("locationComplement").value.trim() || $("locationCEP").value;
+      await send(editingLocation ? `/api/delivery-locations/${encodeURIComponent(editingLocation)}` : "/api/delivery-locations", editingLocation ? "PATCH" : "POST", {
+        name: name, 
+        description: `CEP: ${$("locationCEP").value}, Nº ${$("locationNumber").value}${$("locationComplement").value ? ` - ${$("locationComplement").value}` : ''}`
+      });
+      $("locationForm").reset();
+      $("locationForm").style.borderTop = "";
+      $("locationAddressInfo").style.display = "none";
+      editingLocation = "";
+      await load();
+    } catch (error) { showError(error); }
+  });
+
+  $("searchLocationBtn").addEventListener("click", async () => {
+    $("catalogError").textContent = "";
+    const cep = $("locationCEP").value.trim();
+    const number = $("locationNumber").value.trim();
+    
+    if (!cep || !number) {
+      showError(new Error("Preencha CEP e Número"));
+      return;
+    }
+
+    try {
+      const cleanCEP = cep.replace(/\D/g, '');
+      if (cleanCEP.length !== 8) {
+        showError(new Error("CEP deve ter 8 dígitos"));
+        return;
+      }
+
+      const response = await fetch(`https://viacep.com.br/ws/${cleanCEP}/json/`);
+      const data = await response.json();
+      
+      if (data.erro) {
+        showError(new Error("CEP não encontrado"));
+        return;
+      }
+
+      const complement = data.logradouro + (data.bairro ? `, ${data.bairro}` : '');
+      $("locationComplement").value = complement;
+      $("locationAddressDisplay").textContent = `${complement}, ${number}, ${data.localidade} - ${data.uf}`;
+      $("locationAddressInfo").style.display = "block";
+      
+      await updateMapPreview(cep, number, complement);
+    } catch (error) { showError(error); }
+  });
+
   $("tenderForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     $("catalogError").textContent = "";
@@ -148,7 +381,7 @@
       }))
     }));
     try {
-      await send(editing ? `/api/tenders/${encodeURIComponent(editing)}` : "/api/tenders", editing ? "PUT" : "POST", {
+      await send(editingTender ? `/api/tenders/${encodeURIComponent(editingTender)}` : "/api/tenders", editingTender ? "PUT" : "POST", {
         name: $("tenderName").value, items: entries
       });
       await load();
@@ -156,11 +389,14 @@
       $("tenderStatus").textContent = "Licitação salva.";
     } catch (error) { showError(error); }
   });
+
   $("addTenderItem").addEventListener("click", () => addTenderItem());
   $("cancelTender").addEventListener("click", resetTender);
+
   window.addEventListener("departmentschange", () => {
     load().then(resetTender).catch(showError);
   });
+
   window.addEventListener("authchange", () => {
     if (!sessionStorage.getItem("kova_token")) {
       $("catalogPanel").hidden = true;
@@ -168,6 +404,7 @@
       $("catalogAccess").textContent = "Sua sessão terminou. Entre novamente.";
     }
   });
+
   const initialize = async () => {
     try {
       const user = await request("/api/me", { auth: true });
@@ -178,5 +415,6 @@
       $("catalogPanel").hidden = false;
     } catch (error) { $("catalogAccess").textContent = error.message; }
   };
+
   initialize();
 })();

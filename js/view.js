@@ -5,6 +5,7 @@
   let orders = [];
   let currentOrder = null;
   let pendingStatus = null;
+  let departments = [];
   const role = sessionStorage.getItem("kova_role");
   const authenticated = Boolean(sessionStorage.getItem("kova_token"));
   const urlCode = new URLSearchParams(location.search).get("code") || "";
@@ -56,18 +57,26 @@
     if (!filtered.length) {
       const message = invalidCode
         ? "Informe um código do fornecedor."
-        : orders.length ? "Nenhum pedido corresponde aos filtros selecionados." : "Nenhum pedido cadastrado.";
+        : orders.length ? "Nenhum pedido corresponde aos filtros selecionados." : "Nenhum pedido cadastrado."
       $("ordersList").innerHTML = `<div class="empty-state"><div class="empty-symbol">⌕</div><strong>${message}</strong></div>`;
       return;
     }
-    $("ordersList").innerHTML = filtered.map((order) => `
-      <article class="order-row">
+    const getDepartmentColor = (departmentId) => {
+      const dept = departments.find((d) => d.id === departmentId);
+      return dept?.color || "";
+    };
+    $("ordersList").innerHTML = filtered.map((order) => {
+      const deptColor = getDepartmentColor(order.departmentId);
+      const colorStyle = deptColor ? `style="border-left: 4px solid ${escapeHtml(deptColor)}"` : "";
+      return `
+      <article class="order-row" ${colorStyle}>
         <div><div class="order-number">${escapeHtml(orderLabel(order))}</div><div class="order-meta">Emissão: ${escapeHtml(formatDate(order.data))}</div></div>
         <div><div class="order-description">${escapeHtml(order.descricao)}</div><div class="order-meta">Fornecedor: ${escapeHtml(order.fornecedor)}${!order.identificado && order.AF ? ` · ${escapeHtml(order.tipo_documento || "AF/OS")}: ${escapeHtml(order.AF)}` : ""}</div><div class="order-meta">Prazo de entrega: ${escapeHtml(formatDate(order.data_entrega))}</div></div>
         <div><span class="status-pill ${order.status === "concluido" ? "concluido" : ""}">${statusName(order.status)}</span><div class="order-meta">${order.itens.length} item(ns)</div></div>
         <div class="order-financial"><span>Total: ${money(order.total)}</span><span>Entregue: ${money(order.valor_entregue)}</span><strong>Em aberto: ${money(order.valor_aberto)}</strong></div>
         ${orderActions(order)}
-      </article>`).join("");
+      </article>`;
+    }).join("");
   };
   const renderSupplierOrders = (filtered, code) => {
     if (!filtered.length) {
@@ -145,9 +154,13 @@
       return;
     }
     try {
-      const loaded = await loadOrders(authenticated ? "" : code);
+      const [loaded, depts] = await Promise.all([
+        loadOrders(authenticated ? "" : code),
+        authenticated ? window.DepartmentData.load() : Promise.resolve([])
+      ]);
       if (sequence !== loadSequence) return;
       orders = loaded;
+      departments = depts;
       const withoutCode = orders.find((order) => order.fornecedor && !order.codigo_fornecedor);
       if (withoutCode) {
         $("codeMigrationNotice").classList.remove("hidden");
