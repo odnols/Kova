@@ -61,10 +61,10 @@ test("não repete erros definitivos nem aceita resposta de saúde inválida", as
   await assert.rejects(invalid.waitForApi(), /resposta de inicialização inválida/);
 });
 
-test("edição mostra fornecedor somente em pedidos originados de dispensa", () => {
+test("edição mostra fornecedor em pedidos de dispensa e licitação", () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "create.js"), "utf8");
   assert.match(source, /exemption = order\.origem === "dispensa"/);
-  assert.match(source, /setEditSupplierFields\(exemption\)/);
+  assert.match(source, /setEditSupplierFields\(exemption \|\| linkedOrder\)/);
   assert.match(source, /for \(const id of \["supplier", "supplierDocument", "supplierCode"\]/);
 });
 

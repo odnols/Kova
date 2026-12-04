@@ -1,0 +1,73 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+test("prévia permite informar marca e expiração e distingue itens desertos", async () => {
+  const elements = new Map();
+  class Element {
+    constructor() {
+      this.children = []; this.dataset = {}; this.listeners = {}; this.value = "";
+      this.classList = { add() {}, toggle() {} };
+    }
+    set innerHTML(html) {
+      for (const match of html.matchAll(/id="([^"]+)"/g)) elements.set(match[1], new Element());
+      elements.get("importType").value = "pregoes";
+      elements.get("importFile").files = [{ name: "pregao.xlsx" }];
+    }
+    appendChild(child) { this.children.push(child); }
+    append(...children) { this.children.push(...children); }
+    replaceChildren(...children) { this.children = children; }
+    before() {}
+    setAttribute() {}
+    addEventListener(type, callback) { this.listeners[type] = callback; }
+    querySelector(selector) {
+      if (selector.startsWith("#")) return elements.get(selector.slice(1));
+      const field = selector.match(/^\[data-field="(.+)"\]$/)?.[1];
+      return this.querySelectorAll("[data-field]").find((input) => input.dataset.field === field);
+    }
+    querySelectorAll(selector) {
+      if (selector !== "[data-field]") return [];
+      return this.children.flatMap((child) => [...(child.dataset.field ? [child] : []), ...child.querySelectorAll(selector)]);
+    }
+    get rows() { return this.children; }
+    reportValidity() { return true; }
+  }
+  const document = { currentScript: { src: "https://example.test/js/import-ui.js" },
+    createElement: () => new Element(), getElementById: () => new Element(), body: new Element() };
+  const calls = [];
+  const record = { lot: 1, number: 1, description: "Papel", unit: "un", quantity: 5, price: null,
+    supplierName: "", supplierCnpj: "", brand: "" };
+  const window = {
+    addEventListener() {}, dispatchEvent() {},
+    OrderData: { request: async (url, options) => {
+      calls.push({ url, options });
+      return url.endsWith("/preview") ? { name: "Pregão", number: "1/2026", items: [record] }
+        : { suppliers: 0, units: 0, items: 0, tenderId: "t1" };
+    } }
+  };
+  class FormData { append() {} }
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "import-ui.js"), "utf8"), {
+    document, window, URL, FormData, Event: class {}, sessionStorage: { getItem: () => "comprador" }
+  });
+  await elements.get("previewImport").listeners.click();
+  const row = elements.get("importRows").rows[0];
+  const brand = row.querySelector('[data-field="brand"]');
+  const supplier = row.querySelector('[data-field="supplierName"]');
+  assert.equal(brand.required, false);
+  supplier.value = "Fornecedor";
+  supplier.listeners.input();
+  assert.equal(brand.required, true);
+  brand.value = "Marca A";
+  row.querySelector('[data-field="supplierCnpj"]').value = "12345678000190";
+  row.querySelector('[data-field="price"]').value = "3";
+  elements.get("importExpiration").value = "2099-12-31";
+  await elements.get("importForm").listeners.submit({ preventDefault() {} });
+  const body = JSON.parse(calls.find((call) => call.url === "/api/imports").options.body);
+  assert.equal(body.expiresOn, "2099-12-31");
+  assert.equal(body.items[0].brand, "Marca A");
+  assert.equal(body.items[0].price, 3);
+});

@@ -20,9 +20,19 @@ class Element {
   append(...children) { this.children.push(...children); }
   appendChild(child) { this.append(child); }
   replaceChildren(...children) { this.children = children; }
-  addEventListener(type, callback) { this.listeners[type] = callback; }
+  addEventListener(type, callback) {
+    const previous = this.listeners[type];
+    this.listeners[type] = previous ? (...args) => { previous(...args); return callback(...args); } : callback;
+  }
   setAttribute(name, value) { this[name] = value; }
-  querySelectorAll() { return []; }
+  querySelectorAll(selector) {
+    if (!selector.startsWith(".")) return [];
+    return this.children.flatMap((child) => [
+      ...(child.className?.split(" ").includes(selector.slice(1)) ? [child] : []),
+      ...child.querySelectorAll(selector)
+    ]);
+  }
+  querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
   reset() {}
   focus() {}
   setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; }
@@ -61,7 +71,7 @@ async function setup(endpoint, entry, extra = {}) {
     addEventListener(type, callback) { (events[type] ||= []).push(callback); },
     dispatchEvent(event) { (events[event.type] || []).forEach((callback) => callback(event)); },
     DepartmentData: {
-      load: async () => extra.departments || [],
+      load: async () => [...(extra.departments || [])],
       renderChoices() {},
       selected: () => []
     },
@@ -96,6 +106,83 @@ async function setup(endpoint, entry, extra = {}) {
 }
 
 const submit = async (form) => form.listeners.submit({ preventDefault() {}, target: form });
+
+test("marca do item da licitação é preenchida, enviada e restaurada na edição", async () => {
+  const entry = { id: "ti1", itemId: "i1", lot: 1, number: 2, price: 3, total: 10,
+    winnerMode: "item", supplierId: "s1", brand: "Marca original", allocations: [] };
+  const { elements, calls } = await setup("", null, { data: {
+    "/api/tenders": [{ id: "t1", name: "Pregão", expiresOn: "2099-12-31", items: [entry] }],
+    "/api/catalog-items": [{ id: "i1", name: "Produto", unitId: "u1", unit: "un" }],
+    "/api/suppliers": [{ id: "s1", name: "Fornecedor", cnpj: "12345678000190" }]
+  } });
+  const newItem = elements.get("tenderItems").children[0];
+  assert.equal(newItem.querySelector(".tender-brand").required, false);
+  elements.get("tenderList").children[0].children[1].listeners.click();
+  const item = elements.get("tenderItems").children[0];
+  assert.equal(item.querySelector(".tender-brand").value, "Marca original");
+  assert.equal(item.querySelector(".tender-brand").required, true);
+  assert.equal(elements.get("tenderExpiresOn").value, "2099-12-31");
+  item.querySelector(".tender-brand").value = " Nova marca ";
+  await submit(elements.get("tenderForm"));
+  const update = calls.find((call) => call.url === "/api/tenders/t1" && call.options.method === "PUT");
+  assert.equal(JSON.parse(update.options.body).items[0].brand, "Nova marca");
+  assert.equal(JSON.parse(update.options.body).expiresOn, "2099-12-31");
+});
+
+test("item sem fornecedor é enviado como deserto sem exigir marca ou preço", async () => {
+  const { elements, calls } = await setup("", null);
+  const item = elements.get("tenderItems").children[0];
+  assert.equal(item.querySelector(".tender-brand").required, false);
+  assert.equal(item.querySelector(".tender-price").required, false);
+  item.querySelector(".tender-item-select").dataset.id = "i1";
+  elements.get("tenderName").value = "Pregão";
+  elements.get("tenderExpiresOn").value = "2099-12-31";
+  await submit(elements.get("tenderForm"));
+  const created = calls.find((call) => call.url === "/api/tenders" && call.options.method === "POST");
+  const entry = JSON.parse(created.options.body).items[0];
+  assert.equal(entry.supplierId, "");
+  assert.equal(entry.brand, "");
+  assert.equal(entry.price, null);
+});
+
+test("cadastros recém-salvos são pesquisáveis na licitação sem perder o formulário", async () => {
+  const data = { "/api/catalog-items": [], "/api/suppliers": [] };
+  const departments = [];
+  const { elements, events } = await setup("", null, {
+    departments,
+    request: async (url, options) => {
+      if (options.method === "POST" && data[url]) {
+        const body = JSON.parse(options.body);
+        data[url].push({ ...body, id: url === "/api/catalog-items" ? "i1" : "s1", unit: "UN" });
+      }
+      return [...(data[url] || [])];
+    }
+  });
+  const section = elements.get("tenderItems").children[0];
+  elements.get("tenderName").value = "Pregão em andamento";
+  section.querySelector(".tender-brand").value = "Marca preservada";
+  elements.get("itemName").value = "Papel novo";
+  elements.get("itemUnit").value = "u1";
+  await submit(elements.get("itemForm"));
+  elements.get("supplierName").value = "Fornecedor novo";
+  await submit(elements.get("supplierForm"));
+  departments.push({ id: "d1", name: "Departamento novo" });
+  events.departmentschange.forEach((callback) => callback());
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(elements.get("tenderName").value, "Pregão em andamento");
+  assert.equal(elements.get("tenderItems").children[0], section);
+  assert.equal(section.querySelector(".tender-brand").value, "Marca preservada");
+  const fields = section.children[0];
+  const choices = [fields.children[0], fields.children[6], section.children[2]];
+  for (const [container, query, id] of [[choices[0], "papel", "i1"], [choices[1], "fornecedor", "s1"], [choices[2], "departamento", "d1"]]) {
+    const input = container.children[0].children[0];
+    input.value = query;
+    input.listeners.input();
+    assert.match(container.children[1].children[0].textContent.toLowerCase(), new RegExp(query));
+    container.children[1].children[0].listeners.click();
+    assert.equal(input.dataset.id, id);
+  }
+});
 
 test("guia de usuários exibe contas aprovadas e abre um único formulário para editá-las", async () => {
   const { elements } = await setup("", null, {

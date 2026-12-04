@@ -23,6 +23,7 @@
         <p class="muted small">Confira e corrija os dados antes de importar. Itens sem lote informado usam lote 1. Cadastros existentes não serão alterados.</p>
         <div id="importTenderField" class="field"><label for="importTenderName">Identificação do pregão</label><input id="importTenderName" maxlength="120"></div>
         <div id="importNumberField" class="field"><label for="importTenderNumber">Número do pregão</label><input id="importTenderNumber" maxlength="30" pattern="[0-9]{1,20}/[0-9]{4}" placeholder="Ex.: 010/2026"></div>
+        <div id="importExpirationField" class="field"><label for="importExpiration">Data de expiração</label><input id="importExpiration" type="date"></div>
         <div class="table-scroll"><table class="items-table"><thead id="importHead"></thead><tbody id="importRows"></tbody></table></div>
         <p id="importHint" class="muted small"></p>
       </div>
@@ -49,6 +50,7 @@
     $("importStatus").textContent = "";
     $("importTenderName").required = false;
     $("importTenderNumber").required = false;
+    $("importExpiration").required = false;
   };
   const updateFileType = () => {
     const tender = $("importType").value === "pregoes";
@@ -82,8 +84,9 @@
       column("Observação", "observation", { max: 500, optional: true })];
     if (type === "itens") return [column("Nome abreviado", "shortName", { max: 120 }), ...product];
     return [column("Lote", "lot", { numeric: true, min: 1, step: 1 }), column("Item", "number", { numeric: true, min: 1, step: 1 }),
-      ...product, column("Quantidade", "quantity", { numeric: true, min: 0.001, step: 0.001 }),
-      column("Preço unitário", "price", { numeric: true, min: 0, step: 0.01 }), ...supplier];
+      ...product, column("Marca", "brand", { max: 120, optional: true }), column("Quantidade", "quantity", { numeric: true, min: 0.001, step: 0.001 }),
+      column("Preço unitário", "price", { numeric: true, min: 0, step: 0.01, optional: true }),
+      ...supplier.map((field) => ({ ...field, optional: true }))];
   };
   const showPreview = (data) => {
     const type = $("importType").value;
@@ -98,10 +101,13 @@
     preview = { type, records };
     $("importTenderField").classList.toggle("hidden", type !== "pregoes");
     $("importNumberField").classList.toggle("hidden", type !== "pregoes");
+    $("importExpirationField").classList.toggle("hidden", type !== "pregoes");
     $("importTenderName").required = type === "pregoes";
     $("importTenderNumber").required = type === "pregoes";
+    $("importExpiration").required = type === "pregoes";
     $("importTenderName").value = data.name;
     $("importTenderNumber").value = data.number;
+    $("importExpiration").value = data.expiresOn || "";
     const fields = columns(type);
     const header = document.createElement("tr");
     fields.forEach(({ label }) => {
@@ -128,11 +134,23 @@
         cell.appendChild(input);
         row.appendChild(cell);
       });
+      if (type === "pregoes") {
+        const supplierName = row.querySelector('[data-field="supplierName"]');
+        const supplierCnpj = row.querySelector('[data-field="supplierCnpj"]');
+        const updateWinner = () => {
+          const awarded = Boolean(supplierName.value.trim() || supplierCnpj.value.trim());
+          [supplierName, supplierCnpj, row.querySelector('[data-field="brand"]'), row.querySelector('[data-field="price"]')]
+            .forEach((input) => { input.required = awarded; });
+        };
+        supplierName.addEventListener("input", updateWinner);
+        supplierCnpj.addEventListener("input", updateWinner);
+        updateWinner();
+      }
       return row;
     });
     $("importRows").replaceChildren(...rows);
     $("importHint").textContent = type === "pregoes"
-      ? `${records.length} itens. O pregão ficará indisponível para pedidos até distribuir os limites de todos os itens nos cadastros.`
+      ? `${records.length} itens. Deixe fornecedor e CPF/CNPJ vazios para itens desertos. Distribua os limites dos itens com vencedor nos cadastros.`
       : `${records.length} registros. Para informar contatos, preencha endereço, telefone e e-mail. Cadastros existentes não serão alterados.`;
     if (type === "itens") $("importHint").textContent = `${records.length} registros. Unidades ainda não cadastradas serão criadas.`;
     $("importPreview").classList.remove("hidden");
@@ -167,14 +185,15 @@
     const items = [...$("importRows").rows].map((row) => {
       const result = {};
       row.querySelectorAll("[data-field]").forEach((input) => {
-        result[input.dataset.field] = input.type === "number" ? Number(input.value) : input.value.trim();
+        result[input.dataset.field] = input.type === "number" ? (input.value === "" ? null : Number(input.value)) : input.value.trim();
       });
       return result;
     });
     setBusy(true);
     try {
       const result = await window.OrderData.request("/api/imports", { method: "POST", auth: true,
-        body: JSON.stringify({ type: preview.type, name: $("importTenderName").value.trim(), number: $("importTenderNumber").value.trim(), items }) });
+        body: JSON.stringify({ type: preview.type, name: $("importTenderName").value.trim(), number: $("importTenderNumber").value.trim(),
+          expiresOn: $("importExpiration").value, items }) });
       preview = null;
       $("importStatus").textContent = `Importação concluída: ${result.suppliers} fornecedor(es), ${result.units} unidade(s) e ${result.items} item(ns) criado(s).${result.tenderId ? ` Pregão criado; distribua os limites nos cadastros.` : ""}`;
       window.dispatchEvent(new Event("catalogimport"));

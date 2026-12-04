@@ -8,6 +8,7 @@
   let cancellationFiles = [];
   let exemptionFiles = [];
   let suppliers = [];
+  let supplierRefreshSequence = 0;
   let following = false;
   let followSequence = 0;
   let deliveryMapKey = "";
@@ -198,8 +199,63 @@
       }
       list.appendChild(row);
     }
-    $("formalizationSupplier").replaceChildren(new Option("Selecione um fornecedor", ""), ...suppliers.map((supplier) => new Option(supplier.name, supplier.id)));
+    $("formalizationSupplier").value = "";
+    $("formalizationSupplier").dataset.id = "";
+    $("formalizationSupplierResults").replaceChildren();
   };
+  const renderSupplierResults = () => {
+    const input = $("formalizationSupplier");
+    const results = $("formalizationSupplierResults");
+    results.replaceChildren();
+    const query = window.OrderData.supplierKey(input.value);
+    if (!query || input.dataset.id) return;
+    const matches = suppliers.filter((supplier) => window.OrderData.supplierKey(supplier.name).includes(query)).slice(0, 20);
+    if (!matches.length) {
+      const empty = document.createElement("p");
+      empty.className = "field-hint";
+      empty.textContent = "Nenhum fornecedor encontrado.";
+      results.appendChild(empty);
+    }
+    matches.forEach((supplier) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn btn-secondary btn-small";
+      button.textContent = supplier.name;
+      button.addEventListener("click", () => {
+        input.value = supplier.name;
+        input.dataset.id = supplier.id;
+        results.replaceChildren();
+      });
+      results.appendChild(button);
+    });
+  };
+  $("formalizationSupplier").addEventListener("input", () => {
+    $("formalizationSupplier").dataset.id = "";
+    renderSupplierResults();
+  });
+  const refreshSuppliers = async () => {
+    if (!order || order.origem !== "dispensa" || !["comprador", "administrador"].includes(role) || !sessionStorage.getItem("kova_token")) return;
+    const sequence = ++supplierRefreshSequence;
+    try {
+      const updated = await request("/api/suppliers", { auth: true });
+      if (sequence !== supplierRefreshSequence || !sessionStorage.getItem("kova_token")) return;
+      suppliers = updated;
+      const input = $("formalizationSupplier");
+      if (input.dataset.id) {
+        const selected = suppliers.find((supplier) => supplier.id === input.dataset.id);
+        if (selected) input.value = selected.name;
+        else {
+          input.dataset.id = "";
+          showError(new Error("O fornecedor selecionado não está mais disponível. Pesquise e selecione outro fornecedor."));
+        }
+      }
+      renderSupplierResults();
+    } catch (error) {
+      if (sequence === supplierRefreshSequence) showError(error);
+    }
+  };
+  window.addEventListener("focus", refreshSuppliers);
+  window.addEventListener("catalogimport", refreshSuppliers);
   const renderCancellations = () => {
     const list = $("cancellationsList");
     list.replaceChildren();
@@ -346,7 +402,11 @@
     $("invoicesSection").classList.toggle("hidden", isExemption);
     if (isExemption) {
       exemptionFiles = await request(`/api/exemptions/${encodeURIComponent(order.id)}/documents`, { auth: true });
-      if (["comprador", "administrador"].includes(role)) suppliers = await request("/api/suppliers", { auth: true });
+      if (["comprador", "administrador"].includes(role)) {
+        const sequence = ++supplierRefreshSequence;
+        const updated = await request("/api/suppliers", { auth: true });
+        if (sequence === supplierRefreshSequence) suppliers = updated;
+      }
     } else cancellationFiles = await request(`${path()}/cancellation-attachments`, { auth: true });
     render();
     if (!isExemption) await loadInvoices();
@@ -385,8 +445,12 @@
       return { codigo: Number(checkbox.value), preco: Number(input.value) };
     });
     if (!itens.length) throw new Error("Selecione pelo menos um item.");
+    const supplierId = $("formalizationSupplier").dataset.id;
+    if (!supplierId || !suppliers.some((supplier) => supplier.id === supplierId)) {
+      throw new Error("Pesquise e selecione um fornecedor cadastrado.");
+    }
     const child = await request(`/api/exemptions/${encodeURIComponent(order.id)}/formalizations`, {
-      method: "POST", auth: true, body: JSON.stringify({ versao: order.versao, supplierId: $("formalizationSupplier").value,
+      method: "POST", auth: true, body: JSON.stringify({ versao: order.versao, supplierId,
         tipo_documento: $("formalizationType").value, AF: $("formalizationNumber").value.trim(), itens })
     });
     await refresh();

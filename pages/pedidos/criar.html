@@ -102,11 +102,17 @@
                 item/serviço</button>
               <button id="createCatalogItem" type="button" class="btn btn-secondary btn-small hidden">Cadastrar novo item</button>
             </div>
+            <div id="itemSearchField" class="field" hidden>
+              <label for="itemSearch">Pesquisar item</label>
+              <input id="itemSearch" type="search" placeholder="Digite para pesquisar itens" autocomplete="off">
+              <div id="itemSearchResults" class="department-options" aria-live="polite"></div>
+            </div>
             <div class="items-table-wrap">
               <table class="items-table">
                 <thead>
                   <tr>
                     <th>Descrição do item</th>
+                    <th id="itemBrandHeading" hidden>Marca</th>
                     <th class="quantity-col">Qtd. total</th>
                     <th class="quantity-col">Qtd. entregue</th>
                     <th class="price-col">Valor unitário</th>

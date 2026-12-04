@@ -51,13 +51,17 @@
         </div>
         <form id="formalizationForm" class="hidden">
           <h3>Formalizar itens selecionados</h3>
-          <p class="muted small">Selecione os itens acima, informe o preço final e gere uma AF/OS para o fornecedor.</p>
-          <div class="field"><label for="formalizationSupplier">Fornecedor</label><select id="formalizationSupplier" required></select></div>
+          <p class="muted small">Selecione os itens acima, informe o fornecedor e o preço final para liberar a AF/OS como em aberto.</p>
+          <div class="field">
+            <label for="formalizationSupplier">Pesquisar fornecedor</label>
+            <input id="formalizationSupplier" type="search" placeholder="Digite o nome do fornecedor" autocomplete="off" required>
+            <div id="formalizationSupplierResults" class="department-options" aria-live="polite"></div>
+          </div>
           <div class="field"><label for="formalizationType">Tipo de documento</label><select id="formalizationType" required>
             <option value="">Selecione AF ou OS</option><option value="AF">AF</option><option value="OS">OS</option>
           </select></div>
           <div class="field"><label for="formalizationNumber">Número da AF/OS</label><input id="formalizationNumber" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80" required></div>
-          <div class="dialog-actions"><button class="btn btn-primary" type="submit">Gerar AF/OS e enviar ao fornecedor</button></div>
+          <div class="dialog-actions"><button class="btn btn-primary" type="submit">Liberar AF/OS em aberto</button></div>
         </form>
       </section>
       <section id="publicLinkSection" class="panel hidden">

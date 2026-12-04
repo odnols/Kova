@@ -7,6 +7,7 @@
   let map = null;
   let mapMarker = null;
   let locationSearchId = 0;
+  let loadSequence = 0;
   let activeTab = "tenders";
   const option = (value, label) => new Option(label, value);
   const showError = (error) => { $("catalogError").textContent = error.message; };
@@ -73,7 +74,7 @@
     mapMarker.openPopup();
   };
 
-  const searchChoice = (labelText, values, selected, onSelect) => {
+  const searchChoice = (labelText, getValues, selected, onSelect) => {
     const container = document.createElement("div");
     container.className = "field";
     const label = document.createElement("label");
@@ -89,7 +90,7 @@
       const normalize = (value) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
       const query = normalize(input.value.trim());
       if (!query) return;
-      const results = values.filter((value) => normalize(value.name).includes(query)).slice(0, 20);
+      const results = getValues().filter((value) => normalize(value.name).includes(query)).slice(0, 20);
       if (!results.length) {
         const empty = document.createElement("p");
         empty.className = "field-hint";
@@ -112,7 +113,7 @@
     };
     input.addEventListener("input", show);
     if (selected) {
-      const value = values.find((candidate) => candidate.id === selected);
+      const value = getValues().find((candidate) => candidate.id === selected);
       if (value) { input.value = value.name; input.dataset.id = value.id; }
     }
     label.appendChild(input);
@@ -124,7 +125,7 @@
     const section = document.createElement("section");
     section.className = "tender-item";
     section.dataset.id = entry ? (entry.id || entry.itemId) : "";
-    const product = searchChoice("Produto", items, entry?.itemId);
+    const product = searchChoice("Produto", () => items, entry?.itemId);
     product.input.className = "tender-item-select";
     product.input.required = true;
     const numberField = (labelText, className, value, step) => {
@@ -139,6 +140,12 @@
     const lot = numberField("Lote", "tender-lot", entry?.lot, "1");
     const number = numberField("Item", "tender-number", entry?.number, "1");
     const price = numberField("Preço unitário", "tender-price", entry?.price, "0.01");
+    const brand = document.createElement("label");
+    brand.className = "field";
+    brand.textContent = "Marca";
+    const brandInput = document.createElement("input");
+    Object.assign(brandInput, { type: "text", required: true, maxLength: 120, className: "tender-brand", value: entry?.brand || "" });
+    brand.appendChild(brandInput);
     const winner = document.createElement("label");
     winner.className = "field";
     winner.textContent = "Vencedor";
@@ -147,9 +154,15 @@
     mode.append(option("item", "Por item"), option("lot", "Por lote"));
     if (entry?.winnerMode) mode.value = entry.winnerMode;
     winner.appendChild(mode);
-    const supplier = searchChoice("Fornecedor vencedor", suppliers, entry?.supplierId);
+    const updateAwardRequirements = () => {
+      const awarded = Boolean(supplier.input.value.trim());
+      brandInput.required = awarded;
+      price.children[0].required = awarded;
+    };
+    const supplier = searchChoice("Fornecedor vencedor (deixe vazio para item deserto)", () => suppliers, entry?.supplierId, updateAwardRequirements);
     supplier.input.className = "tender-supplier";
-    supplier.input.required = true;
+    supplier.input.addEventListener("input", updateAwardRequirements);
+    updateAwardRequirements();
     const totalLabel = document.createElement("label");
     totalLabel.className = "field";
     totalLabel.textContent = "Quantidade total";
@@ -182,7 +195,7 @@
       const department = departments.find((candidate) => candidate.id === allocation.departmentId);
       if (department) addAllocation(department, allocation.limit);
     });
-    const departmentSearch = searchChoice("Pesquisar departamento", departments, null, (department) => addAllocation(department));
+    const departmentSearch = searchChoice("Pesquisar departamento", () => departments, null, (department) => addAllocation(department));
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "btn btn-secondary btn-small";
@@ -190,7 +203,7 @@
     remove.addEventListener("click", () => section.remove());
     const fields = document.createElement("div");
     fields.className = "form-grid";
-    fields.append(product.container, totalLabel, lot, number, winner, supplier.container, price);
+    fields.append(product.container, totalLabel, lot, number, brand, winner, supplier.container, price);
     section.append(fields, allocationHeading, departmentSearch.container, allocationList, remove);
     $("tenderItems").appendChild(section);
   };
@@ -428,6 +441,7 @@
       edit.addEventListener("click", () => {
         editingTender = tender.id;
         $("tenderName").value = tender.name;
+        $("tenderExpiresOn").value = tender.expiresOn || "";
         $("tenderItems").replaceChildren();
         tender.items.forEach(addTenderItem);
         $("cancelTender").hidden = false;
@@ -516,11 +530,14 @@
   };
 
   const load = async () => {
-    [units, items, departments, tenders, locations, registrations, suppliers] = await Promise.all([
+    const sequence = ++loadSequence;
+    const data = await Promise.all([
       request("/api/units", { auth: true }), request("/api/catalog-items", { auth: true }),
       window.DepartmentData.load(), request("/api/tenders", { auth: true }), request("/api/delivery-locations", { auth: true }),
       request("/api/registrations", { auth: true }), request("/api/suppliers", { auth: true })
     ]);
+    if (sequence !== loadSequence) return;
+    [units, items, departments, tenders, locations, registrations, suppliers] = data;
     render();
     if ($("searchCatalog").value.trim()) updateSearch();
   };
@@ -702,22 +719,28 @@
   $("tenderForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     $("catalogError").textContent = "";
-    const entries = [...$("tenderItems").children].map((section) => ({
-      ...(section.dataset.id ? { id: section.dataset.id } : {}),
-      itemId: section.querySelector(".tender-item-select").dataset.id,
-      lot: Number(section.querySelector(".tender-lot").value),
-      number: Number(section.querySelector(".tender-number").value),
-      winnerMode: section.querySelector(".tender-winner-mode").value,
-      supplierId: section.querySelector(".tender-supplier").dataset.id,
-      price: Number(section.querySelector(".tender-price").value),
-      total: Number(section.querySelector(".tender-total").value),
-      allocations: [...section.querySelectorAll(".tender-allocation")].filter((input) => input.value).map((input) => ({
-        departmentId: input.dataset.departmentId, limit: Number(input.value)
-      }))
-    }));
     try {
+      const entries = [...$("tenderItems").children].map((section) => {
+        const supplier = section.querySelector(".tender-supplier");
+        if (supplier.value.trim() && !supplier.dataset.id) throw new Error("Selecione um fornecedor cadastrado ou deixe o campo vazio para item deserto.");
+        const price = section.querySelector(".tender-price").value;
+        return {
+          ...(section.dataset.id ? { id: section.dataset.id } : {}),
+          itemId: section.querySelector(".tender-item-select").dataset.id,
+          lot: Number(section.querySelector(".tender-lot").value),
+          number: Number(section.querySelector(".tender-number").value),
+          winnerMode: section.querySelector(".tender-winner-mode").value,
+          supplierId: supplier.dataset.id || "",
+          brand: section.querySelector(".tender-brand").value.trim(),
+          price: price === "" ? null : Number(price),
+          total: Number(section.querySelector(".tender-total").value),
+          allocations: [...section.querySelectorAll(".tender-allocation")].filter((input) => input.value).map((input) => ({
+            departmentId: input.dataset.departmentId, limit: Number(input.value)
+          }))
+        };
+      });
       await send(editingTender ? `/api/tenders/${encodeURIComponent(editingTender)}` : "/api/tenders", editingTender ? "PUT" : "POST", {
-        name: $("tenderName").value, items: entries
+        name: $("tenderName").value, expiresOn: $("tenderExpiresOn").value, items: entries
       });
       await load();
       resetTender();
@@ -729,7 +752,10 @@
   $("cancelTender").addEventListener("click", resetTender);
 
   window.addEventListener("departmentschange", () => {
-    load().then(resetTender).catch(showError);
+    load().catch(showError);
+  });
+  window.addEventListener("focus", () => {
+    if (sessionStorage.getItem("kova_token") && !$("catalogPanel").hidden) load().catch(showError);
   });
 
   window.addEventListener("authchange", () => {
