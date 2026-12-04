@@ -117,7 +117,10 @@
     }
     usersStatus.textContent = "Carregando usuários...";
     try {
-      const users = await request("/api/users", { auth: true });
+      const [users, departments] = await Promise.all([
+        request("/api/users", { auth: true }),
+        window.DepartmentData.load()
+      ]);
       if (!Array.isArray(users)) throw new Error("A API retornou uma lista de usuários inválida.");
       usersStatus.textContent = users.length ? "" : "Nenhum usuário cadastrado.";
       users.forEach((user) => {
@@ -137,19 +140,58 @@
         input.maxLength = 254;
         input.required = true;
         label.appendChild(input);
-        details.append(name, info, label);
-        const button = document.createElement("button");
-        button.className = "btn btn-secondary btn-small";
-        button.type = "submit";
-        button.textContent = "Salvar e-mail";
+        const roleField = document.createElement("label");
+        roleField.textContent = "Tipo de cadastro";
+        const roleSelect = document.createElement("select");
+        roleSelect.value = user.role;
+        for (const [value, label] of [["solicitador", "Solicitador"], ["comprador", "Comprador"]]) {
+          const option = document.createElement("option");
+          option.value = value;
+          option.textContent = label;
+          roleSelect.appendChild(option);
+        }
+        roleField.appendChild(roleSelect);
+        const departmentField = document.createElement("fieldset");
+        departmentField.className = "field department-field hidden";
+        const departmentLegend = document.createElement("legend");
+        departmentLegend.textContent = "Departamentos";
+        const departmentHint = document.createElement("p");
+        departmentHint.className = "field-hint";
+        departmentHint.textContent = "Selecione os departamentos para este solicitador.";
+        const departmentOptions = document.createElement("div");
+        departmentOptions.className = "department-options";
+        departmentField.append(departmentLegend, departmentHint, departmentOptions);
+        const restrictedRole = ["administrador", "fornecedor"].includes(user.role) || (user.role === "administrador" && sessionStorage.getItem("kova_role") !== "administrador");
+        roleSelect.disabled = restrictedRole;
+        if (restrictedRole) roleSelect.title = "Apenas solicitadores e compradores podem ter seu tipo alterado.";
+        const updateDepartmentVisibility = () => {
+          if (roleSelect.value === "solicitador") {
+            departmentField.classList.remove("hidden");
+            window.DepartmentData.renderChoices(departmentOptions, departments, user.departmentIds || []);
+          } else {
+            departmentField.classList.add("hidden");
+          }
+        };
+        roleSelect.addEventListener("change", updateDepartmentVisibility);
+        details.append(name, info, label, roleField, departmentField);
+        updateDepartmentVisibility();
+        const actions = document.createElement("div");
+        actions.className = "user-actions";
+        const emailButton = document.createElement("button");
+        emailButton.className = "btn btn-secondary btn-small";
+        emailButton.type = "button";
+        emailButton.textContent = "Salvar e-mail";
+        const roleButton = document.createElement("button");
+        roleButton.className = "btn btn-secondary btn-small";
+        roleButton.type = "button";
+        roleButton.textContent = "Salvar tipo";
         const restricted = user.role === "administrador" && sessionStorage.getItem("kova_role") !== "administrador";
         input.disabled = restricted;
-        button.disabled = restricted;
-        if (restricted) button.title = "Somente administradores podem alterar o e-mail de um administrador.";
-        row.addEventListener("submit", async (event) => {
-          event.preventDefault();
+        emailButton.disabled = restricted;
+        if (restricted) emailButton.title = "Somente administradores podem alterar o e-mail de um administrador.";
+        emailButton.addEventListener("click", async () => {
           if (!window.confirm(`Alterar o e-mail da conta ${user.username}? Links de redefinição anteriores serão invalidados.`)) return;
-          button.disabled = true;
+          emailButton.disabled = true;
           usersError.textContent = "";
           usersStatus.textContent = "";
           try {
@@ -159,9 +201,42 @@
             input.value = result.email;
             usersStatus.textContent = `E-mail de ${user.username} atualizado.`;
           } catch (failure) { usersError.textContent = failure.message; }
-          finally { button.disabled = false; }
+          finally { emailButton.disabled = false; }
         });
-        row.append(details, button);
+        roleButton.addEventListener("click", async () => {
+          if (roleSelect.value === user.role) {
+            usersError.textContent = "Nenhuma alteração foi feita.";
+            return;
+          }
+          if (roleSelect.value === "solicitador") {
+            const selectedDepts = window.DepartmentData.selected(departmentOptions);
+            if (!selectedDepts || !selectedDepts.length) {
+              usersError.textContent = "Selecione pelo menos um departamento para mudar o tipo para solicitador.";
+              return;
+            }
+          }
+          if (!window.confirm(`Alterar o tipo de cadastro de ${user.username} para "${roleSelect.options[roleSelect.selectedIndex].text}"?`)) return;
+          roleButton.disabled = true;
+          usersError.textContent = "";
+          usersStatus.textContent = "";
+          try {
+            const body = { role: roleSelect.value };
+            if (roleSelect.value === "solicitador") {
+              body.departmentIds = window.DepartmentData.selected(departmentOptions);
+            }
+            const result = await request(`/api/users/${encodeURIComponent(user.username)}/role`, {
+              method: "PATCH", auth: true, body: JSON.stringify(body)
+            });
+            user.role = result.role;
+            info.textContent = `Perfil: ${user.role} · Situação: ${user.accountStatus}`;
+            roleSelect.value = result.role;
+            usersStatus.textContent = `Tipo de cadastro de ${user.username} atualizado.`;
+            await loadUsers();
+          } catch (failure) { usersError.textContent = failure.message; }
+          finally { roleButton.disabled = false; }
+        });
+        row.append(details, actions);
+        actions.append(emailButton, roleButton);
         usersList.appendChild(row);
       });
     } catch (failure) {

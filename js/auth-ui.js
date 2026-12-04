@@ -41,9 +41,9 @@
       <div class="field"><label for="registerUsername">Usuário</label><input id="registerUsername" name="username" autocomplete="username" minlength="3" maxlength="50" pattern="[A-Za-z0-9._\\-]{3,50}" required><span class="field-hint">Use letras, números, ponto, traço ou sublinhado.</span></div>
       <div class="field"><label for="registerEmail">E-mail da conta</label><input id="registerEmail" name="email" type="email" autocomplete="email" maxlength="254" required><span class="field-hint">Use um e-mail exclusivo para recuperar a senha.</span></div>
       <div class="field"><label for="registerRole">Perfil</label><select id="registerRole" name="role" required><option value="solicitador">Solicitador</option><option value="fornecedor">Fornecedor</option></select></div>
-      <fieldset class="field department-field" id="registerDepartmentField">
+      <fieldset class="field department-field hidden" id="registerDepartmentField">
         <legend>Departamentos</legend>
-        <p class="field-hint">Selecione pelo menos um departamento.</p>
+        <p class="field-hint">Departamentos serão atribuídos pelo comprador/moderador na aprovação.</p>
         <div id="registerDepartments" class="department-options"></div>
         <p id="registerDepartmentStatus" class="field-hint" role="status"></p>
         <button id="retryDepartments" class="btn btn-secondary btn-small hidden" type="button">Tentar novamente</button>
@@ -86,7 +86,6 @@
     registration.elements.supplierCep.value = window.OrderData.formatCep(registration.elements.supplierCep.value);
   });
   const requiredSupplierFields = [supplierCode, registration.elements.supplierAddress, registration.elements.supplierPhone, registration.elements.supplierEmail];
-  let departmentReady = false;
   let departmentSequence = 0;
   let registrationBusy = false;
   let resizeFrame = 0;
@@ -114,23 +113,20 @@
     resizeTimer = setTimeout(stopResize, 330);
   };
   const updateRegisterButton = () => {
-    registerButton.disabled = registrationBusy || (role.value === "solicitador" && !departmentReady);
+    registerButton.disabled = registrationBusy;
   };
   const loadDepartments = async () => {
     const sequence = ++departmentSequence;
-    departmentReady = false;
     resizeDialog(() => {
       departmentOptions.replaceChildren();
       departmentStatus.textContent = "Carregando departamentos...";
       retryDepartments.classList.add("hidden");
     });
-    updateRegisterButton();
     try {
       const items = await window.DepartmentData.load();
       if (sequence !== departmentSequence) return;
       resizeDialog(() => {
         window.DepartmentData.renderChoices(departmentOptions, items);
-        departmentReady = items.length > 0;
         departmentStatus.textContent = items.length ? "" : "Nenhum departamento cadastrado. Entre em contato com um comprador.";
         retryDepartments.classList.toggle("hidden", items.length > 0);
       });
@@ -163,7 +159,6 @@
     const isSupplier = role.value === "fornecedor";
     resizeDialog(() => {
       supplierField.classList.toggle("hidden", !isSupplier);
-      departmentField.classList.toggle("hidden", isSupplier);
       requiredSupplierFields.forEach((field) => { field.required = isSupplier; });
     });
     updateRegisterButton();
@@ -171,7 +166,6 @@
   retryDepartments.addEventListener("click", loadDepartments);
   dialog.querySelector("#showRegister").addEventListener("click", () => {
     showForm(true);
-    loadDepartments();
   });
   dialog.querySelector("#showLogin").addEventListener("click", () => showForm(false));
   dialog.querySelector("#resetBack").addEventListener("click", () => showForm(false));
@@ -222,9 +216,8 @@
     registration.reset();
     resetRequest.reset();
     departmentSequence++;
-    departmentReady = false;
     departmentOptions.replaceChildren();
-    departmentField.classList.remove("hidden");
+    departmentField.classList.add("hidden");
     requiredSupplierFields.forEach((field) => { field.required = false; });
     supplierField.classList.add("hidden");
     error.textContent = "";
@@ -252,11 +245,6 @@
       registerError.textContent = "As senhas não coincidem.";
       return;
     }
-    const selectedDepartments = role.value === "solicitador" ? window.DepartmentData.selected(departmentOptions) : [];
-    if (role.value === "solicitador" && !selectedDepartments.length) {
-      registerError.textContent = "Selecione pelo menos um departamento.";
-      return;
-    }
     registrationBusy = true;
     updateRegisterButton();
     closeButton.disabled = true;
@@ -279,15 +267,13 @@
             cep: registration.elements.supplierCep.value, number: registration.elements.supplierNumber.value,
             address: registration.elements.supplierAddress.value, complement: registration.elements.supplierComplement.value,
             phone: registration.elements.supplierPhone.value, email: registration.elements.supplierEmail.value
-          } } : {}),
-          departmentIds: selectedDepartments
+          } } : {})
         })
       });
       registration.reset();
       departmentSequence++;
-      departmentReady = false;
       departmentOptions.replaceChildren();
-      departmentField.classList.remove("hidden");
+      departmentField.classList.add("hidden");
       requiredSupplierFields.forEach((field) => { field.required = false; });
       supplierField.classList.add("hidden");
       showForm(false);
