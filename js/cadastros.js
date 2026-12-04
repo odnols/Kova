@@ -165,13 +165,13 @@
         const row = document.createElement("div");
         row.className = "registration-row";
         const content = document.createElement("div");
-        content.innerHTML = renderFn(item);
         row.appendChild(content);
+        content.innerHTML = renderFn(item, row);
         element.appendChild(row);
       });
     };
 
-    renderList($("unitList"), units, (unit) => {
+    renderList($("unitList"), units, (unit, row) => {
       const actions = document.createElement("div");
       actions.className = "registration-actions";
       const edit = document.createElement("button");
@@ -208,7 +208,7 @@
       return `<strong>${unit.name}${unit.abbreviation ? ` (${unit.abbreviation})` : ""}</strong>`;
     });
 
-    renderList($("itemList"), items, (item) => {
+    renderList($("itemList"), items, (item, row) => {
       const actions = document.createElement("div");
       actions.className = "registration-actions";
       const edit = document.createElement("button");
@@ -246,7 +246,7 @@
       return `<strong>${item.name}${item.abbreviation ? ` (${item.abbreviation})` : ""} — ${item.unit}</strong>`;
     });
 
-    renderList($("locationList"), locations, (location) => {
+    renderList($("locationList"), locations, (location, row) => {
       const actions = document.createElement("div");
       actions.className = "registration-actions";
       const edit = document.createElement("button");
