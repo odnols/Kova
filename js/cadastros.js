@@ -14,6 +14,7 @@
   const option = (value, label) => new Option(label, value);
   const showError = (error) => { $("catalogError").textContent = error.message; };
   const showUserError = (error) => { $("userError").textContent = error.message; };
+  const recent = (entries) => entries.slice(0, 10);
 
   const showTab = (name) => {
     activeTab = name;
@@ -248,7 +249,7 @@
   const render = () => {
     $("supplierListPanel").hidden = !suppliers.length;
     $("supplierList").replaceChildren();
-    suppliers.forEach((supplier) => {
+    recent(suppliers).forEach((supplier) => {
       const row = document.createElement("div");
       row.className = "registration-row";
       const content = document.createElement("div");
@@ -300,7 +301,7 @@
     const renderList = (element, items, renderFn) => {
       element.replaceChildren();
       if (!items.length) return;
-      items.forEach((item) => {
+      recent(items).forEach((item) => {
         const row = document.createElement("div");
         row.className = "registration-row";
         const content = document.createElement("div");
@@ -433,7 +434,7 @@
 
     $("tenderList").replaceChildren();
     $("tenderStatus").textContent = tenders.length ? "" : "Nenhuma licitação cadastrada.";
-    tenders.forEach((tender) => {
+    recent(tenders).forEach((tender) => {
       const row = document.createElement("div");
       row.className = "registration-row";
       const title = document.createElement("strong");

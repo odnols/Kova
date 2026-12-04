@@ -31,7 +31,7 @@
       list.replaceChildren();
       listPanel.hidden = !departments.length;
       status.textContent = departments.length ? "" : "Nenhum departamento cadastrado.";
-      departments.forEach((department) => {
+      departments.slice(0, 10).forEach((department) => {
         const row = document.createElement("div");
         row.className = "registration-row";
         const name = document.createElement("strong");

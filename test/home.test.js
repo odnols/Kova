@@ -14,6 +14,7 @@ async function setup() {
     appendChild(child) { this.children.push(child); }
     replaceChildren(...children) { this.children = children; }
     addEventListener(type, callback) { this.listeners[type] = callback; }
+    setAttribute(name, value) { this[name] = value; }
     showModal() { this.open = true; }
     close() { this.open = false; this.listeners.close?.(); }
   }
@@ -31,7 +32,7 @@ async function setup() {
       { id: "d", name: "Antigo" }
     ],
     items: [
-      { description: "Papel", unit: "UN", lot: 1, number: 2, total: 2.5, supplierId: "s1", supplierName: "Loja", price: 4 },
+      { description: "Papel", fullDescription: "Papel sulfite branco A4", unit: "UN", lot: 1, number: 2, total: 2.5, supplierId: "s1", supplierName: "Loja", price: 4 },
       { description: "Caneta", unit: "UN", lot: 1, number: 3, total: 3, supplierId: "", price: null }
     ]
   };
@@ -90,7 +91,9 @@ test("detalhes agrupam todos os itens por fornecedor e destacam desertos", async
   const groups = elements.get("tenderItemsList").children;
   assert.equal(groups[0].children[0].textContent, "Loja");
   const row = groups[0].children[1].children[0].children[1].children[0];
-  assert.deepEqual(row.children.map((cell) => cell.textContent), ["1 / 2", "Papel", "UN", "2,5", "R$ 4.00", "R$ 10.00"]);
+  assert.deepEqual(row.children.map((cell) => cell.textContent), ["1 / 2", "Papel(i)", "UN", "2,5", "R$ 4.00", "R$ 10.00"]);
+  assert.equal(row.children[1].children[1].title, "Papel sulfite branco A4");
+  assert.equal(groups[0].children[2].textContent, "Valor total da ATA: R$ 10.00");
   assert.equal(groups[1].children[0].textContent, "Itens desertos (sem fornecedor)");
   const desert = groups[1].children[1].children[0].children[1].children[0];
   assert.equal(desert.className, "tender-desert");

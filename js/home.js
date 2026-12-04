@@ -78,16 +78,33 @@
           const row = makeElement("tr", undefined, supplierId ? "" : "tender-desert");
           const price = typeof item.price === "number" && Number.isFinite(item.price) ? item.price : null;
           const quantity = typeof item.total === "number" && Number.isFinite(item.total) ? item.total : null;
-          const values = [`${item.lot ?? "—"} / ${item.number ?? "—"}`, item.description || "—", item.unit || "—",
+          const values = [`${item.lot ?? "—"} / ${item.number ?? "—"}`, item.unit || "—",
             quantity === null ? "—" : quantity.toLocaleString("pt-BR", { maximumFractionDigits: 3 }),
             price === null ? "—" : window.OrderData.money(price),
             price === null || quantity === null ? "—" : window.OrderData.money(price * quantity)];
-          values.forEach((value) => row.appendChild(makeElement("td", value)));
+          row.appendChild(makeElement("td", values[0]));
+          const description = makeElement("td");
+          description.appendChild(makeElement("span", item.description || "—"));
+          const info = makeElement("button", "(i)", "tender-description-info");
+          info.type = "button";
+          info.title = item.fullDescription || item.description || "Descrição completa indisponível.";
+          info.setAttribute("aria-label", `Descrição completa: ${info.title}`);
+          description.appendChild(info);
+          row.appendChild(description);
+          values.slice(1).forEach((value) => row.appendChild(makeElement("td", value)));
           body.appendChild(row);
         });
         table.append(head, body);
         scroll.appendChild(table);
         section.appendChild(scroll);
+        if (supplierId) {
+          const ataTotal = group.items.reduce((sum, item) => {
+            const price = typeof item.price === "number" && Number.isFinite(item.price) ? item.price : 0;
+            const quantity = typeof item.total === "number" && Number.isFinite(item.total) ? item.total : 0;
+            return sum + price * quantity;
+          }, 0);
+          section.appendChild(makeElement("p", `Valor total da ATA: ${window.OrderData.money(ataTotal)}`, "tender-items-total"));
+        }
         itemsList.appendChild(section);
       });
     } catch (error) {

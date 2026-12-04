@@ -894,6 +894,22 @@ input {
     min-width: 700px
 }
 
+.tender-description-info {
+    margin-left: 6px;
+    padding: 0 2px;
+    border: 0;
+    background: transparent;
+    color: var(--blue);
+    font-weight: 700;
+    cursor: help
+}
+
+.tender-items-total {
+    margin: 8px 0 0;
+    text-align: right;
+    font-weight: 700
+}
+
 .tender-desert td {
     background: #e5e7eb
 }

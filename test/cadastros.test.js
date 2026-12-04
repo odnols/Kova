@@ -515,6 +515,23 @@ test("cartões de listas aparecem somente enquanto houver registros", async () =
   for (const id of panels) assert.equal(elements.get(id).hidden, true);
 });
 
+test("listas mostram os 10 cadastros recentes e a pesquisa continua incluindo os demais", async () => {
+  const entries = Array.from({ length: 12 }, (_, index) => ({
+    id: `i${index + 1}`, name: `Produto ${index + 1}`, unitId: "u1", unit: "Unidade"
+  }));
+  const { elements } = await setup("", null, { data: { "/api/catalog-items": entries } });
+  const list = elements.get("itemList");
+  assert.equal(list.children.length, 10);
+  assert.match(list.children[0].children[0].innerHTML, /Produto 1/);
+  assert.match(list.children[9].children[0].innerHTML, /Produto 10/);
+  const search = elements.get("searchCatalog");
+  search.value = "Produto 12";
+  search.listeners.input();
+  const results = elements.get("catalogSearchResults");
+  assert.equal(results.children[0].children[0].textContent, "Itens (1)");
+  assert.equal(results.children[0].children[1].children[0].children[0].textContent, "Produto 12");
+});
+
 test("cartão de departamentos desaparece após excluir o último registro", async () => {
   const departments = [{ id: "d1", name: "Compras" }];
   const { elements, document, window } = await setup("", null, { departments });
