@@ -47,6 +47,8 @@ Em **Importações**, compradores e administradores podem baixar um modelo Excel
 
 A barra indica que a prévia ou a importação está em processamento, sem estimativa de percentual. Em **Cadastros**, compradores e administradores podem excluir licitações que não possuam pedidos; produtos e fornecedores cadastrados são preservados. Publique a API atualizada junto com o site para habilitar essas funções.
 
+O nome abreviado dos itens aceita até 100 caracteres e a descrição completa até 2000. Ao importar pregões, o início da descrição completa é usado como nome abreviado para itens novos; itens já cadastrados continuam inalterados. Na pesquisa de itens ao criar pedidos, o botão **i** mostra a descrição completa.
+
 Na data de expiração e depois dela, não é possível criar novos pedidos para a licitação; pedidos existentes continuam editáveis. Licitações antigas sem data também não permitem novos pedidos até serem regularizadas. A data atual considera o fuso de São Paulo.
 
 Na criação de pedidos, pesquise e adicione os itens antes de informar suas quantidades. O campo de fornecedor não é exibido ao solicitador. Em pedidos vinculados a licitações, marca, fornecedor e preço vêm da licitação e não podem ser alterados; todos os itens de um pedido devem pertencer ao mesmo fornecedor. A API confere fornecedor e preço ao salvar. Publique a API atualizada e o site em conjunto; cadastre os fornecedores e regularize as licitações antes de retomar os pedidos.
@@ -64,6 +66,7 @@ Após entrar, o ícone de notificações na barra superior mostra eventos novos 
 O fornecedor pode solicitar o cancelamento parcial ou total das unidades não entregues de cada item. O comprador aprova ou recusa e, ao aprovar, escolhe se o saldo retorna à licitação. O ofício em PDF de até 5 MB pode ser anexado posteriormente no quadro de solicitações. Enquanto houver solicitações pendentes ou aprovadas, a edição geral do pedido preserva seus itens e quantidades; a atualização das entregas continua disponível ao fornecedor.
 
 Em locais de entrega, informe a descrição com o nome do local, consulte o CEP e informe o número para visualizar o endereço e, quando disponível, a prévia no mapa. A consulta utiliza ViaCEP e OpenStreetMap; se o mapa estiver indisponível, ainda é possível confirmar o endereço encontrado.
+Para editar um local existente, salve as alterações diretamente; não é necessário consultar o CEP novamente.
 Na criação e edição, o seletor mostra o nome salvo do local. Na consulta e nos detalhes da AF/OS, o endereço salvo é enviado ao OpenStreetMap para exibir uma prévia; a precisão depende do endereço e do serviço. Pedidos antigos sem local ou endereço exibem uma mensagem de indisponibilidade. Se um local antigo tiver o endereço salvo como nome, corrija seu cadastro.
 
 - Sem login: consulta apenas os pedidos liberados associados ao código informado na URL; sem código, a página sugere entrar no sistema. Mensagens e notas fiscais não são disponibilizadas.

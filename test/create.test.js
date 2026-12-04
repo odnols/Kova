@@ -60,7 +60,7 @@ async function setup(order = null, role = "comprador") {
   const html = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "criar.html"), "utf8");
   for (const match of html.matchAll(/\bid="([^"]+)"/g)) document.getElementById(match[1]);
   const candidates = [
-    { id: "i1", description: "Papel A4", unit: "PACOTE", brand: "Marca A", lot: 1, number: 1, available: 10,
+    { id: "i1", description: "Papel A4", fullDescription: "Papel sulfite branco de alta qualidade", unit: "PACOTE", brand: "Marca A", lot: 1, number: 1, available: 10,
       supplierName: "Fornecedor A", supplierCode: "a".repeat(16), price: 5 },
     { id: "i2", description: "Caneta azul", unit: "UN", brand: "Marca B", lot: 1, number: 2, available: 10,
       supplierName: "Fornecedor B", supplierCode: "b".repeat(16), price: 3 }
@@ -120,7 +120,7 @@ test("pesquisa itens da licitação, bloqueia dados do vencedor e envia o item s
   const search = elements.get("itemSearch");
   search.value = "papel";
   search.listeners.input();
-  elements.get("itemSearchResults").children[0].listeners.click();
+  elements.get("itemSearchResults").children[0].children[0].listeners.click();
   const row = elements.get("itemsBody").rows[0];
   assert.equal(row.querySelector(".item-brand").value, "Marca A");
   assert.equal(row.querySelector(".item-brand").readOnly, true);
@@ -130,10 +130,10 @@ test("pesquisa itens da licitação, bloqueia dados do vencedor e envia o item s
   assert.equal(elements.get("supplier").readOnly, true);
   search.value = "papel";
   search.listeners.input();
-  assert.equal(elements.get("itemSearchResults").children[0].disabled, true);
+  assert.equal(elements.get("itemSearchResults").children[0].children[0].disabled, true);
   search.value = "caneta";
   search.listeners.input();
-  elements.get("itemSearchResults").children[0].listeners.click();
+  elements.get("itemSearchResults").children[0].children[0].listeners.click();
   assert.match(elements.get("formError").textContent, /mesmo fornecedor/);
   assert.equal(elements.get("itemsBody").rows.length, 1);
   row.querySelector(".item-quantity").value = "2";
@@ -154,7 +154,7 @@ test("dispensa pesquisa produtos e permite informar o preço estimado", async ()
   const search = elements.get("itemSearch");
   search.value = "lapis";
   search.listeners.input();
-  elements.get("itemSearchResults").children[0].listeners.click();
+  elements.get("itemSearchResults").children[0].children[0].listeners.click();
   const row = elements.get("itemsBody").rows[0];
   assert.equal(row.querySelector(".item-catalog").value, "c1");
   assert.equal(row.querySelector(".item-price").readOnly, false);
@@ -177,8 +177,8 @@ test("solicitador não vê fornecedor na criação, mas o vencedor da licitaçã
   assert.match(elements.get("itemSearchResults").children[0].textContent, /Nenhum/);
   search.value = "papel";
   search.listeners.input();
-  assert.doesNotMatch(elements.get("itemSearchResults").children[0].textContent, /Fornecedor A/);
-  elements.get("itemSearchResults").children[0].listeners.click();
+  assert.doesNotMatch(elements.get("itemSearchResults").children[0].children[0].textContent, /Fornecedor A/);
+  elements.get("itemSearchResults").children[0].children[0].listeners.click();
   elements.get("orderDescription").value = "Pedido";
   elements.get("deliveryDeadline").value = "2099-12-31";
   elements.get("documentType").value = "AF";
@@ -201,7 +201,7 @@ test("dispensa não envia fornecedor e mantém preço estimado do item", async (
   const search = elements.get("itemSearch");
   search.value = "lápis";
   search.listeners.input();
-  elements.get("itemSearchResults").children[0].listeners.click();
+  elements.get("itemSearchResults").children[0].children[0].listeners.click();
   elements.get("itemsBody").rows[0].querySelector(".item-price").value = "3";
   elements.get("orderDescription").value = "Pedido";
   elements.get("deliveryDeadline").value = "2099-12-31";
@@ -223,7 +223,7 @@ test("ao retornar atualiza opções e pesquisa sem perder itens ou seleções", 
   const search = elements.get("itemSearch");
   search.value = "papel";
   search.listeners.input();
-  elements.get("itemSearchResults").children[0].listeners.click();
+  elements.get("itemSearchResults").children[0].children[0].listeners.click();
   const row = elements.get("itemsBody").rows[0];
   row.querySelector(".item-quantity").value = "4";
   data.locations = [...data.locations, { id: "l2", name: "Novo local" }];
@@ -234,7 +234,39 @@ test("ao retornar atualiza opções e pesquisa sem perder itens ou seleções", 
   assert.equal(elements.get("deliveryLocation").children[2].value, "l2");
   assert.equal(elements.get("itemsBody").rows[0], row);
   assert.equal(row.querySelector(".item-quantity").value, "4");
-  assert.match(elements.get("itemSearchResults").children[0].textContent, /Papel novo/);
+  assert.match(elements.get("itemSearchResults").children[0].children[0].textContent, /Papel novo/);
+});
+
+test("descrição completa fica acessível pelo ícone na pesquisa de licitação e dispensa", async () => {
+  const { elements } = await setup();
+  elements.get("orderTender").value = "t1";
+  elements.get("orderDepartment").value = "d1";
+  elements.get("orderDepartment").listeners.change();
+  await new Promise((resolve) => setImmediate(resolve));
+  const search = elements.get("itemSearch");
+  search.value = "qualidade";
+  search.listeners.input();
+  let [select, info, detail] = elements.get("itemSearchResults").children[0].children;
+  assert.match(select.textContent, /Papel A4/);
+  assert.doesNotMatch(select.textContent, /qualidade/);
+  assert.equal(detail.hidden, true);
+  info.listeners.click();
+  assert.equal(detail.hidden, false);
+  assert.equal(info["aria-expanded"], "true");
+  assert.equal(detail.textContent, "Papel sulfite branco de alta qualidade");
+  info.listeners.click();
+  assert.equal(detail.hidden, true);
+  assert.equal(elements.get("itemsBody").rows.length, 0);
+  elements.get("orderOrigin").value = "dispensa";
+  await elements.get("orderOrigin").listeners.change();
+  search.value = "preto";
+  search.listeners.input();
+  [select, info, detail] = elements.get("itemSearchResults").children[0].children;
+  assert.match(select.textContent, /Lápis/);
+  assert.doesNotMatch(select.textContent, /preto/);
+  info.listeners.click();
+  assert.equal(detail.textContent, "Lápis preto");
+  assert.equal(detail.hidden, false);
 });
 
 test("edição preserva item e bloqueia alterações quando há cancelamento pendente", async () => {

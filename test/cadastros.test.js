@@ -551,11 +551,17 @@ test("perfil sem permissão não libera o cadastro de departamentos", async () =
 });
 
 test("salva o nome informado para o local junto ao endereço consultado", async () => {
-  const { elements, calls } = await setup("", null);
+  const fetch = async (url) => url.includes("viacep")
+    ? { ok: true, json: async () => ({ logradouro: "Rua A", bairro: "Centro", localidade: "Cidade", uf: "SP" }) }
+    : { ok: false, status: 400 };
+  const { elements, calls } = await setup("", null, { fetch });
   elements.get("locationName").value = " Almoxarifado ";
   elements.get("locationCEP").value = "12345-678";
   elements.get("locationNumber").value = "10";
-  elements.get("locationComplement").value = "Rua A, Centro";
+  await submit(elements.get("locationForm"));
+  assert.match(elements.get("catalogError").textContent, /Busque o CEP/);
+  assert.equal(calls.some((item) => item.options.method === "POST"), false);
+  await elements.get("searchLocationBtn").listeners.click();
   await submit(elements.get("locationForm"));
   const call = calls.find((item) => item.url === "/api/delivery-locations" && item.options.method === "POST");
   assert.deepEqual(JSON.parse(call.options.body), { name: "Almoxarifado", description: "CEP: 12345-678, Nº 10 - Rua A, Centro" });
@@ -567,10 +573,63 @@ test("edição preenche e atualiza o nome de um local existente", async () => {
   elements.get("locationList").children[0].children[1].children[0].listeners.click();
   assert.equal(elements.get("locationName").value, "Nome antigo");
   assert.equal(elements.get("locationCEP").value, "12345-678");
+  assert.equal(elements.get("confirmLocationBtn").hidden, false);
+  elements.get("locationNumber").value = "20";
+  elements.get("locationNumber").listeners.input();
+  assert.equal(elements.get("confirmLocationBtn").hidden, false);
   elements.get("locationName").value = "Novo nome";
   await submit(elements.get("locationForm"));
   const call = calls.find((item) => item.url === "/api/delivery-locations/l1" && item.options.method === "PATCH");
-  assert.deepEqual(JSON.parse(call.options.body), { name: "Novo nome", description: entry.description });
+  assert.deepEqual(JSON.parse(call.options.body), { name: "Novo nome", description: "CEP: 12345-678, Nº 20 - Rua A" });
+});
+
+test("falha ao salvar mantém a edição para nova tentativa", async () => {
+  const entry = { id: "l1", name: "Local", description: "CEP: 12345-678, Nº 10 - Rua A" };
+  let attempts = 0;
+  const { elements, calls } = await setup("/api/delivery-locations", entry, {
+    request: async (url, options) => {
+      if (options.method === "PATCH" && ++attempts === 1) throw new Error("Falha ao salvar.");
+      return url === "/api/delivery-locations" ? [entry] : [];
+    }
+  });
+  elements.get("locationList").children[0].children[1].children[0].listeners.click();
+  await submit(elements.get("locationForm"));
+  assert.match(elements.get("catalogError").textContent, /Falha ao salvar/);
+  assert.equal(elements.get("confirmLocationBtn").disabled, false);
+  await submit(elements.get("locationForm"));
+  assert.equal(calls.filter((call) => call.url === "/api/delivery-locations/l1" && call.options.method === "PATCH").length, 2);
+  assert.equal(calls.some((call) => call.options.method === "POST"), false);
+});
+
+test("busca durante edição e envios repetidos não criam outro local", async () => {
+  const entry = { id: "l1", name: "Local", description: "CEP: 12345-678, Nº 10 - Rua antiga" };
+  let releaseSave;
+  const pendingSave = new Promise((resolve) => { releaseSave = resolve; });
+  const fetch = async (url) => url.includes("viacep")
+    ? { ok: true, json: async () => ({ logradouro: "Rua nova", localidade: "Cidade", uf: "SP" }) }
+    : { ok: false, status: 400 };
+  const { elements, calls } = await setup("/api/delivery-locations", entry, {
+    fetch,
+    request: async (url, options) => {
+      if (options.method === "PATCH") return pendingSave;
+      return url === "/api/delivery-locations" ? [entry] : [];
+    }
+  });
+  elements.get("locationList").children[0].children[1].children[0].listeners.click();
+  await elements.get("searchLocationBtn").listeners.click();
+  assert.equal(elements.get("confirmLocationBtn").hidden, false);
+  const first = submit(elements.get("locationForm"));
+  assert.equal(elements.get("confirmLocationBtn").disabled, true);
+  await submit(elements.get("locationForm"));
+  assert.equal(calls.filter((call) => call.options.method === "PATCH").length, 1);
+  assert.equal(calls.some((call) => call.options.method === "POST"), false);
+  releaseSave();
+  await first;
+  await submit(elements.get("locationForm"));
+  assert.equal(calls.some((call) => call.options.method === "POST"), false);
+  const call = calls.find((item) => item.options.method === "PATCH");
+  assert.equal(call.url, "/api/delivery-locations/l1");
+  assert.equal(JSON.parse(call.options.body).description, "CEP: 12345-678, Nº 10 - Rua nova");
 });
 
 test("busca de CEP mostra a prévia usando o endereço completo", async () => {

@@ -79,13 +79,13 @@
   const column = (label, field, options = {}) => ({ label, field, ...options });
   const columns = (type) => {
     const supplier = [column("Fornecedor", "supplierName", { max: 120 }), column("CPF/CNPJ", "supplierCnpj", { max: 18 })];
-    const product = [column("Descrição completa", "description", { max: 300 }), column("Unidade", "unit", { max: 20 })];
+    const product = [column("Descrição completa", "description", { max: 2000 }), column("Unidade", "unit", { max: 20 })];
     if (type === "fornecedores") return [...supplier,
       column("Endereço", "address", { max: 300, optional: true }), column("Telefone", "phone", { max: 30, optional: true }),
       column("E-mail", "email", { max: 254, optional: true }), column("CEP", "cep", { max: 9, optional: true }),
       column("Número", "supplierNumber", { max: 30, optional: true }), column("Complemento", "complement", { max: 120, optional: true }),
       column("Observação", "observation", { max: 500, optional: true })];
-    if (type === "itens") return [column("Nome abreviado", "shortName", { max: 120 }), ...product];
+    if (type === "itens") return [column("Nome abreviado", "shortName", { max: 100 }), ...product];
     return [column("Lote", "lot", { numeric: true, min: 1, step: 1 }), column("Item", "number", { numeric: true, min: 1, step: 1 }),
       ...product, column("Marca", "brand", { max: 120, optional: true }), column("Quantidade", "quantity", { numeric: true, min: 0.001, step: 0.001 }),
       column("Preço unitário", "price", { numeric: true, min: 0, step: 0.01, optional: true }),
@@ -133,7 +133,7 @@
           input.max = "1000000000";
           input.step = String(step);
         } else if (max) input.maxLength = max;
-        input.value = String(record[field] ?? (field === "shortName" ? record.description.slice(0, 120) : ""));
+        input.value = String(record[field] ?? (field === "shortName" ? record.description.trim().replace(/\s+/g, " ").slice(0, 100).trimEnd() : ""));
         cell.appendChild(input);
         row.appendChild(cell);
       });

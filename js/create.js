@@ -187,7 +187,7 @@
     const selected = new Set([...$("itemsBody").rows].map((row) => row.querySelector(".item-catalog")?.value));
     const matches = availableItems.filter((item) => normalize(exemption
       ? `${item.name} ${item.description || ""} ${item.unit}`
-      : `${item.description} ${item.unit} ${item.brand || ""} ${currentUser.role === "solicitador" ? "" : (item.supplierName || "")} ${item.lot} ${item.number}`).includes(query));
+      : `${item.description} ${item.fullDescription || ""} ${item.unit} ${item.brand || ""} ${currentUser.role === "solicitador" ? "" : (item.supplierName || "")} ${item.lot} ${item.number}`).includes(query));
     if (!matches.length) {
       const empty = document.createElement("p");
       empty.className = "field-hint";
@@ -195,7 +195,7 @@
       results.appendChild(empty);
       return;
     }
-    matches.forEach((candidate) => {
+    matches.forEach((candidate, index) => {
       const previousQuantity = editingOrder?.itens.find((old) => (old.tenderItemId || old.catalogItemId) === candidate.id)?.quantidade || 0;
       const button = document.createElement("button");
       button.type = "button";
@@ -224,7 +224,26 @@
         results.replaceChildren();
         $("itemsBody").rows[$("itemsBody").rows.length - 1].querySelector(".item-quantity").focus();
       });
-      results.appendChild(button);
+      const result = document.createElement("div");
+      result.className = "item-search-result";
+      const info = document.createElement("button");
+      info.type = "button";
+      info.className = "item-info";
+      info.textContent = "i";
+      info.setAttribute("aria-label", `Descrição completa de ${exemption ? candidate.name : candidate.description}`);
+      info.setAttribute("aria-expanded", "false");
+      info.setAttribute("aria-controls", `item-search-description-${index}`);
+      const detail = document.createElement("p");
+      detail.id = `item-search-description-${index}`;
+      detail.className = "item-search-description";
+      detail.hidden = true;
+      detail.textContent = (exemption ? candidate.description : candidate.fullDescription) || "Descrição completa não cadastrada.";
+      info.addEventListener("click", () => {
+        detail.hidden = !detail.hidden;
+        info.setAttribute("aria-expanded", String(!detail.hidden));
+      });
+      result.append(button, info, detail);
+      results.appendChild(result);
     });
   };
   const updateItemSearchMode = () => {

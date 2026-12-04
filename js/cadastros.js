@@ -7,6 +7,8 @@
   let map = null;
   let mapMarker = null;
   let locationSearchId = 0;
+  let locationSearchConfirmed = false;
+  let locationSaving = false;
   let loadSequence = 0;
   let activeTab = "tenders";
   const option = (value, label) => new Option(label, value);
@@ -51,7 +53,9 @@
 
   const invalidateLocationSearch = () => {
     locationSearchId++;
+    locationSearchConfirmed = false;
     $("locationAddressInfo").style.display = "none";
+    $("confirmLocationBtn").hidden = !editingLocation;
     $("locationStatus").textContent = "";
     clearMapPreview();
   };
@@ -391,15 +395,14 @@
       edit.className = "btn btn-secondary btn-small";
       edit.textContent = "Editar";
       edit.addEventListener("click", () => {
+        if (locationSaving) return;
         editingLocation = location.id;
         invalidateLocationSearch();
         $("locationName").value = location.name;
         const descParts = location.description.match(/CEP: ([\d-]+), Nº (\d+)(?: - (.+))?/);
-        if (descParts) {
-          $("locationCEP").value = descParts[1];
-          $("locationNumber").value = descParts[2];
-          $("locationComplement").value = descParts[3] || "";
-        }
+        $("locationCEP").value = descParts ? descParts[1] : "";
+        $("locationNumber").value = descParts ? descParts[2] : "";
+        $("locationComplement").value = descParts ? (descParts[3] || "") : "";
         $("confirmLocationBtn").textContent = "Salvar alterações";
         $("cancelLocation").hidden = false;
         $("locationForm").style.borderTop = "2px solid #315ee8";
@@ -410,6 +413,7 @@
       remove.className = "btn btn-secondary btn-small";
       remove.textContent = "Excluir";
       remove.addEventListener("click", async () => {
+        if (locationSaving) return;
         if (!confirm(`Excluir o local ${location.name}?`)) return;
         edit.disabled = remove.disabled = true;
         $("catalogError").textContent = "";
@@ -671,7 +675,15 @@
 
   $("locationForm").addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (locationSaving) return;
     $("catalogError").textContent = "";
+    if (!editingLocation && !locationSearchConfirmed) {
+      showError(new Error("Busque o CEP e confirme o endereço antes de adicionar o local."));
+      return;
+    }
+    locationSaving = true;
+    const controls = ["locationName", "locationCEP", "locationNumber", "locationComplement", "searchLocationBtn", "confirmLocationBtn", "cancelLocation"];
+    controls.forEach((id) => { $(id).disabled = true; });
     try {
       await send(editingLocation ? `/api/delivery-locations/${encodeURIComponent(editingLocation)}` : "/api/delivery-locations", editingLocation ? "PATCH" : "POST", {
         name: $("locationName").value.trim(),
@@ -680,14 +692,19 @@
       resetLocation();
       await load();
     } catch (error) { showError(error); }
+    finally {
+      locationSaving = false;
+      controls.forEach((id) => { $(id).disabled = false; });
+    }
   });
-  $("cancelLocation").addEventListener("click", resetLocation);
+  $("cancelLocation").addEventListener("click", () => { if (!locationSaving) resetLocation(); });
 
   ["locationCEP", "locationNumber", "locationComplement"].forEach((id) => {
     $(id).addEventListener("input", invalidateLocationSearch);
   });
 
   $("searchLocationBtn").addEventListener("click", async () => {
+    if (locationSaving) return;
     $("catalogError").textContent = "";
     invalidateLocationSearch();
     const searchId = locationSearchId;
@@ -720,6 +737,8 @@
       $("locationComplement").value = complement;
       $("locationAddressDisplay").textContent = `${complement}, ${number}, ${data.localidade} - ${data.uf}`;
       $("locationAddressInfo").style.display = "block";
+      locationSearchConfirmed = true;
+      $("confirmLocationBtn").hidden = false;
 
       try {
         await updateMapPreview(data, number, searchId);

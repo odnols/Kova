@@ -41,7 +41,7 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
   const document = { currentScript: { src: "https://example.test/js/import-ui.js" },
     createElement: () => new Element(), getElementById: () => new Element(), body: new Element() };
   const calls = [];
-  const record = { lot: 1, number: 1, description: "Papel", unit: "un", quantity: 5, price: null,
+  const record = { lot: 1, number: 1, description: `Papel\n${"A".repeat(1500)}`, unit: "un", quantity: 5, price: null,
     supplierName: "", supplierCnpj: "", brand: "" };
   const window = {
     addEventListener() {}, dispatchEvent() {},
@@ -64,6 +64,7 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
   assert.equal(elements.get("importTenderName").value, "Pregão");
   assert.equal(elements.get("importTenderNumber").value, "1/2026");
   const row = elements.get("importRows").rows[0];
+  assert.equal(row.querySelector('[data-field="description"]').maxLength, 2000);
   const brand = row.querySelector('[data-field="brand"]');
   const supplier = row.querySelector('[data-field="supplierName"]');
   assert.equal(brand.required, false);
@@ -81,4 +82,5 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
   assert.equal(body.number, "1/2026");
   assert.equal(body.items[0].brand, "Marca A");
   assert.equal(body.items[0].price, 3);
+  assert.equal(body.items[0].description, record.description);
 });

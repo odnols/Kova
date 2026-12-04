@@ -79,12 +79,12 @@
           <form id="itemForm">
             <div class="form-grid">
               <div class="field"><label for="itemName">Nome abreviado</label><input id="itemName" minlength="2"
-                  maxlength="120" required></div>
+                  maxlength="100" required></div>
               <div class="field"><label for="itemUnit">Unidade de medida</label><select id="itemUnit" required></select>
               </div>
             </div>
             <div class="field"><label for="itemDescription">Descrição completa</label><textarea id="itemDescription"
-                maxlength="300" rows="2"></textarea></div>
+                maxlength="2000" rows="2"></textarea></div>
             <div class="dialog-actions">
               <button id="saveItem" class="btn btn-primary btn-small" type="submit">Adicionar</button>
               <button id="cancelItem" class="btn btn-secondary btn-small" type="button" hidden>Cancelar edição</button>
@@ -156,9 +156,9 @@
             <div id="locationAddressInfo"
               style="display: none; margin-top: 12px; padding: 12px; background: var(--bg-secondary); border-radius: 4px;">
               <p id="locationAddressDisplay"></p>
-              <button class="btn btn-primary btn-small" type="submit" id="confirmLocationBtn">Confirmar e
-                Adicionar</button>
             </div>
+            <button class="btn btn-primary btn-small" type="submit" id="confirmLocationBtn" hidden>Confirmar e
+              Adicionar</button>
             <button class="btn btn-secondary btn-small" type="button" id="cancelLocation" hidden>Cancelar edição</button>
           </form>
           <p id="locationStatus" class="muted" role="status"></p>

@@ -921,6 +921,31 @@ input {
     margin-top: 9px
 }
 
+.item-search-result {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: start
+}
+
+.item-info {
+    width: 32px;
+    height: 32px;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    font-weight: bold;
+    cursor: pointer
+}
+
+.item-search-description {
+    grid-column: 1 / -1;
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere
+}
+
 .department-options label {
     display: flex;
     align-items: center;

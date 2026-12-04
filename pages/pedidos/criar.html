@@ -157,9 +157,9 @@
     <dialog id="catalogItemDialog" class="dialog" aria-labelledby="catalogItemTitle">
       <div class="dialog-head"><h2 id="catalogItemTitle">Cadastrar item</h2><button id="closeCatalogItem" type="button" class="icon-btn" aria-label="Fechar">×</button></div>
       <form id="catalogItemForm">
-        <div class="field"><label for="catalogItemName">Nome abreviado</label><input id="catalogItemName" maxlength="120" required></div>
+        <div class="field"><label for="catalogItemName">Nome abreviado</label><input id="catalogItemName" minlength="2" maxlength="100" required></div>
         <div class="field"><label for="catalogItemUnit">Unidade de medida</label><select id="catalogItemUnit" required></select></div>
-        <div class="field"><label for="catalogItemDescription">Descrição completa</label><textarea id="catalogItemDescription" maxlength="300"></textarea></div>
+        <div class="field"><label for="catalogItemDescription">Descrição completa</label><textarea id="catalogItemDescription" maxlength="2000"></textarea></div>
         <p id="catalogItemError" class="error" role="alert"></p>
         <div class="dialog-actions"><button class="btn btn-primary" type="submit">Cadastrar item</button></div>
       </form>
