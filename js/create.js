@@ -13,6 +13,7 @@
   let availabilitySequence = 0;
   let editingOrder = null;
   let deliveryLocations = [];
+  let knownTenders = [];
   let exemption = false;
   let catalogReady = false;
   let catalogRefreshSequence = 0;
@@ -114,7 +115,6 @@
       description.before(selectedInput);
       row.querySelector(".item-brand-cell").hidden = !linkedOrder;
       row.querySelector(".item-brand").value = candidate?.brand || "";
-      row.querySelector(".item-quantity").step = "0.001";
       row.querySelector(".item-price").readOnly = !exemption;
       if (exemption) {
         row.querySelector(".item-delivered").readOnly = true;
@@ -173,6 +173,7 @@
     $("formOpen").textContent = money(Number(openTotal.toFixed(2)));
   };
   const syncTenderSupplier = () => {
+    if (!editingOrder) return;
     const first = $("itemsBody").rows[0];
     const candidate = first && availableItems.find((entry) => entry.id === first.querySelector(".item-catalog")?.value);
     $("supplier").value = candidate?.supplierName || (first && editingOrder ? editingOrder.fornecedor : "");
@@ -211,7 +212,7 @@
             $("formError").textContent = "Regularize o vencedor e o preço da licitação antes de usar este item.";
             return;
           }
-          if ($("supplierCode").value && $("supplierCode").value !== candidate.supplierCode) {
+          if (editingOrder && $("supplierCode").value && $("supplierCode").value !== candidate.supplierCode) {
             $("formError").textContent = "Cada pedido deve conter itens do mesmo fornecedor vencedor.";
             return;
           }
@@ -291,11 +292,9 @@
     $("supplier").required = show;
   };
   const updateNewOrderSupplierFields = () => {
-    const hide = exemption || currentUser.role === "solicitador";
-    $("supplier").closest(".field").hidden = hide;
-    $("supplierCode").closest(".field").hidden = hide;
-    $("supplierDocument").closest(".field").hidden = true;
-    $("supplier").required = !hide;
+    for (const id of ["supplier", "supplierCode", "supplierDocument", "orderDescription", "afNumber"]) $(id).closest(".field").hidden = true;
+    $("supplier").required = false;
+    $("orderDescription").required = false;
   };
   const refreshAvailability = async () => {
     const sequence = ++availabilitySequence;
@@ -327,6 +326,8 @@
       if (sequence === availabilitySequence) $("availabilityStatus").textContent = error.message;
     }
   };
+  const tenderLabel = (tender) => [tender?.number, tender?.name].filter(Boolean).join(" - ");
+  const tenderOption = (id) => knownTenders.find((tender) => tender.id === id);
   const setCatalogOptions = (select, placeholder, entries) => {
     const selected = select.value;
     const unavailable = Boolean(selected && !entries.some((entry) => entry.id === selected));
@@ -339,7 +340,9 @@
   };
   const updateCatalogOptions = (user, order, tenders, departments, locations) => {
     deliveryLocations = locations;
-    const tenderUnavailable = setCatalogOptions($("orderTender"), "Selecione uma licitação", tenders.filter((tender) => order || tender.canCreateOrders));
+    knownTenders = tenders;
+    const tenderUnavailable = setCatalogOptions($("orderTender"), "Selecione uma licitação", tenders.filter((tender) => order || tender.canCreateOrders)
+      .map((tender) => ({ ...tender, name: tenderLabel(tender) })));
     const allowed = user.role === "solicitador" ? departments.filter((department) => user.departmentIds.includes(department.id)) : departments;
     const departmentUnavailable = setCatalogOptions($("orderDepartment"), "Selecione um departamento", allowed);
     const locationUnavailable = setCatalogOptions($("deliveryLocation"), "Selecione um local", locations);
@@ -456,7 +459,7 @@
           const item = candidates.find((candidate) => candidate.id === row.querySelector(".item-catalog")?.value);
           return !item || (!isExemption && (item.price !== Number(row.querySelector(".item-price").value) ||
             (item.brand || "") !== row.querySelector(".item-brand").value ||
-            item.description !== row.querySelector(".item-description").value || item.supplierCode !== $("supplierCode").value));
+            item.description !== row.querySelector(".item-description").value || (editingOrder && item.supplierCode !== $("supplierCode").value)));
         });
         if (changed) $("availabilityStatus").textContent = "Os dados de um item foram alterados ou removidos. Revise os itens antes de salvar.";
         else $("availabilityStatus").textContent = isExemption ? "Pesquise e adicione itens; informe o preço unitário estimado para cada um."
@@ -557,6 +560,22 @@
       $("submitOrder").disabled = false;
     }
   });
+  const resetForm = () => {
+    $("orderForm").reset();
+    $("orderDate").value = localDate();
+    $("deliveryDeadline").value = estimateDeadline($("orderDate").value);
+    $("supplierCode").value = "";
+    $("copySupplierCode").disabled = true;
+    $("copyCodeStatus").textContent = "";
+    $("itemsBody").innerHTML = "";
+    updateTotal();
+    newComments = [];
+    renderComments([]);
+    availableItems = [];
+    $("itemSearch").value = "";
+    $("itemSearchResults").replaceChildren();
+    $("availabilityStatus").textContent = "Selecione a licitação e o departamento para escolher os itens.";
+  };
   $("orderForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     $("formError").textContent = "";
@@ -581,16 +600,19 @@
       if (linkedOrder) {
         const winners = items.map((item) => availableItems.find((candidate) => candidate.id === item.tenderItemId)?.supplierCode);
         if (winners.some((code) => !code)) throw new Error("Regularize os vencedores dos itens da licitação.");
-        if (new Set(winners).size !== 1) throw new Error("Cada pedido deve conter itens do mesmo fornecedor vencedor.");
+        if (editingOrder && new Set(winners).size !== 1) throw new Error("Cada pedido deve conter itens do mesmo fornecedor vencedor.");
       }
       const existing = orders.find((candidate) => candidate.id === editingId);
       if (editingId && !existing) throw new Error(`O pedido ${editingId} não foi encontrado.`);
       const deliveryDeadline = $("deliveryDeadline").value;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(deliveryDeadline)) throw new Error("Informe o prazo para entrega.");
+      const orderDescription = editingId ? $("orderDescription").value.trim()
+        : (exemption ? `Dispensa: ${items.map((item) => item.descricao).join(", ")}`
+          : tenderLabel(tenderOption($("orderTender").value))).slice(0, 180);
       if (exemption) {
         const form = new FormData();
         form.append("order", JSON.stringify({
-          data: $("orderDate").value, data_entrega: deliveryDeadline, descricao: $("orderDescription").value.trim(),
+          data: $("orderDate").value, data_entrega: deliveryDeadline, descricao: orderDescription,
           departmentId: $("orderDepartment").value, deliveryLocationId: $("deliveryLocation").value,
           novos_comentarios: newComments.map((comment) => comment.texto), itens: items
         }));
@@ -600,6 +622,17 @@
         const saved = await request("/api/exemptions", { method: "POST", auth: true, body: form });
         window.alert(`Dispensa ${saved.id} enviada para avaliação.`);
         window.location.href = "pedidos.html";
+        return;
+      }
+      if (linkedOrder && !editingId) {
+        const saved = await request("/api/order-groups", { method: "POST", auth: true, body: JSON.stringify({
+          data: $("orderDate").value, data_entrega: deliveryDeadline, descricao: orderDescription,
+          tipo_documento: $("documentType").value, tenderId: $("orderTender").value, departmentId: $("orderDepartment").value,
+          deliveryLocationId: $("deliveryLocation").value, novos_comentarios: newComments.map((comment) => comment.texto), itens: items
+        }) });
+        const children = (saved.subPedidosDetalhes || []).map((child) => child.id);
+        window.alert(`Pedido ${saved.id} criado com ${children.length} sub-pedido(s): ${children.join(", ")}.`);
+        resetForm();
         return;
       }
       const supplierName = $("supplier").value.trim();
@@ -619,7 +652,7 @@
         versao: existing?.versao,
         data: $("orderDate").value,
         data_entrega: deliveryDeadline,
-        descricao: $("orderDescription").value.trim(),
+        descricao: orderDescription,
         fornecedor: supplierName,
         codigo_fornecedor: supplierCode,
         AF: $("afNumber").value.trim(),
@@ -631,24 +664,10 @@
       if (!order.data || !order.descricao || !order.fornecedor) throw new Error("Informe a data, a descrição e o fornecedor.");
       const saved = await saveOrder(order, editingId);
       window.alert(`Pedido ${window.OrderData.orderLabel(saved)} salvo com sucesso.`);
-      if (editingId) {
-        window.location.href = "pedidos.html";
-      } else {
+      if (editingId) window.location.href = "pedidos.html";
+      else {
         orders.push(saved);
-        $("orderForm").reset();
-        $("orderDate").value = localDate();
-        $("deliveryDeadline").value = estimateDeadline($("orderDate").value);
-        $("supplierCode").value = "";
-        $("copySupplierCode").disabled = true;
-        $("copyCodeStatus").textContent = "";
-        $("itemsBody").innerHTML = "";
-        updateTotal();
-        newComments = [];
-        renderComments([]);
-        availableItems = [];
-        $("itemSearch").value = "";
-        $("itemSearchResults").replaceChildren();
-        $("availabilityStatus").textContent = "Selecione a licitação e o departamento para escolher os itens.";
+        resetForm();
       }
     } catch (error) {
       $("formError").textContent = error.message || "Não foi possível salvar o pedido.";

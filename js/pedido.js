@@ -56,7 +56,7 @@
     const url = new URL(location.href);
     url.searchParams.set("id", orderIdentifier(order));
     history.replaceState(null, "", url);
-    $("orderDescription").textContent = `${order.descricao} · ${order.origem === "dispensa" ? `Dispensa · Departamento: ${order.departmentName}` : order.fornecedor} · Prazo de entrega: ${formatDate(order.data_entrega)}${order.tenderName ? ` · Licitação: ${order.tenderName} · Departamento: ${order.departmentName}` : ""}`;
+    $("orderDescription").textContent = `${order.descricao} · ${order.origem === "dispensa" ? `Dispensa · Departamento: ${order.departmentName}` : order.pedidoPai ? "Pedido pai" : order.fornecedor} · Prazo de entrega: ${formatDate(order.data_entrega)}${order.tenderName ? ` · Licitação: ${order.tenderName} · Departamento: ${order.departmentName}` : ""}`;
     $("deadline").value = order.data_entrega;
     $("orderStatus").value = order.status;
     $("orderStatus").querySelector('option[value="concluido"]').disabled = order.status === "pendente";
@@ -391,15 +391,39 @@
       list.appendChild(item);
     });
   };
+  const renderSubOrders = () => {
+    const section = $("subOrdersSection");
+    const list = $("subOrdersList");
+    list.replaceChildren();
+    const children = order.pedidoPai ? order.subPedidosDetalhes || [] : [];
+    section.classList.toggle("hidden", !order.pedidoPai && !order.pedidoPaiId);
+    if (order.pedidoPaiId) {
+      const link = document.createElement("a");
+      link.href = `pedido.html?id=${encodeURIComponent(order.pedidoPaiId)}`;
+      link.textContent = `Pedido pai: ${order.pedidoPaiId}`;
+      list.appendChild(link);
+    }
+    children.forEach((child) => {
+      const item = document.createElement("p");
+      const link = document.createElement("a");
+      link.href = `pedido.html?id=${encodeURIComponent(child.id)}`;
+      link.textContent = child.id;
+      item.append(link, ` — ${child.fornecedor} — ${statusLabels[child.status] || child.status} — total ${window.OrderData.money(child.total)}`);
+      list.appendChild(item);
+    });
+  };
+  const statusLabels = { pendente: "Pendente", "em aberto": "Em aberto", concluido: "Concluído" };
   const refresh = async () => {
     const orders = await loadOrders();
     order = orders.find((candidate) => matchesOrderIdentifier(candidate, requestedId));
     if (!order) throw new Error("Pedido não encontrado ou acesso não autorizado.");
     const isExemption = order.origem === "dispensa";
+    const isGroup = Boolean(order.pedidoPai);
     $("exemptionSection").classList.toggle("hidden", !isExemption);
-    $("statusSection").classList.toggle("hidden", isExemption || !["comprador", "administrador"].includes(role));
-    $("cancellationSection").classList.toggle("hidden", isExemption);
-    $("invoicesSection").classList.toggle("hidden", isExemption);
+    $("statusSection").classList.toggle("hidden", isExemption || isGroup || !["comprador", "administrador"].includes(role));
+    $("cancellationSection").classList.toggle("hidden", isExemption || isGroup);
+    $("invoicesSection").classList.toggle("hidden", isExemption || isGroup);
+    renderSubOrders();
     if (isExemption) {
       exemptionFiles = await request(`/api/exemptions/${encodeURIComponent(order.id)}/documents`, { auth: true });
       if (["comprador", "administrador"].includes(role)) {
@@ -407,9 +431,9 @@
         const updated = await request("/api/suppliers", { auth: true });
         if (sequence === supplierRefreshSequence) suppliers = updated;
       }
-    } else cancellationFiles = await request(`${path()}/cancellation-attachments`, { auth: true });
+    } else if (!isGroup) cancellationFiles = await request(`${path()}/cancellation-attachments`, { auth: true });
     render();
-    if (!isExemption) await loadInvoices();
+    if (!isExemption && !isGroup) await loadInvoices();
     $("detailsContent").classList.remove("hidden");
   };
   const submit = (formId, handler, errorId = "detailsError", statusId = "detailsStatus") => {

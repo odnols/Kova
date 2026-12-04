@@ -43,8 +43,9 @@
     }
     return { orders: filtered, code, invalidCode: false };
   };
-  const updateStats = (filtered) => {
-    $("totalOrders").textContent = filtered.length;
+  const updateStats = (all) => {
+    const filtered = all.filter((order) => !order.pedidoPai);
+    $("totalOrders").textContent = all.length;
     $("totalValue").textContent = money(filtered.reduce((sum, order) => sum + (order.origem === "dispensa"
       ? (order.status === "indeferido" ? 0 : order.itens.filter((item) => !item.formalizacaoId).reduce((total, item) => total + item.valor_total, 0))
       : order.total), 0));
@@ -57,7 +58,7 @@
     <div class="order-actions order-actions-wrap">
       ${authenticated ? `<a class="action-btn" href="pedido.html?id=${encodeURIComponent(orderIdentifier(order))}">Detalhes</a>` : ""}
       ${authenticated ? `<button class="action-btn" data-action="json" data-id="${escapeHtml(order.id)}" type="button">JSON</button>` : ""}
-      ${["comprador", "administrador"].includes(role) && order.origem !== "dispensa" ? `${order.dispensaId ? "" : `<a class="action-btn" href="criar.html?id=${encodeURIComponent(order.id)}">Editar</a>`}
+      ${["comprador", "administrador"].includes(role) && order.origem !== "dispensa" && !order.pedidoPai ? `${order.dispensaId ? "" : `<a class="action-btn" href="criar.html?id=${encodeURIComponent(order.id)}">Editar</a>`}
       <button class="action-btn status-action" data-action="status" data-status="concluido" data-id="${escapeHtml(order.id)}" type="button" ${order.status !== "em aberto" ? "disabled" : ""}>Concluído</button>
       <button class="action-btn status-action" data-action="status" data-status="em aberto" data-id="${escapeHtml(order.id)}" type="button" ${order.status === "em aberto" ? "disabled" : ""}>${order.status === "pendente" ? "Liberar pedido" : "Em aberto"}</button>` : ""}
     </div>`;
@@ -79,7 +80,7 @@
       return `
       <article class="order-row" ${colorStyle}>
         <div><div class="order-number">${escapeHtml(orderLabel(order))}</div><div class="order-meta">Emissão: ${escapeHtml(formatDate(order.data))}</div></div>
-        <div><div class="order-description">${escapeHtml(order.descricao)}</div><div class="order-meta">${order.origem === "dispensa" ? "Dispensa de licitação · valor estimado" : `Fornecedor: ${escapeHtml(order.fornecedor)}`}${!order.identificado && order.AF ? ` · ${escapeHtml(order.tipo_documento || "AF/OS")}: ${escapeHtml(order.AF)}` : ""}</div><div class="order-meta">Prazo de entrega: ${escapeHtml(formatDate(order.data_entrega))}</div></div>
+        <div><div class="order-description">${escapeHtml(order.descricao)}</div><div class="order-meta">${order.origem === "dispensa" ? "Dispensa de licitação · valor estimado" : order.pedidoPai ? `Pedido pai · ${(order.subPedidosDetalhes || []).length} sub-pedido(s): ${escapeHtml((order.subPedidosDetalhes || []).map((child) => `${child.id} (${child.fornecedor})`).join(", "))}` : `Fornecedor: ${escapeHtml(order.fornecedor)}${order.pedidoPaiId ? ` · Sub-pedido de ${escapeHtml(order.pedidoPaiId)}` : ""}`}${!order.identificado && order.AF ? ` · ${escapeHtml(order.tipo_documento || "AF/OS")}: ${escapeHtml(order.AF)}` : ""}</div><div class="order-meta">Prazo de entrega: ${escapeHtml(formatDate(order.data_entrega))}</div></div>
         <div><span class="status-pill ${order.status === "concluido" ? "concluido" : ""}">${statusName(order.status)}</span><div class="order-meta">${order.itens.length} item(ns)</div></div>
         <div class="order-financial"><span>Total: ${money(order.total)}</span><span>Entregue: ${money(order.valor_entregue)}</span><strong>Em aberto: ${money(order.valor_aberto)}</strong></div>
         ${orderActions(order)}

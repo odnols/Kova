@@ -92,6 +92,7 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
         if (url.startsWith("/api/tenders/t1/availability")) return data.candidates;
         if (url === "/api/catalog-items") return data.catalog;
         if (url === "/api/exemptions") { calls.push(options.body); return { id: "PED-000002" }; }
+        if (url === "/api/order-groups") { calls.push(JSON.parse(options.body)); return { id: "PED-000010", subPedidosDetalhes: [{ id: "PED-000011" }, { id: "PED-000012" }] }; }
         if (options?.method === "DELETE") {
           calls.push({ url, options });
           if (deleteOptions.error) throw new Error(deleteOptions.error);
@@ -141,7 +142,6 @@ test("pesquisa itens da licitação, bloqueia dados do vencedor e envia o item s
   assert.equal(row.querySelector(".item-brand").readOnly, true);
   assert.equal(row.querySelector(".item-price").value, "5");
   assert.equal(row.querySelector(".item-price").readOnly, true);
-  assert.equal(elements.get("supplier").value, "Fornecedor A");
   assert.equal(elements.get("supplier").readOnly, true);
   search.value = "papel";
   search.listeners.input();
@@ -149,17 +149,19 @@ test("pesquisa itens da licitação, bloqueia dados do vencedor e envia o item s
   search.value = "caneta";
   search.listeners.input();
   elements.get("itemSearchResults").children[0].children[0].listeners.click();
-  assert.match(elements.get("formError").textContent, /mesmo fornecedor/);
-  assert.equal(elements.get("itemsBody").rows.length, 1);
-  row.querySelector(".item-quantity").value = "2";
-  elements.get("orderDescription").value = "Pedido";
+  assert.equal(elements.get("formError").textContent, "");
+  assert.equal(elements.get("itemsBody").rows.length, 2);
+  row.querySelector(".item-quantity").value = "2.5";
+  elements.get("itemsBody").rows[1].querySelector(".item-quantity").value = "1";
   elements.get("deliveryDeadline").value = "2099-12-31";
   elements.get("documentType").value = "AF";
   await elements.get("orderForm").listeners.submit({ preventDefault() {} });
-  assert.equal(calls[0].itens[0].tenderItemId, "i1");
-  assert.equal(calls[0].itens[0].quantidade, 2);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].tenderId, "t1");
+  assert.deepEqual(calls[0].itens.map((item) => item.tenderItemId), ["i1", "i2"]);
+  assert.equal(calls[0].itens[0].quantidade, 2.5);
   assert.equal(calls[0].itens[0].valor_unitario, 5);
-  assert.equal(calls[0].codigo_fornecedor, "a".repeat(16));
+  assert.equal(calls[0].descricao, "Pregão");
 });
 
 test("dispensa pesquisa produtos e permite informar o preço estimado", async () => {
@@ -198,8 +200,8 @@ test("solicitador não vê fornecedor na criação, mas o vencedor da licitaçã
   elements.get("deliveryDeadline").value = "2099-12-31";
   elements.get("documentType").value = "AF";
   await elements.get("orderForm").listeners.submit({ preventDefault() {} });
-  assert.equal(calls[0].fornecedor, "Fornecedor A");
-  assert.equal(calls[0].codigo_fornecedor, "a".repeat(16));
+  assert.equal(calls[0].itens[0].tenderItemId, "i1");
+  assert.equal(calls[0].tipo_documento, "AF");
   elements.get("orderOrigin").value = "dispensa";
   await elements.get("orderOrigin").listeners.change();
   assert.equal(elements.get("supplier").closest().hidden, true);
