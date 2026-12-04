@@ -12,6 +12,7 @@ class Element {
     this.style = {};
     this.dataset = {};
     this.listeners = {};
+    this.classList = { add() {}, remove() {} };
     this.value = "";
     this.textContent = "";
     this.hidden = false;
@@ -20,44 +21,70 @@ class Element {
   appendChild(child) { this.append(child); }
   replaceChildren(...children) { this.children = children; }
   addEventListener(type, callback) { this.listeners[type] = callback; }
+  setAttribute(name, value) { this[name] = value; }
   querySelectorAll() { return []; }
   reset() {}
   focus() {}
 }
 
-async function setup(endpoint, entry) {
+async function setup(endpoint, entry, extra = {}) {
   const elements = new Map();
+  const tabs = ["tenders", "items", "units", "locations", "departments", "users"].map((tab) => {
+    const button = new Element();
+    button.dataset.tab = tab;
+    return button;
+  });
   const document = {
     getElementById(id) {
       if (!elements.has(id)) elements.set(id, new Element());
       return elements.get(id);
     },
     createElement() { return new Element(); },
-    querySelectorAll() { return []; }
+    querySelectorAll(selector) { return selector === "[data-tab]" ? tabs : []; }
   };
+  const html = fs.readFileSync(path.join(__dirname, "..", "pages", "adm", "cadastros.html"), "utf8");
+  for (const match of html.matchAll(/\bid="([^"]+)"/g)) document.getElementById(match[1]);
   const calls = [];
+  const events = {};
+  const sessionValues = new Map([["kova_token", "token"], ["kova_role", extra.role === undefined ? "administrador" : extra.role]]);
+  const sessionStorage = {
+    getItem: (key) => sessionValues.get(key) || null,
+    setItem: (key, value) => sessionValues.set(key, value),
+    removeItem: (key) => sessionValues.delete(key)
+  };
+  class Event { constructor(type) { this.type = type; } }
   const window = {
     location: { search: "" },
-    addEventListener() {},
-    DepartmentData: { load: async () => [] },
+    addEventListener(type, callback) { (events[type] ||= []).push(callback); },
+    dispatchEvent(event) { (events[event.type] || []).forEach((callback) => callback(event)); },
+    DepartmentData: { load: async () => extra.departments || [] },
     OrderData: {
       async request(url, options) {
         calls.push({ url, options });
-        if (url === "/api/me") return { role: "administrador" };
-        if (options.method === "DELETE") return;
+        if (url === "/api/me") return { role: extra.userRole || "administrador" };
+        if (options.method === "DELETE") {
+          if (extra.onDelete) extra.onDelete(url);
+          return;
+        }
+        if (extra.data && extra.data[url]) return extra.data[url];
         return url === endpoint ? [entry] : [];
       }
     }
   };
+  Object.assign(window, extra.window);
   class Option extends Element {
     constructor(label, value) { super(); this.textContent = label; this.value = value; }
   }
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "cadastros.js"), "utf8"), {
-    document, window, Option, URLSearchParams, confirm: () => true
-  });
+  const context = { document, window, Option, URLSearchParams, sessionStorage, Event, confirm: () => true, fetch: extra.fetch };
+  if (extra.runDepartmentScript) {
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "departamentos.js"), "utf8"), context);
+  }
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "cadastros.js"), "utf8"), context);
   await new Promise((resolve) => setImmediate(resolve));
-  return { elements, calls };
+  return { elements, calls, tabs, document, window, events, sessionStorage };
 }
+
+const submit = (form) => form.listeners.submit({ preventDefault() {}, target: form });
 
 for (const scenario of [
   { endpoint: "/api/units", list: "unitList", field: "unitName", entry: { id: "u1", name: "Unidade" } },
@@ -78,3 +105,215 @@ for (const scenario of [
     assert.equal(elements.get("catalogError").textContent, "");
   });
 }
+
+test("salva o nome do item e mantém a abreviação antiga ao editar", async () => {
+  const entry = { id: "i1", name: "Papel", abbreviation: "PAP", description: "Papel antigo", unitId: "u1", unit: "Unidade" };
+  const { elements, calls } = await setup("/api/catalog-items", entry);
+  elements.get("itemList").children[0].children[1].children[0].listeners.click();
+  elements.get("itemName").value = "Papel A4";
+  elements.get("itemDescription").value = "Papel branco";
+  await submit(elements.get("itemForm"));
+  const call = calls.find((item) => item.options.method === "PATCH");
+  assert.deepEqual(JSON.parse(call.options.body), { name: "Papel A4", abbreviation: "PAP", description: "Papel branco", unitId: "u1" });
+});
+
+test("novo item fornece à API uma abreviação derivada do nome", async () => {
+  const { elements, calls } = await setup("", null);
+  elements.get("itemName").value = "Papel para impressão A4";
+  elements.get("itemDescription").value = "Papel branco";
+  elements.get("itemUnit").value = "u1";
+  await submit(elements.get("itemForm"));
+  const call = calls.find((item) => item.options.method === "POST");
+  assert.deepEqual(JSON.parse(call.options.body), { name: "Papel para impressão A4", abbreviation: "Papel para impressão", description: "Papel branco", unitId: "u1" });
+});
+
+test("edição de unidade preserva descrição antiga não exibida", async () => {
+  const entry = { id: "u1", name: "Unidade", abbreviation: "UN", description: "Descrição antiga" };
+  const { elements, calls } = await setup("/api/units", entry);
+  elements.get("unitList").children[0].children[1].children[0].listeners.click();
+  elements.get("unitAbbreviation").value = "UND";
+  await submit(elements.get("unitForm"));
+  const call = calls.find((item) => item.options.method === "PATCH");
+  assert.deepEqual(JSON.parse(call.options.body), { name: "Unidade", abbreviation: "UND", description: "Descrição antiga" });
+});
+
+test("pesquisa reúne todas as categorias e abre a guia sem danificar as ações", async () => {
+  const { elements } = await setup("", null, {
+    data: {
+      "/api/tenders": [{ id: "t1", name: "Pregão papel", items: [] }, { id: "t2", name: "Papelaria", items: [] }],
+      "/api/catalog-items": [
+        { id: "i1", name: "Folha", abbreviation: "FL", description: "Papel branco", unitId: "u1", unit: "Pacote" },
+        { id: "i2", name: "Papelão", unitId: "u1", unit: "Pacote" },
+        { id: "i3", name: "Caneta", unitId: "u1", unit: "Pacote" }
+      ],
+      "/api/units": [{ id: "u1", name: "Pacote de papel", abbreviation: "PCT" }],
+      "/api/delivery-locations": [{ id: "l1", name: "Almoxarifado", description: "Entrega de papel" }],
+      "/api/registrations": [{ displayName: "Papelaria", username: "empresa", role: "fornecedor" }]
+    },
+    departments: [{ id: "d1", name: "Papelaria central" }]
+  });
+  const search = elements.get("searchCatalog");
+  search.value = "PAPEL";
+  search.listeners.input();
+  const results = elements.get("catalogSearchResults");
+  assert.equal(results.hidden, false);
+  assert.deepEqual(results.children.map((section) => section.children[0].textContent), [
+    "Licitações (2)", "Itens (2)", "Unidades de medida (1)", "Locais de entrega (1)",
+    "Departamentos (1)", "Solicitações de cadastro (1)"
+  ]);
+  assert.equal(results.children[3].children[1].children[0].children[0].textContent, "Almoxarifado");
+  assert.equal(elements.get("tab-tenders").hidden, true);
+  assert.equal(elements.get("tab-items").hidden, true);
+  const itemSection = results.children[1];
+  itemSection.children[itemSection.children.length - 1].listeners.click();
+  assert.equal(search.value, "");
+  assert.equal(results.hidden, true);
+  assert.equal(elements.get("tab-items").hidden, false);
+  elements.get("itemList").children[0].children[1].children[0].listeners.click();
+  assert.equal(elements.get("itemName").value, "Folha");
+  assert.equal(elements.get("itemUnit").value, "u1");
+});
+
+test("pesquisa ignora acentos e restaura a guia anterior quando limpa", async () => {
+  const { elements, tabs } = await setup("/api/units", { id: "u1", name: "Quilômetro", abbreviation: "km" });
+  tabs.find((tab) => tab.dataset.tab === "units").listeners.click();
+  const search = elements.get("searchCatalog");
+  search.value = "quilometro";
+  search.listeners.input();
+  assert.equal(elements.get("catalogSearchResults").children[0].children[0].textContent, "Unidades de medida (1)");
+  search.value = "inexistente";
+  search.listeners.input();
+  assert.equal(elements.get("catalogSearchResults").children[0].textContent, "Nenhum cadastro encontrado.");
+  search.value = "";
+  search.listeners.input();
+  assert.equal(elements.get("catalogSearchResults").hidden, true);
+  assert.equal(elements.get("tab-units").hidden, false);
+  assert.equal(elements.get("tab-tenders").hidden, true);
+});
+
+test("cartões de listas aparecem somente enquanto houver registros", async () => {
+  const data = {
+    "/api/tenders": [{ id: "t1", name: "Licitação", items: [] }],
+    "/api/catalog-items": [{ id: "i1", name: "Papel", unitId: "u1", unit: "Unidade" }],
+    "/api/units": [{ id: "u1", name: "Unidade", abbreviation: "UN" }],
+    "/api/delivery-locations": [{ id: "l1", name: "Local", description: "CEP: 12345-678, Nº 10" }]
+  };
+  const { elements, events } = await setup("", null, { data });
+  const panels = ["tenderListPanel", "itemListPanel", "unitListPanel", "locationListPanel"];
+  for (const id of panels) assert.equal(elements.get(id).hidden, false);
+  for (const entries of Object.values(data)) entries.length = 0;
+  events.departmentschange.forEach((callback) => callback());
+  await new Promise((resolve) => setImmediate(resolve));
+  for (const id of panels) assert.equal(elements.get(id).hidden, true);
+});
+
+test("cartão de departamentos desaparece após excluir o último registro", async () => {
+  const departments = [{ id: "d1", name: "Compras" }];
+  const { elements, document, window } = await setup("", null, { departments });
+  window.OrderData.request = async () => { departments.length = 0; };
+  window.confirm = () => true;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "departamentos.js"), "utf8"), {
+    document, window, sessionStorage: { getItem: (key) => key === "kova_token" ? "token" : "administrador" },
+    Event: class Event { constructor(type) { this.type = type; } }
+  });
+
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(elements.get("departmentListPanel").hidden, false);
+  await elements.get("departmentList").children[0].children[1].children[1].listeners.click();
+  assert.equal(elements.get("departmentListPanel").hidden, true);
+});
+
+test("departamentos aparecem quando a sessão local tem perfil desatualizado", async () => {
+  const { elements, sessionStorage } = await setup("", null, {
+    role: "solicitador", userRole: "comprador", runDepartmentScript: true
+  });
+  assert.equal(sessionStorage.getItem("kova_role"), "comprador");
+  assert.equal(elements.get("catalogPanel").hidden, false);
+  assert.equal(elements.get("departmentAdminPanel").hidden, false);
+  assert.equal(elements.get("departmentListPanel").hidden, true);
+});
+
+test("perfil sem permissão não libera o cadastro de departamentos", async () => {
+  const { elements, sessionStorage } = await setup("", null, {
+    role: "administrador", userRole: "solicitador", runDepartmentScript: true
+  });
+  assert.equal(sessionStorage.getItem("kova_role"), "solicitador");
+  assert.equal(elements.get("departmentAdminPanel").hidden, true);
+  assert.match(elements.get("catalogAccess").textContent, /Somente compradores e administradores/);
+});
+
+test("salva o nome informado para o local junto ao endereço consultado", async () => {
+  const { elements, calls } = await setup("", null);
+  elements.get("locationName").value = " Almoxarifado ";
+  elements.get("locationCEP").value = "12345-678";
+  elements.get("locationNumber").value = "10";
+  elements.get("locationComplement").value = "Rua A, Centro";
+  await submit(elements.get("locationForm"));
+  const call = calls.find((item) => item.url === "/api/delivery-locations" && item.options.method === "POST");
+  assert.deepEqual(JSON.parse(call.options.body), { name: "Almoxarifado", description: "CEP: 12345-678, Nº 10 - Rua A, Centro" });
+});
+
+test("edição preenche e atualiza o nome de um local existente", async () => {
+  const entry = { id: "l1", name: "Nome antigo", description: "CEP: 12345-678, Nº 10 - Rua A" };
+  const { elements, calls } = await setup("/api/delivery-locations", entry);
+  elements.get("locationList").children[0].children[1].children[0].listeners.click();
+  assert.equal(elements.get("locationName").value, "Nome antigo");
+  assert.equal(elements.get("locationCEP").value, "12345-678");
+  elements.get("locationName").value = "Novo nome";
+  await submit(elements.get("locationForm"));
+  const call = calls.find((item) => item.url === "/api/delivery-locations/l1" && item.options.method === "PATCH");
+  assert.deepEqual(JSON.parse(call.options.body), { name: "Novo nome", description: entry.description });
+});
+
+test("busca de CEP mostra a prévia usando o endereço completo", async () => {
+  const urls = [];
+  let markerPosition;
+  const map = { setView() { return this; }, invalidateSize() {} };
+  const marker = { addTo() { return this; }, bindPopup() { return this; }, openPopup() {}, remove() {} };
+  const leaflet = { map: () => map, tileLayer: () => ({ addTo() {} }), marker: (position) => { markerPosition = position; return marker; } };
+  const fetch = async (url) => {
+    urls.push(url);
+    return { ok: true, json: async () => url.includes("viacep")
+      ? { cep: "01001-000", logradouro: "Praça da Sé", bairro: "Sé", localidade: "São Paulo", uf: "SP" }
+      : [{ lat: "-23.55", lon: "-46.63" }] };
+  };
+  const { elements } = await setup("", null, { fetch, window: { L: leaflet } });
+  elements.get("locationCEP").value = "01001-000";
+  elements.get("locationNumber").value = "10";
+  elements.get("locationName").value = "Almoxarifado";
+  await elements.get("searchLocationBtn").listeners.click();
+  assert.match(decodeURIComponent(urls[1]), /Praça da Sé, 10, Sé, São Paulo, SP, 01001-000, Brasil/);
+  assert.deepEqual(Array.from(markerPosition), ["-23.55", "-46.63"]);
+  assert.equal(elements.get("locationMapContainer").style.display, "block");
+  assert.equal(elements.get("locationAddressInfo").style.display, "block");
+  assert.equal(elements.get("locationStatus").textContent, "");
+  assert.equal(elements.get("locationName").value, "Almoxarifado");
+});
+
+test("falha do mapa é informada sem impedir confirmação do CEP", async () => {
+  const fetch = async (url) => url.includes("viacep")
+    ? { ok: true, json: async () => ({ logradouro: "Rua A", localidade: "Cidade", uf: "SP" }) }
+    : { ok: false, status: 400 };
+  const { elements } = await setup("", null, { fetch });
+  elements.get("locationCEP").value = "01001-000";
+  elements.get("locationNumber").value = "10";
+  await elements.get("searchLocationBtn").listeners.click();
+  assert.equal(elements.get("locationMapContainer").style.display, "none");
+  assert.equal(elements.get("locationAddressInfo").style.display, "block");
+  assert.match(elements.get("locationStatus").textContent, /HTTP 400.*confirmar/);
+});
+
+test("mudança do endereço invalida uma busca de CEP ainda pendente", async () => {
+  let resolveSearch;
+  const fetch = () => new Promise((resolve) => { resolveSearch = resolve; });
+  const { elements } = await setup("", null, { fetch });
+  elements.get("locationCEP").value = "01001-000";
+  elements.get("locationNumber").value = "10";
+  const pending = elements.get("searchLocationBtn").listeners.click();
+  elements.get("locationNumber").value = "20";
+  elements.get("locationNumber").listeners.input();
+  resolveSearch({ ok: true, json: async () => ({ logradouro: "Rua A", localidade: "Cidade", uf: "SP" }) });
+  await pending;
+  assert.equal(elements.get("locationAddressInfo").style.display, "none");
+  assert.equal(elements.get("locationMapContainer").style.display, "none");
+});

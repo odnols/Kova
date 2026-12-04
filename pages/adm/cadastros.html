@@ -11,9 +11,9 @@
   <script src="../../js/motion.js" defer></script>
   <link rel="stylesheet" href="../../css/style.css">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-    integrity="sha256-WBkoXxTeyMzxFvucerdX2k47Ae8pLWqQ08ItNpWCpg=" crossorigin="" />
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-    integrity="sha256-00V5yrIniDQQRBsCRR5rBuWDMy0ecMVnkV2BzH6nMQ=" crossorigin=""></script>
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 </head>
 
 <body>
@@ -39,7 +39,7 @@
       <div class="field" style="margin-bottom: 20px;">
         <label for="searchCatalog">Pesquisar</label>
         <input id="searchCatalog" type="text"
-          placeholder="Busque em itens, unidades, licitações, departamentos e usuários...">
+          placeholder="Busque em todos os cadastros...">
       </div>
       <nav class="admin-tabs" aria-label="Guias de cadastros">
         <button type="button" class="btn btn-secondary" data-tab="tenders">Licitações</button>
@@ -50,92 +50,117 @@
         <button type="button" class="btn btn-secondary" data-tab="users">Usuários</button>
       </nav>
       <p id="catalogError" class="error" role="alert"></p>
-      <section id="tab-tenders" class="panel">
-        <h2>Licitações</h2>
-        <p class="muted">Informe o total de cada item e os limites individuais dos departamentos.</p>
-        <form id="tenderForm">
-          <div class="field"><label for="tenderName">Identificação da licitação</label><input id="tenderName"
-              minlength="2" maxlength="120" required></div>
-          <div id="tenderItems"></div>
-          <div class="dialog-actions">
-            <button type="button" id="addTenderItem" class="btn btn-secondary">Adicionar item</button>
-            <button type="submit" class="btn btn-primary">Salvar licitação</button>
-            <button type="button" id="cancelTender" class="btn btn-secondary" hidden>Cancelar edição</button>
-          </div>
-        </form>
-        <p id="tenderStatus" class="muted" role="status"></p>
-        <div id="tenderList"></div>
-      </section>
-      <section id="tab-items" class="panel" hidden>
-        <h2>Itens</h2>
-        <form id="itemForm" class="department-form">
-          <div class="field"><label for="itemName">Descrição</label><input id="itemName" minlength="2" maxlength="120"
-              required></div>
-          <div class="field"><label for="itemAbbreviation">Nome Abreviado</label><input id="itemAbbreviation"
-              minlength="1" maxlength="20"></div>
-          <div class="field"><label for="itemDescription">Descrição completa</label><textarea id="itemDescription"
-              maxlength="300" rows="2"></textarea></div>
-          <div class="field"><label for="itemUnit">Unidade de medida</label><select id="itemUnit" required></select>
-          </div>
-          <button class="btn btn-primary btn-small" type="submit">Adicionar</button>
-        </form>
-        <p id="itemStatus" class="muted" role="status"></p>
-        <div id="itemList"></div>
-      </section>
-      <section id="tab-units" class="panel" hidden>
-        <h2>Unidades de medida</h2>
-        <form id="unitForm" class="department-form">
-          <div class="field"><label for="unitName">Nome ou sigla</label><input id="unitName" minlength="1"
-              maxlength="120" required></div>
-          <div class="field"><label for="unitAbbreviation">Nome Abreviado</label><input id="unitAbbreviation"
-              minlength="1" maxlength="20"></div>
-          <div class="field"><label for="unitDescription">Descrição</label><textarea id="unitDescription"
-              maxlength="300" rows="2"></textarea></div>
-          <button class="btn btn-primary btn-small" type="submit">Adicionar</button>
-        </form>
-        <p id="unitStatus" class="muted" role="status"></p>
-        <div id="unitList"></div>
-      </section>
-      <section id="tab-departments" class="panel" hidden>
-        <div id="departmentAdminPanel" hidden>
-          <h2>Departamentos</h2>
-          <p class="muted">Departamentos vinculados a usuários ou licitações não podem ser excluídos.</p>
-          <form id="departmentForm" class="department-form">
-            <div class="field"><label for="departmentName">Nome do departamento</label><input id="departmentName"
+      <div id="catalogSearchResults" aria-live="polite" hidden></div>
+      <section id="tab-tenders">
+        <div class="panel">
+          <h2>Licitações</h2>
+          <p class="muted">Informe o total de cada item e os limites individuais dos departamentos.</p>
+          <form id="tenderForm">
+            <div class="field"><label for="tenderName">Identificação da licitação</label><input id="tenderName"
                 minlength="2" maxlength="120" required></div>
-            <div class="field"><label for="departmentColor">Cor de destaque</label><input id="departmentColor"
-                type="color"></div>
-            <button id="saveDepartment" class="btn btn-primary btn-small" type="submit">Adicionar</button>
-            <button id="cancelDepartment" class="btn btn-secondary btn-small hidden" type="button">Cancelar
-              edição</button>
+            <div id="tenderItems"></div>
+            <div class="dialog-actions">
+              <button type="button" id="addTenderItem" class="btn btn-secondary">Adicionar item</button>
+              <button type="submit" class="btn btn-primary">Salvar licitação</button>
+              <button type="button" id="cancelTender" class="btn btn-secondary" hidden>Cancelar edição</button>
+            </div>
           </form>
-          <p id="departmentError" class="error" role="alert"></p>
-          <p id="departmentStatus" class="muted" role="status"></p>
-          <div id="departmentList"></div>
+          <p id="tenderStatus" class="muted" role="status"></p>
+        </div>
+        <div id="tenderListPanel" class="panel registration-panel" hidden>
+          <h2>Licitações cadastradas</h2>
+          <div id="tenderList"></div>
         </div>
       </section>
-      <section id="tab-locations" class="panel" hidden>
-        <h2>Locais de entrega</h2>
-        <form id="locationForm" class="department-form">
-          <div class="field"><label for="locationCEP">CEP</label><input id="locationCEP" placeholder="00000-000"
-              maxlength="9" required></div>
-          <div class="field"><label for="locationNumber">Número</label><input id="locationNumber" type="number" min="0"
-              required></div>
-          <div class="field"><label for="locationComplement">Complemento</label><input id="locationComplement"
-              maxlength="120"></div>
-          <button class="btn btn-secondary btn-small" type="button" id="searchLocationBtn">Buscar</button>
-          <div id="locationAddressInfo"
-            style="display: none; margin-top: 12px; padding: 12px; background: var(--bg-secondary); border-radius: 4px;">
-            <p id="locationAddressDisplay"></p>
-            <button class="btn btn-primary btn-small" type="submit" id="confirmLocationBtn">Confirmar e
-              Adicionar</button>
+      <section id="tab-items" hidden>
+        <div class="panel">
+          <h2>Itens</h2>
+          <form id="itemForm">
+            <div class="form-grid">
+              <div class="field"><label for="itemName">Nome abreviado</label><input id="itemName" minlength="2" maxlength="120"
+                  required></div>
+              <div class="field"><label for="itemUnit">Unidade de medida</label><select id="itemUnit" required></select></div>
+            </div>
+            <div class="field"><label for="itemDescription">Descrição completa</label><textarea id="itemDescription"
+                maxlength="300" rows="2"></textarea></div>
+            <button class="btn btn-primary btn-small" type="submit">Adicionar</button>
+          </form>
+          <p id="itemStatus" class="muted" role="status"></p>
+        </div>
+        <div id="itemListPanel" class="panel registration-panel" hidden>
+          <h2>Itens cadastrados</h2>
+          <div id="itemList"></div>
+        </div>
+      </section>
+      <section id="tab-units" hidden>
+        <div class="panel">
+          <h2>Unidades de medida</h2>
+          <form id="unitForm" class="department-form">
+            <div class="field"><label for="unitName">Nome da unidade</label><input id="unitName" minlength="1"
+                maxlength="120" required></div>
+            <div class="field"><label for="unitAbbreviation">Sigla</label><input id="unitAbbreviation"
+                minlength="1" maxlength="20" required></div>
+            <button class="btn btn-primary btn-small" type="submit">Adicionar</button>
+          </form>
+          <p id="unitStatus" class="muted" role="status"></p>
+        </div>
+        <div id="unitListPanel" class="panel registration-panel" hidden>
+          <h2>Unidades cadastradas</h2>
+          <div id="unitList"></div>
+        </div>
+      </section>
+      <section id="tab-departments" hidden>
+        <div id="departmentAdminPanel" hidden>
+          <div class="panel">
+            <h2>Departamentos</h2>
+            <p class="muted">Departamentos vinculados a usuários ou licitações não podem ser excluídos.</p>
+            <form id="departmentForm" class="department-form">
+              <div class="field"><label for="departmentName">Nome do departamento</label><input id="departmentName"
+                  minlength="2" maxlength="120" required></div>
+              <div class="field"><label for="departmentColor">Cor de destaque</label><input id="departmentColor"
+                  type="color"></div>
+              <button id="saveDepartment" class="btn btn-primary btn-small" type="submit">Adicionar</button>
+              <button id="cancelDepartment" class="btn btn-secondary btn-small hidden" type="button">Cancelar
+                edição</button>
+            </form>
+            <p id="departmentError" class="error" role="alert"></p>
+            <p id="departmentStatus" class="muted" role="status"></p>
           </div>
-        </form>
-        <p id="locationStatus" class="muted" role="status"></p>
-        <div id="locationList"></div>
-        <div id="locationMapContainer" style="display: none;">
-          <h3>Preview do local</h3>
-          <div id="locationMap" style="height: 300px; border-radius: 4px; margin-top: 12px;"></div>
+          <div id="departmentListPanel" class="panel registration-panel" hidden>
+            <h2>Departamentos cadastrados</h2>
+            <div id="departmentList"></div>
+          </div>
+        </div>
+      </section>
+      <section id="tab-locations" hidden>
+        <div class="panel">
+          <h2>Locais de entrega</h2>
+          <form id="locationForm" class="department-form">
+            <div class="field"><label for="locationName">Descrição</label><input id="locationName"
+                placeholder="Nome do local" minlength="2" maxlength="120" required></div>
+            <div class="field"><label for="locationCEP">CEP</label><input id="locationCEP" placeholder="00000-000"
+                maxlength="9" required></div>
+            <div class="field"><label for="locationNumber">Número</label><input id="locationNumber" type="number" min="0"
+                required></div>
+            <div class="field"><label for="locationComplement">Complemento</label><input id="locationComplement"
+                maxlength="120"></div>
+            <button class="btn btn-secondary btn-small" type="button" id="searchLocationBtn">Buscar</button>
+            <div id="locationAddressInfo"
+              style="display: none; margin-top: 12px; padding: 12px; background: var(--bg-secondary); border-radius: 4px;">
+              <p id="locationAddressDisplay"></p>
+              <button class="btn btn-primary btn-small" type="submit" id="confirmLocationBtn">Confirmar e
+                Adicionar</button>
+            </div>
+          </form>
+          <p id="locationStatus" class="muted" role="status"></p>
+          <div id="locationMapContainer" style="display: none;">
+            <h3>Preview do local</h3>
+            <div id="locationMap" style="height: 300px; border-radius: 4px; margin-top: 12px;"></div>
+          </div>
+        </div>
+        <div id="locationListPanel" class="panel registration-panel" hidden>
+          <h2>Locais cadastrados</h2>
+          <div id="locationList"></div>
         </div>
       </section>
       <section id="tab-users" class="panel" hidden>

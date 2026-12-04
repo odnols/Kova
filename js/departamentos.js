@@ -7,6 +7,7 @@
   const save = document.getElementById("saveDepartment");
   const cancel = document.getElementById("cancelDepartment");
   const list = document.getElementById("departmentList");
+  const listPanel = document.getElementById("departmentListPanel");
   const error = document.getElementById("departmentError");
   const status = document.getElementById("departmentStatus");
   let editingId = "";
@@ -28,6 +29,7 @@
     try {
       const departments = await window.DepartmentData.load();
       list.replaceChildren();
+      listPanel.hidden = !departments.length;
       status.textContent = departments.length ? "" : "Nenhum departamento cadastrado.";
       departments.forEach((department) => {
         const row = document.createElement("div");
@@ -109,6 +111,8 @@
     if (!canManage()) {
       panel.hidden = true;
       list.replaceChildren();
+    } else {
+      load();
     }
   });
   load();

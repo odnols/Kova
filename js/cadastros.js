@@ -6,22 +6,16 @@
   let editingTender = "", editingUnit = "", editingItem = "", editingLocation = "";
   let map = null;
   let mapMarker = null;
+  let locationSearchId = 0;
+  let activeTab = "tenders";
   const option = (value, label) => new Option(label, value);
   const showError = (error) => { $("catalogError").textContent = error.message; };
   const showUserError = (error) => { $("userError").textContent = error.message; };
   
-  const filterBySearch = (query) => {
-    const q = query.toLowerCase();
-    return {
-      units: units.filter((u) => u.name.toLowerCase().includes(q) || u.abbreviation?.toLowerCase().includes(q)),
-      items: items.filter((i) => i.name.toLowerCase().includes(q) || i.abbreviation?.toLowerCase().includes(q)),
-      tenders: tenders.filter((t) => t.name.toLowerCase().includes(q)),
-      departments: departments.filter((d) => d.name.toLowerCase().includes(q)),
-      registrations: registrations.filter((r) => r.displayName.toLowerCase().includes(q) || r.username.toLowerCase().includes(q) || r.supplierCode?.toLowerCase?.().includes(q))
-    };
-  };
-  
   const showTab = (name) => {
+    activeTab = name;
+    $("searchCatalog").value = "";
+    $("catalogSearchResults").hidden = true;
     document.querySelectorAll("[data-tab]").forEach((button) => {
       button.setAttribute("aria-current", button.dataset.tab === name ? "page" : "false");
       $(`tab-${button.dataset.tab}`).hidden = button.dataset.tab !== name;
@@ -35,65 +29,48 @@
   if (tabParam) showTab(tabParam);
   else showTab("tenders");
 
-  $("searchCatalog").addEventListener("input", (e) => {
-    const query = e.target.value.trim();
-    if (!query) {
-      render();
-      return;
-    }
-    const filtered = filterBySearch(query);
-    // Renderizar com os dados filtrados
-    renderFiltered(filtered);
-  });
-
-  const listText = (element, values, empty) => {
-    element.replaceChildren();
-    if (!values.length) {
-      element.textContent = empty;
-      return;
-    }
-    values.forEach((value) => {
-      const row = document.createElement("div");
-      row.className = "registration-row";
-      row.textContent = value;
-      element.appendChild(row);
-    });
-  };
+  $("searchCatalog").addEventListener("input", () => updateSearch());
 
   const initializeMap = () => {
     if (map) return;
     const container = $("locationMap");
-    if (!container || !container.offsetParent) return;
-    map = L.map(container).setView([-23.5505, -46.6333], 13);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    if (!window.L) throw new Error("Não foi possível carregar o mapa.");
+    map = window.L.map(container).setView([-23.5505, -46.6333], 13);
+    window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '© OpenStreetMap contributors',
       maxZoom: 19
     }).addTo(map);
   };
 
-  const updateMapPreview = async (cep, number, complement) => {
-    if (!cep || !number) {
-      $("locationMapContainer").style.display = "none";
-      if (mapMarker) mapMarker.remove();
-      mapMarker = null;
-      return;
-    }
-    try {
-      const cleanCEP = cep.replace(/\D/g, '');
-      const addressQuery = `${complement || ''}, ${number}, ${cleanCEP}, Brasil`;
-      const response = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(addressQuery)}&format=json&limit=1`);
-      const results = await response.json();
-      if (results.length === 0) return;
-      const { lat, lon } = results[0];
-      $("locationMapContainer").style.display = "block";
-      initializeMap();
-      map.setView([lat, lon], 16);
-      if (mapMarker) mapMarker.remove();
-      mapMarker = L.marker([lat, lon]).addTo(map).bindPopup(`${complement}<br/>Nº ${number}`);
-      mapMarker.openPopup();
-    } catch (error) {
-      console.error("Erro ao geocodificar endereço:", error);
-    }
+  const clearMapPreview = () => {
+    $("locationMapContainer").style.display = "none";
+    if (mapMarker) mapMarker.remove();
+    mapMarker = null;
+  };
+
+  const invalidateLocationSearch = () => {
+    locationSearchId++;
+    $("locationAddressInfo").style.display = "none";
+    $("locationStatus").textContent = "";
+    clearMapPreview();
+  };
+
+  const updateMapPreview = async (address, number, searchId) => {
+    const addressQuery = [address.logradouro, number, address.bairro, address.localidade, address.uf, address.cep, "Brasil"].filter(Boolean).join(", ");
+    const response = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(addressQuery)}&format=json&limit=1`);
+    if (!response.ok) throw new Error(`Geocodificação indisponível (HTTP ${response.status}).`);
+    const results = await response.json();
+    if (searchId !== locationSearchId) return;
+    if (!results.length) throw new Error("Endereço não encontrado no mapa.");
+    const { lat, lon } = results[0];
+    $("locationMapContainer").style.display = "block";
+    initializeMap();
+    map.invalidateSize();
+    map.setView([lat, lon], 16);
+    const popup = document.createElement("span");
+    popup.textContent = `${address.logradouro}, Nº ${number}`;
+    mapMarker = window.L.marker([lat, lon]).addTo(map).bindPopup(popup);
+    mapMarker.openPopup();
   };
 
   const addTenderItem = (entry = null) => {
@@ -151,7 +128,13 @@
   };
 
   const render = () => {
+    $("tenderListPanel").hidden = !tenders.length;
+    $("itemListPanel").hidden = !items.length;
+    $("unitListPanel").hidden = !units.length;
+    $("locationListPanel").hidden = !locations.length;
+    const selectedUnit = $("itemUnit").value;
     $("itemUnit").replaceChildren(option("", "Selecione uma unidade"), ...units.map((unit) => option(unit.id, unit.name)));
+    $("itemUnit").value = selectedUnit;
     $("tenderItems").querySelectorAll(".tender-item-select").forEach((select) => {
       const selected = select.value;
       select.replaceChildren(option("", "Selecione um item"), ...items.map((item) => option(item.id, `${item.name} (${item.unit})`)));
@@ -182,7 +165,6 @@
         editingUnit = unit.id;
         $("unitName").value = unit.name;
         $("unitAbbreviation").value = unit.abbreviation || "";
-        $("unitDescription").value = unit.description || "";
         $("unitForm").style.borderTop = "2px solid #315ee8";
         $("unitName").focus();
       });
@@ -218,7 +200,6 @@
       edit.addEventListener("click", () => {
         editingItem = item.id;
         $("itemName").value = item.name;
-        $("itemAbbreviation").value = item.abbreviation || "";
         $("itemDescription").value = item.description || "";
         $("itemUnit").value = item.unitId;
         $("itemForm").style.borderTop = "2px solid #315ee8";
@@ -243,7 +224,7 @@
       });
       actions.append(edit, remove);
       row.appendChild(actions);
-      return `<strong>${item.name}${item.abbreviation ? ` (${item.abbreviation})` : ""} — ${item.unit}</strong>`;
+      return `<strong>${item.name} — ${item.unit}</strong>`;
     });
 
     renderList($("locationList"), locations, (location, row) => {
@@ -255,6 +236,8 @@
       edit.textContent = "Editar";
       edit.addEventListener("click", () => {
         editingLocation = location.id;
+        invalidateLocationSearch();
+        $("locationName").value = location.name;
         const descParts = location.description.match(/CEP: ([\d-]+), Nº (\d+)(?: - (.+))?/);
         if (descParts) {
           $("locationCEP").value = descParts[1];
@@ -262,7 +245,7 @@
           $("locationComplement").value = descParts[3] || "";
         }
         $("locationForm").style.borderTop = "2px solid #315ee8";
-        $("locationCEP").focus();
+        $("locationName").focus();
       });
       const remove = document.createElement("button");
       remove.type = "button";
@@ -386,6 +369,7 @@
       request("/api/registrations", { auth: true })
     ]);
     render();
+    if ($("searchCatalog").value.trim()) updateSearch();
   };
 
   const send = async (path, method, body) => request(path, { auth: true, method, body: JSON.stringify(body) });
@@ -395,7 +379,8 @@
     $("catalogError").textContent = "";
     try {
       await send(editingUnit ? `/api/units/${encodeURIComponent(editingUnit)}` : "/api/units", editingUnit ? "PATCH" : "POST", {
-        name: $("unitName").value, abbreviation: $("unitAbbreviation").value, description: $("unitDescription").value
+        name: $("unitName").value, abbreviation: $("unitAbbreviation").value,
+        description: units.find((unit) => unit.id === editingUnit)?.description || ""
       });
       event.target.reset();
       event.target.style.borderTop = "";
@@ -409,7 +394,9 @@
     $("catalogError").textContent = "";
     try {
       await send(editingItem ? `/api/catalog-items/${encodeURIComponent(editingItem)}` : "/api/catalog-items", editingItem ? "PATCH" : "POST", {
-        name: $("itemName").value, abbreviation: $("itemAbbreviation").value, description: $("itemDescription").value, unitId: $("itemUnit").value
+        name: $("itemName").value,
+        abbreviation: items.find((item) => item.id === editingItem)?.abbreviation || $("itemName").value.trim().slice(0, 20),
+        description: $("itemDescription").value, unitId: $("itemUnit").value
       });
       event.target.reset();
       event.target.style.borderTop = "";
@@ -422,21 +409,26 @@
     event.preventDefault();
     $("catalogError").textContent = "";
     try {
-      const name = $("locationComplement").value.trim() || $("locationCEP").value;
       await send(editingLocation ? `/api/delivery-locations/${encodeURIComponent(editingLocation)}` : "/api/delivery-locations", editingLocation ? "PATCH" : "POST", {
-        name: name, 
+        name: $("locationName").value.trim(),
         description: `CEP: ${$("locationCEP").value}, Nº ${$("locationNumber").value}${$("locationComplement").value ? ` - ${$("locationComplement").value}` : ''}`
       });
       $("locationForm").reset();
       $("locationForm").style.borderTop = "";
-      $("locationAddressInfo").style.display = "none";
+      invalidateLocationSearch();
       editingLocation = "";
       await load();
     } catch (error) { showError(error); }
   });
 
+  ["locationCEP", "locationNumber", "locationComplement"].forEach((id) => {
+    $(id).addEventListener("input", invalidateLocationSearch);
+  });
+
   $("searchLocationBtn").addEventListener("click", async () => {
     $("catalogError").textContent = "";
+    invalidateLocationSearch();
+    const searchId = locationSearchId;
     const cep = $("locationCEP").value.trim();
     const number = $("locationNumber").value.trim();
     
@@ -453,7 +445,9 @@
       }
 
       const response = await fetch(`https://viacep.com.br/ws/${cleanCEP}/json/`);
+      if (!response.ok) throw new Error(`Consulta de CEP indisponível (HTTP ${response.status}).`);
       const data = await response.json();
+      if (searchId !== locationSearchId) return;
       
       if (data.erro) {
         showError(new Error("CEP não encontrado"));
@@ -465,8 +459,16 @@
       $("locationAddressDisplay").textContent = `${complement}, ${number}, ${data.localidade} - ${data.uf}`;
       $("locationAddressInfo").style.display = "block";
       
-      await updateMapPreview(cep, number, complement);
-    } catch (error) { showError(error); }
+      try {
+        await updateMapPreview(data, number, searchId);
+      } catch (error) {
+        if (searchId !== locationSearchId) return;
+        clearMapPreview();
+        $("locationStatus").textContent = `${error.message} É possível confirmar o endereço sem a prévia do mapa.`;
+      }
+    } catch (error) {
+      if (searchId === locationSearchId) showError(error);
+    }
   });
 
   $("tenderForm").addEventListener("submit", async (event) => {
@@ -504,139 +506,76 @@
     }
   });
 
-  const renderFiltered = (filtered) => {
-    // Renderizar com dados filtrados
-    $("itemUnit").replaceChildren(option("", "Selecione uma unidade"), ...filtered.units.map((unit) => option(unit.id, unit.name)));
-    
-    const renderList = (element, items, renderFn) => {
-      element.replaceChildren();
-      if (!items.length) return;
-      items.forEach((item) => {
+  const updateSearch = () => {
+    const normalize = (value) => (value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const query = normalize($("searchCatalog").value.trim());
+    if (!query) {
+      showTab(activeTab);
+      return;
+    }
+
+    document.querySelectorAll("[data-tab]").forEach((button) => {
+      button.setAttribute("aria-current", "false");
+      $(`tab-${button.dataset.tab}`).hidden = true;
+    });
+    const matches = (...values) => values.some((value) => normalize(value).includes(query));
+    const groups = [
+      { title: "Licitações", tab: "tenders", entries: tenders.filter((t) => matches(t.name)).map((t) => [t.name]) },
+      { title: "Itens", tab: "items", entries: items.filter((i) => matches(i.name, i.abbreviation, i.description, i.unit)).map((i) => [i.name, [i.unit, i.description].filter(Boolean).join(" · ")]) },
+      { title: "Unidades de medida", tab: "units", entries: units.filter((u) => matches(u.name, u.abbreviation, u.description)).map((u) => [u.name, u.abbreviation]) },
+      { title: "Locais de entrega", tab: "locations", entries: locations.filter((l) => matches(l.name, l.description)).map((l) => [l.name, l.description]) },
+      { title: "Departamentos", tab: "departments", entries: departments.filter((d) => matches(d.name)).map((d) => [d.name]) },
+      { title: "Solicitações de cadastro", tab: "users", entries: registrations.filter((r) => matches(r.displayName, r.username, r.supplierCode)).map((r) => [r.displayName, `Usuário: ${r.username}${r.supplierCode ? ` · Código: ${r.supplierCode}` : ""}`]) }
+    ];
+    const results = $("catalogSearchResults");
+    results.replaceChildren();
+    results.hidden = false;
+    if (!groups.some((group) => group.entries.length)) {
+      const empty = document.createElement("p");
+      empty.className = "panel";
+      empty.textContent = "Nenhum cadastro encontrado.";
+      results.appendChild(empty);
+      return;
+    }
+    groups.filter((group) => group.entries.length).forEach((group) => {
+      const section = document.createElement("section");
+      section.className = "panel registration-panel";
+      const heading = document.createElement("h2");
+      heading.textContent = `${group.title} (${group.entries.length})`;
+      section.appendChild(heading);
+      group.entries.forEach(([name, detail]) => {
         const row = document.createElement("div");
         row.className = "registration-row";
         const content = document.createElement("div");
-        content.append(renderFn(item));
+        const title = document.createElement("strong");
+        title.textContent = name;
+        content.appendChild(title);
+        if (detail) {
+          const description = document.createElement("p");
+          description.className = "muted";
+          description.textContent = detail;
+          content.appendChild(description);
+        }
         row.appendChild(content);
-        element.appendChild(row);
+        section.appendChild(row);
       });
-    };
-
-    // Renderizar unidades filtradas
-    renderList($("unitList"), filtered.units, (unit) => {
-      const actions = document.createElement("div");
-      actions.className = "registration-actions";
-      const edit = document.createElement("button");
-      edit.type = "button";
-      edit.className = "btn btn-secondary btn-small";
-      edit.textContent = "Editar";
-      edit.addEventListener("click", () => {
-        editingUnit = unit.id;
-        $("unitName").value = unit.name;
-        $("unitAbbreviation").value = unit.abbreviation || "";
-        $("unitDescription").value = unit.description || "";
-        $("unitForm").style.borderTop = "2px solid #315ee8";
-        $("unitName").focus();
-      });
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "btn btn-secondary btn-small";
-      remove.textContent = "Excluir";
-      remove.addEventListener("click", async () => {
-        if (!confirm(`Excluir a unidade ${unit.name}?`)) return;
-        edit.disabled = remove.disabled = true;
-        $("catalogError").textContent = "";
-        try {
-          await request(`/api/units/${encodeURIComponent(unit.id)}`, { method: "DELETE", auth: true });
-          if (editingUnit === unit.id) editingUnit = "";
-          await load();
-        } catch (error) {
-          showError(error);
-          edit.disabled = remove.disabled = false;
-        }
-      });
-      actions.append(edit, remove);
-      const row = document.createElement("div");
-      row.appendChild(actions);
-      return row.innerHTML ? row : `<strong>${unit.name}${unit.abbreviation ? ` (${unit.abbreviation})` : ""}</strong>`;
-    });
-
-    // Renderizar itens filtrados
-    renderList($("itemList"), filtered.items, (item) => {
-      const actions = document.createElement("div");
-      actions.className = "registration-actions";
-      const edit = document.createElement("button");
-      edit.type = "button";
-      edit.className = "btn btn-secondary btn-small";
-      edit.textContent = "Editar";
-      edit.addEventListener("click", () => {
-        editingItem = item.id;
-        $("itemName").value = item.name;
-        $("itemAbbreviation").value = item.abbreviation || "";
-        $("itemDescription").value = item.description || "";
-        $("itemUnit").value = item.unitId;
-        $("itemForm").style.borderTop = "2px solid #315ee8";
-        $("itemName").focus();
-      });
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "btn btn-secondary btn-small";
-      remove.textContent = "Excluir";
-      remove.addEventListener("click", async () => {
-        if (!confirm(`Excluir o item ${item.name}?`)) return;
-        edit.disabled = remove.disabled = true;
-        $("catalogError").textContent = "";
-        try {
-          await request(`/api/catalog-items/${encodeURIComponent(item.id)}`, { method: "DELETE", auth: true });
-          if (editingItem === item.id) editingItem = "";
-          await load();
-        } catch (error) {
-          showError(error);
-          edit.disabled = remove.disabled = false;
-        }
-      });
-      actions.append(edit, remove);
-      return `<strong>${item.name}${item.abbreviation ? ` (${item.abbreviation})` : ""} — ${item.unit}</strong>`;
-    });
-
-    // Renderizar locais filtrados (simplificado para pesquisa)
-    renderList($("locationList"), filtered.departments, (location) => {
-      return `<strong>${location.name}</strong>`;
-    });
-
-    // Renderizar departamentos filtrados
-    renderList($("departmentList"), filtered.departments, (dept) => {
-      return `<strong>${dept.name}</strong>`;
-    });
-
-    // Renderizar licitações filtradas
-    $("tenderList").replaceChildren();
-    filtered.tenders.forEach((tender) => {
-      const row = document.createElement("div");
-      row.className = "registration-row";
-      const title = document.createElement("strong");
-      title.textContent = `${tender.name} (${tender.items.length} itens)`;
-      row.appendChild(title);
-      $("tenderList").appendChild(row);
-    });
-
-    // Renderizar usuários filtrados
-    $("usersList").replaceChildren();
-    filtered.registrations.forEach((registration) => {
-      const row = document.createElement("div");
-      row.className = "registration-row";
-      const name = document.createElement("strong");
-      name.textContent = registration.displayName;
-      const username = document.createElement("p");
-      username.className = "muted";
-      username.textContent = `Usuário: ${registration.username} · Perfil: ${registration.role === "fornecedor" ? "Fornecedor" : "Solicitador"}`;
-      row.append(name, username);
-      $("usersList").appendChild(row);
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "btn btn-secondary btn-small";
+      open.textContent = `Abrir ${group.title.toLowerCase()}`;
+      open.addEventListener("click", () => showTab(group.tab));
+      section.appendChild(open);
+      results.appendChild(section);
     });
   };
 
   const initialize = async () => {
     try {
       const user = await request("/api/me", { auth: true });
+      if (sessionStorage.getItem("kova_role") !== user.role) {
+        sessionStorage.setItem("kova_role", user.role);
+        window.dispatchEvent(new Event("authchange"));
+      }
       if (!["comprador", "administrador"].includes(user.role)) throw new Error("Somente compradores e administradores podem gerenciar cadastros.");
       await load();
       resetTender();

@@ -677,7 +677,8 @@ input {
 }
 
 .field input,
-.field select {
+.field select,
+#itemDescription {
     width: 100%;
     height: 41px;
     border: 1px solid #dfe5ed;
@@ -687,7 +688,8 @@ input {
 }
 
 .field input:focus,
-.field select:focus {
+.field select:focus,
+#itemDescription:focus {
     border-color: #7c98f8;
     box-shadow: 0 0 0 3px #315ee812
 }
@@ -765,6 +767,22 @@ input {
 
 .department-form .field {
     flex: 1 1 220px
+}
+
+#itemForm .form-grid {
+    margin-top: 18px;
+    margin-bottom: 14px
+}
+
+#itemDescription {
+    height: auto;
+    padding: 10px 11px;
+    resize: vertical;
+    font: 13px 'DM Sans', sans-serif
+}
+
+#itemForm > button {
+    margin-top: 14px
 }
 
 .department-field {

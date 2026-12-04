@@ -31,7 +31,13 @@ O administrador deve verificar a identidade e, para fornecedores, o vínculo com
 
 Em **Cadastros**, compradores e administradores gerenciam os departamentos, cadastram unidades e itens e configuram licitações. Departamentos vinculados a usuários ou licitações não podem ser excluídos. Solicitadores selecionam ao menos um departamento no cadastro; o comprador pode alterar a seleção ao aprovar. Cadastre departamentos antes de receber solicitações. Contas antigas sem departamento permanecem acessíveis, mas precisam ter departamentos vinculados para criar pedidos; solicitações antigas de solicitador devem receber departamentos na aprovação.
 
-Cadastre primeiro as unidades de medida e depois os itens. Na licitação, adicione cada item, sua quantidade total e os limites individuais dos departamentos; a soma dos limites não pode ultrapassar o total. As quantidades aceitam até três casas decimais. Uma edição da licitação não pode remover um limite ou reduzi-lo abaixo do que já foi solicitado.
+A pesquisa em **Cadastros** reúne resultados de todas as guias em blocos, incluindo locais de entrega e solicitações de cadastro pendentes. Abra a guia correspondente para editar os registros.
+
+As listas de licitações, itens, unidades, locais de entrega e departamentos aparecem em cartões separados dos formulários somente quando houver registros.
+
+Cadastre primeiro as unidades de medida, informando nome e sigla, e depois os itens, com nome abreviado, unidade e descrição completa. Na licitação, adicione cada item, sua quantidade total e os limites individuais dos departamentos; a soma dos limites não pode ultrapassar o total. As quantidades aceitam até três casas decimais. Uma edição da licitação não pode remover um limite ou reduzi-lo abaixo do que já foi solicitado.
+
+Em locais de entrega, informe a descrição com o nome do local, consulte o CEP e informe o número para visualizar o endereço e, quando disponível, a prévia no mapa. A consulta utiliza ViaCEP e OpenStreetMap; se o mapa estiver indisponível, ainda é possível confirmar o endereço encontrado.
 
 - Sem login: consulta apenas os pedidos liberados associados ao código informado na URL; sem código, a página sugere entrar no sistema. Mensagens e notas fiscais não são disponibilizadas.
 - Solicitador: cria pedidos e envia mensagens. A tela de criação exige uma sessão válida de solicitador ou comprador.
