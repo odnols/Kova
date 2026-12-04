@@ -192,11 +192,18 @@
       });
       return result;
     });
+    const body = { type: preview.type, name: $("importTenderName").value.trim(), number: $("importTenderNumber").value.trim(),
+      expiresOn: $("importExpiration").value };
+    if (preview.type === "pregoes") {
+      body.batches = [];
+      for (let index = 0; index < items.length; index += 200) body.batches.push(items.slice(index, index + 200));
+    } else {
+      body.items = items;
+    }
     setBusy(true, "Importando registros...");
     try {
       const result = await window.OrderData.request("/api/imports", { method: "POST", auth: true,
-        body: JSON.stringify({ type: preview.type, name: $("importTenderName").value.trim(), number: $("importTenderNumber").value.trim(),
-          expiresOn: $("importExpiration").value, items }) });
+        body: JSON.stringify(body) });
       preview = null;
       $("importStatus").textContent = `Importação concluída: ${result.suppliers} fornecedor(es), ${result.units} unidade(s) e ${result.items} item(ns) criado(s).${result.tenderId ? " Pregão criado com saldo de uso geral." : ""}`;
       window.dispatchEvent(new Event("catalogimport"));
