@@ -73,8 +73,19 @@ async function setup(endpoint, entry, extra = {}) {
     dispatchEvent(event) { (events[event.type] || []).forEach((callback) => callback(event)); },
     DepartmentData: {
       load: async () => [...(extra.departments || [])],
-      renderChoices() {},
-      selected: () => []
+      renderChoices(container, entries, selected = []) {
+        container.replaceChildren(...entries.map((department) => {
+          const label = new Element();
+          const input = new Element();
+          input.type = "checkbox";
+          input.value = department.id;
+          input.checked = selected.includes(department.id);
+          label.append(input);
+          return label;
+        }));
+      },
+      selected: (container) => container.children.filter((label) => label.children[0].checked)
+        .map((label) => label.children[0].value)
     },
     OrderData: {
       ...orderDataWindow.OrderData,
@@ -107,6 +118,39 @@ async function setup(endpoint, entry, extra = {}) {
 }
 
 const submit = async (form) => form.listeners.submit({ preventDefault() {}, target: form });
+
+test("configuração de pregão separa dados gerais, departamentos vinculados e itens em guias", async () => {
+  const { elements } = await setup("", null, { departments: [{ id: "d1", name: "Saúde" }, { id: "d2", name: "Educação" }] });
+  assert.equal(elements.get("tenderGeneralPane").hidden, false);
+  assert.equal(elements.get("tenderDepartmentsPane").hidden, true);
+  assert.equal(elements.get("tenderItemsPane").hidden, true);
+  elements.get("tenderDepartmentsTab").listeners.click();
+  assert.equal(elements.get("tenderGeneralPane").hidden, true);
+  assert.equal(elements.get("tenderDepartmentsPane").hidden, false);
+  assert.equal(elements.get("tenderDepartments").children.length, 2);
+  elements.get("tenderItemsTab").listeners.click();
+  assert.equal(elements.get("tenderDepartmentsPane").hidden, true);
+  assert.equal(elements.get("tenderItemsPane").hidden, false);
+});
+
+test("departamentos vinculados são carregados e salvos com a licitação", async () => {
+  const item = { id: "ti1", itemId: "i1", lot: 1, number: 2, price: 3, total: 10,
+    winnerMode: "item", supplierId: "s1", brand: "Marca original", allocations: [] };
+  const departments = [{ id: "d1", name: "Saúde" }, { id: "d2", name: "Educação" }];
+  const { elements, calls } = await setup("", null, { departments, data: {
+    "/api/tenders": [{ id: "t1", name: "Pregão", expiresOn: "2099-12-31", departmentIds: ["d1"], items: [item] }],
+    "/api/catalog-items": [{ id: "i1", name: "Produto", unitId: "u1", unit: "un" }],
+    "/api/suppliers": [{ id: "s1", name: "Fornecedor", cnpj: "12345678000190" }]
+  } });
+  elements.get("tenderList").children[0].children[1].listeners.click();
+  const choices = elements.get("tenderDepartments").children.map((label) => label.children[0]);
+  assert.deepEqual(choices.map((choice) => choice.checked), [true, false]);
+  choices[0].checked = false;
+  choices[1].checked = true;
+  await submit(elements.get("tenderForm"));
+  const update = calls.find((call) => call.url === "/api/tenders/t1" && call.options.method === "PUT");
+  assert.deepEqual(JSON.parse(update.options.body).departmentIds, ["d2"]);
+});
 
 test("exclusão de licitação solicita confirmação e apresenta erro de pedidos vinculados", async () => {
   const entry = { id: "t1", name: "Pregão", number: "010/2026", items: [] };
@@ -200,6 +244,7 @@ test("item sem fornecedor é enviado como deserto sem exigir marca ou preço", a
   const created = calls.find((call) => call.url === "/api/tenders" && call.options.method === "POST");
   const body = JSON.parse(created.options.body);
   assert.equal(body.limitsByDepartment, false);
+  assert.deepEqual(body.departmentIds, []);
   const entry = body.items[0];
   assert.equal(entry.supplierId, "");
   assert.equal(entry.brand, "");

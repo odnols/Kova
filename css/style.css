@@ -573,6 +573,11 @@ body {
     font-size: 11px
 }
 
+.supplier-order-meta>span.deadline-pill,
+.supplier-order-meta>span.deadline-pill strong {
+    color: inherit
+}
+
 .supplier-order-meta>span:first-child {
     margin-right: auto
 }
@@ -607,18 +612,34 @@ body {
 
 .supplier-card.overdue {
     background: #fff0f0;
-    border-color: #e5a0a0;
+    border: 2px solid #c03939;
     box-shadow: inset 4px 0 0 #c03939, 0 3px 12px #26354a08
 }
 
-.overdue-pill {
+.deadline-pill {
     display: inline-block;
     padding: 5px 9px;
     border-radius: 99px;
-    background: #c03939;
-    color: #fff;
+    background: #eef1f5;
+    color: #647187;
     font-size: 11px;
-    font-weight: 700
+    font-weight: 700;
+    white-space: nowrap
+}
+
+.deadline-pill.on-time {
+    background: #e2f6ec;
+    color: #24784c
+}
+
+.deadline-pill.overdue {
+    background: #c03939;
+    color: #fff
+}
+
+.sub-order-label {
+    color: #315ee8;
+    font-weight: 600
 }
 
 .panel {
@@ -665,7 +686,8 @@ body {
 
 .orders-list {
     display: flex;
-    flex-direction: column
+    flex-direction: column;
+    gap: 12px
 }
 
 .order-row {
@@ -673,8 +695,15 @@ body {
     grid-template-columns: .8fr 2fr .9fr 1.4fr auto;
     align-items: center;
     gap: 16px;
-    padding: 16px 3px 16px 12px;
-    border-top: 1px solid #eef1f5
+    padding: 16px 12px;
+    border: 1px solid #eef1f5;
+    border-radius: 10px
+}
+
+.order-row.overdue {
+    outline: 2px solid #c03939;
+    outline-offset: -2px;
+    background: #fff0f0
 }
 
 .order-number {
@@ -1159,6 +1188,108 @@ input {
     border-collapse: collapse;
     width: 100%;
     min-width: 980px
+}
+
+.items-table.requested-items-table {
+    min-width: 960px;
+    table-layout: fixed
+}
+
+.requested-description-cell {
+    min-width: 0;
+    width: 275px;
+    text-align: left
+}
+
+.requested-item-summary {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    text-align: left
+}
+
+.requested-item-summary > span {
+    min-width: 0;
+    overflow-wrap: anywhere
+}
+
+.requested-item-summary .item-info {
+    flex: none;
+    width: 25px;
+    height: 25px
+}
+
+.requested-item-detail {
+    margin-top: 6px;
+    color: #46546a;
+    font-size: 11px;
+    text-align: left;
+    overflow-wrap: anywhere
+}
+
+.requested-item-detail p {
+    margin: 0 0 4px;
+    white-space: pre-wrap;
+    text-align: left
+}
+
+.requested-item-unit {
+    display: block;
+    color: #315ee8;
+    font-size: 10px;
+    font-weight: 700;
+    text-align: left
+}
+
+.requested-item-balance {
+    min-width: 0;
+    width: 80px;
+    font-weight: 600;
+    text-align: center;
+    white-space: nowrap
+}
+
+.requested-index-column,
+.requested-index-cell {
+    width: 58px
+}
+
+.requested-index-cell input {
+    min-width: 0;
+    padding: 0 4px;
+    text-align: center
+}
+
+.requested-balance-column,
+.requested-item-balance {
+    width: 80px
+}
+
+.requested-quantity-column,
+.requested-quantity-cell {
+    width: 78px
+}
+
+.requested-items-table .item-quantity {
+    min-width: 0;
+    padding: 0 4px
+}
+
+.requested-price-column,
+.requested-price-cell {
+    width: 120px
+}
+
+.requested-total-column,
+.requested-total-cell {
+    width: 105px
+}
+
+.requested-item-reset {
+    min-width: 0;
+    width: 62px;
+    text-align: center
 }
 
 .items-table th {
@@ -1648,7 +1779,13 @@ input {
 
 [data-theme="dark"] .supplier-card.overdue {
     background: #44252c;
-    border-color: #9b5964
+    border-color: #c65a65
+}
+
+[data-theme="dark"] .order-row.overdue {
+    background: #44252c;
+    border-color: #c65a65;
+    outline-color: #c65a65
 }
 
 [data-theme="dark"] .status-pill {
@@ -1660,6 +1797,25 @@ input {
 [data-theme="dark"] .complete-item {
     background: #204638;
     color: #a3e6ba
+}
+
+[data-theme="dark"] .deadline-pill.on-time {
+    background: #204638;
+    color: #a3e6ba
+}
+
+[data-theme="dark"] .deadline-pill:not(.on-time):not(.overdue) {
+    background: #354765;
+    color: #bdcbe0
+}
+
+[data-theme="dark"] .deadline-pill.overdue {
+    background: #8f343d;
+    color: #ffe0e3
+}
+
+[data-theme="dark"] .sub-order-label {
+    color: #abc2ff
 }
 
 [data-theme="dark"] .remove-item {
@@ -1674,6 +1830,14 @@ input {
 [data-theme="dark"] .items-table th {
     background: #26354a;
     color: #b8c5d8
+}
+
+[data-theme="dark"] .requested-item-detail {
+    color: #c4cfdf
+}
+
+[data-theme="dark"] .requested-item-unit {
+    color: #abc2ff
 }
 
 [data-theme="dark"] .items-table td,
@@ -1939,6 +2103,35 @@ input {
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-bottom: 1.25rem;
+}
+
+.tender-settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 1.25rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.tender-settings-tabs [aria-selected="true"] {
+  background: var(--blue);
+  color: #fff;
+}
+
+.tender-settings-pane {
+  padding: 0.25rem 0 1rem;
+}
+
+.tender-settings-pane h3 {
+  margin: 0 0 0.5rem;
+  font: 600 14px Arial, sans-serif;
+  color: var(--text);
+}
+
+#tenderDepartments {
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  max-height: 300px;
 }
 
 .tender-item {

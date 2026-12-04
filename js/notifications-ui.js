@@ -114,10 +114,17 @@
       error.textContent = "";
     } catch (failure) {
       if (activeGeneration === generation) {
-        error.textContent = `Não foi possível carregar as notificações: ${failure.message}`;
-        button.title = error.textContent;
-        button.setAttribute("aria-label", error.textContent);
-        if (!unread) { badge.textContent = "!"; badge.classList.remove("hidden"); }
+        const message = `Não foi possível carregar as notificações: ${failure.message}`;
+        error.textContent = message;
+        setCount(0);
+        button.title = message;
+        if (renderList) {
+          list.replaceChildren();
+          const unavailable = document.createElement("p");
+          unavailable.className = "comments-empty";
+          unavailable.textContent = "Não foi possível carregar as notificações. Verifique a conexão e tente novamente.";
+          list.appendChild(unavailable);
+        }
       }
     } finally {
       loading = false;

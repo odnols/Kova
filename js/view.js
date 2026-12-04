@@ -18,6 +18,12 @@
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   };
+  const isOverdue = (order) => order.status === "em aberto" && order.data_entrega && order.data_entrega < localDate();
+  const displayOrderLabel = (order) => order.identificado && order.tipo_documento && order.AF && /^\d{4}/.test(order.data)
+    ? `${order.data.slice(2, 4)} ${order.tipo_documento} ${order.AF.replace(/^0+(?=\d)/, "")}`
+    : orderLabel(order);
+  const deadlineClass = (order) => isOverdue(order) ? " overdue" :
+    order.data_entrega >= localDate() ? " on-time" : "";
   const toast = (message) => {
     const element = $("toast");
     element.textContent = message;
@@ -35,13 +41,15 @@
         ? order.codigo_fornecedor === code || order.codigo_publico === code
         : (order.codigo_publico || order.codigo_fornecedor) === code);
     }
-    if (status) filtered = filtered.filter((order) => order.status === status);
+    if (status) filtered = status === "atrasado"
+      ? filtered.filter(isOverdue)
+      : filtered.filter((order) => order.status === status);
     if (query) {
       filtered = filtered.filter((order) => window.OrderData.matchesOrderIdentifier(order, query.toUpperCase()) ||
         [order.id, orderIdentifier(order), orderLabel(order), order.descricao, order.AF]
           .some((value) => String(value || "").toLocaleLowerCase("pt-BR").includes(query)));
     }
-    return { orders: filtered, code, invalidCode: false };
+    return { orders: filtered.filter((order) => !order.pedidoPai), code, invalidCode: false };
   };
   const updateStats = (all) => {
     const filtered = all.filter((order) => !order.pedidoPai);
@@ -77,10 +85,16 @@
     $("ordersList").innerHTML = filtered.map((order) => {
       const deptColor = getDepartmentColor(order.departmentId);
       const colorStyle = deptColor ? `style="border-left: 4px solid ${escapeHtml(deptColor)}"` : "";
+      const overdue = isOverdue(order);
       return `
-      <article class="order-row" ${colorStyle}>
-        <div><div class="order-number">${escapeHtml(orderLabel(order))}</div><div class="order-meta">Emissão: ${escapeHtml(formatDate(order.data))}</div></div>
-        <div><div class="order-description">${escapeHtml(order.descricao)}</div><div class="order-meta">${order.origem === "dispensa" ? "Dispensa de licitação · valor estimado" : order.pedidoPai ? `Pedido pai · ${(order.subPedidosDetalhes || []).length} sub-pedido(s): ${escapeHtml((order.subPedidosDetalhes || []).map((child) => `${child.id} (${child.fornecedor})`).join(", "))}` : `Fornecedor: ${escapeHtml(order.fornecedor)}${order.pedidoPaiId ? ` · Sub-pedido de ${escapeHtml(order.pedidoPaiId)}` : ""}`}${!order.identificado && order.AF ? ` · ${escapeHtml(order.tipo_documento || "AF/OS")}: ${escapeHtml(order.AF)}` : ""}</div><div class="order-meta">Prazo de entrega: ${escapeHtml(formatDate(order.data_entrega))}</div></div>
+      <article class="order-row${overdue ? " overdue" : ""}" ${colorStyle}>
+        <div><div class="order-number">${escapeHtml(displayOrderLabel(order))}</div><div class="order-meta">Emissão: ${escapeHtml(formatDate(order.data))}</div></div>
+        <div>
+          <div class="order-description">${escapeHtml(order.descricao)}</div>
+          <div class="order-meta">${order.origem === "dispensa" ? "Dispensa de licitação · valor estimado" : `Fornecedor: ${escapeHtml(order.fornecedor)}`}${!order.identificado && order.AF ? ` · ${escapeHtml(order.tipo_documento || "AF/OS")}: ${escapeHtml(order.AF)}` : ""}</div>
+          ${order.pedidoPaiId ? `<div class="order-meta sub-order-label"><strong>Sub-pedido</strong> · Pedido pai ${escapeHtml(order.pedidoPaiId)}</div>` : ""}
+          <div class="order-meta"><span class="deadline-pill${deadlineClass(order)}">Prazo de entrega: ${escapeHtml(formatDate(order.data_entrega))}</span></div>
+        </div>
         <div><span class="status-pill ${order.status === "concluido" ? "concluido" : ""}">${statusName(order.status)}</span><div class="order-meta">${order.itens.length} item(ns)</div></div>
         <div class="order-financial"><span>Total: ${money(order.total)}</span><span>Entregue: ${money(order.valor_entregue)}</span><strong>Em aberto: ${money(order.valor_aberto)}</strong></div>
         ${orderActions(order)}
@@ -104,16 +118,17 @@
           </div>
         </div>
         <div class="supplier-cards">${filtered.map((order) => {
-      const overdue = order.status === "em aberto" && order.data_entrega && order.data_entrega < localDate();
+      const overdue = isOverdue(order);
       return `
             <article class="supplier-card${overdue ? " overdue" : ""}">
               <div class="supplier-card-head">
-                <div><p class="eyebrow">${escapeHtml(orderLabel(order))} · Emissão: ${escapeHtml(formatDate(order.data))}</p><h3>${escapeHtml(order.descricao)}</h3></div>
-                <div class="supplier-card-badges">${overdue ? '<span class="overdue-pill">Prazo vencido</span>' : ""}<span class="status-pill ${order.status === "concluido" ? "concluido" : ""}">${statusName(order.status)}</span></div>
+                <div><p class="eyebrow">${escapeHtml(displayOrderLabel(order))} · Emissão: ${escapeHtml(formatDate(order.data))}</p><h3>${escapeHtml(order.descricao)}</h3></div>
+                <div class="supplier-card-badges"><span class="status-pill ${order.status === "concluido" ? "concluido" : ""}">${statusName(order.status)}</span></div>
               </div>
+              ${order.pedidoPaiId ? `<div class="order-meta sub-order-label"><strong>Sub-pedido</strong> · Pedido pai ${escapeHtml(order.pedidoPaiId)}</div>` : ""}
               <div class="supplier-order-meta">
                 ${!order.identificado && order.AF ? `<span>${escapeHtml(order.tipo_documento || "AF/OS")}: <strong>${escapeHtml(order.AF)}</strong></span>` : ""}
-                <span>Prazo de entrega: <strong>${escapeHtml(formatDate(order.data_entrega))}</strong></span>
+                <span class="deadline-pill${deadlineClass(order)}">Prazo de entrega: <strong>${escapeHtml(formatDate(order.data_entrega))}</strong></span>
               </div>
               <div class="table-scroll">
                 <table class="items-table supplier-items">

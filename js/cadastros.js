@@ -26,6 +26,20 @@
     });
   };
   document.querySelectorAll("[data-tab]").forEach((button) => button.addEventListener("click", () => showTab(button.dataset.tab)));
+  const tenderPanes = [
+    { name: "general", tab: "tenderGeneralTab", pane: "tenderGeneralPane" },
+    { name: "departments", tab: "tenderDepartmentsTab", pane: "tenderDepartmentsPane" },
+    { name: "items", tab: "tenderItemsTab", pane: "tenderItemsPane" }
+  ];
+  const showTenderPane = (name) => {
+    tenderPanes.forEach((entry) => {
+      const selected = entry.name === name;
+      $(entry.tab).setAttribute("aria-selected", String(selected));
+      $(entry.pane).hidden = !selected;
+    });
+  };
+  tenderPanes.forEach((entry) => $(entry.tab).addEventListener("click", () => showTenderPane(entry.name)));
+  showTenderPane("general");
 
   // Verificar parâmetro ?tab na URL
   const urlParams = new URLSearchParams(window.location.search);
@@ -217,12 +231,19 @@
     $("tenderItems").appendChild(section);
   };
 
+  const renderTenderDepartments = (selected = []) => {
+    window.DepartmentData.renderChoices($("tenderDepartments"), departments, selected);
+    $("tenderDepartmentsEmpty").hidden = departments.length > 0;
+  };
+
   const resetTender = () => {
     editingTender = "";
     $("tenderForm").reset();
     $("tenderLimitsByDepartment").checked = false;
+    renderTenderDepartments();
     $("tenderItems").replaceChildren();
     $("cancelTender").hidden = true;
+    showTenderPane("general");
     addTenderItem();
   };
 
@@ -453,9 +474,11 @@
         $("tenderName").value = tender.name;
         $("tenderExpiresOn").value = tender.expiresOn || "";
         $("tenderLimitsByDepartment").checked = tender.limitsByDepartment === true;
+        renderTenderDepartments(tender.departmentIds || []);
         $("tenderItems").replaceChildren();
         tender.items.forEach(addTenderItem);
         $("cancelTender").hidden = false;
+        showTenderPane("general");
         $("tenderName").focus();
       });
       const remove = document.createElement("button");
@@ -784,7 +807,8 @@
       });
       await send(editingTender ? `/api/tenders/${encodeURIComponent(editingTender)}` : "/api/tenders", editingTender ? "PUT" : "POST", {
         name: $("tenderName").value, expiresOn: $("tenderExpiresOn").value,
-        limitsByDepartment: $("tenderLimitsByDepartment").checked, items: entries
+        limitsByDepartment: $("tenderLimitsByDepartment").checked,
+        departmentIds: window.DepartmentData.selected($("tenderDepartments")), items: entries
       });
       await load();
       resetTender();
@@ -793,6 +817,9 @@
   });
 
   $("addTenderItem").addEventListener("click", () => addTenderItem());
+  $("tenderForm").addEventListener("invalid", (event) => {
+    if (event.target.closest("#tenderItemsPane")) showTenderPane("items");
+  }, true);
   $("tenderLimitsByDepartment").addEventListener("change", () => {
     $("tenderItems").querySelectorAll(".tender-allocations").forEach((section) => {
       section.hidden = !$("tenderLimitsByDepartment").checked;

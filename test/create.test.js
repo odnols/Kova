@@ -18,21 +18,34 @@ class Element {
     this.validity = { valid: true };
     this.classList = { add() {}, remove() {}, toggle() {} };
   }
+  get innerHTML() { return this._innerHTML || ""; }
   set innerHTML(value) {
+    this._innerHTML = value;
     this.children = [];
     if (this.tag !== "tr" || !value) return;
     this.fields = {};
-    for (const name of ["item-description", "item-brand", "item-quantity", "item-delivered", "item-price"]) {
+    for (const name of ["item-description", "item-brand", "item-lot", "item-number", "item-catalog", "item-quantity", "item-delivered", "item-price"]) {
       const field = new Element("input");
       field.ownerRow = this;
-      const tag = value.match(new RegExp(`<input class="${name}"[^>]*>`))[0];
+      const match = value.match(new RegExp(`<input[^>]*class="${name}"[^>]*>`));
+      if (!match) {
+        this.fields[name] = field;
+        continue;
+      }
+      const tag = match[0];
       field.value = tag.match(/value="([^"]*)"/)?.[1] || "";
       field.readOnly = /\breadonly\b/.test(tag);
+      field.min = tag.match(/\bmin="([^"]*)"/)?.[1] || "";
+      field.max = tag.match(/\bmax="([^"]*)"/)?.[1] || "";
+      field.step = tag.match(/\bstep="([^"]*)"/)?.[1] || "";
       this.fields[name] = field;
     }
-    for (const name of ["item-brand-cell", "line-total", "line-delivered", "line-open", "complete-item", "remove-item"]) {
+    for (const name of ["item-brand-cell", "line-total", "line-delivered", "line-open", "complete-item", "remove-item", "item-info", "requested-item-detail"]) {
       this.fields[name] = new Element();
     }
+    const detail = value.match(/<div[^>]*class="requested-item-detail"[^>]*>([\s\S]*?)<\/div>/);
+    this.fields["requested-item-detail"].hidden = Boolean(detail && /\shidden\b/.test(detail[0].split(">")[0]));
+    this.fields["requested-item-detail"].textContent = detail?.[1].replace(/<[^>]*>/g, "").trim() || "";
   }
   appendChild(child) { child.parent = this; this.children.push(child); }
   append(...children) { children.forEach((child) => this.appendChild(child)); }
@@ -127,39 +140,72 @@ test("novo pedido seleciona pregão recebido no link apenas quando disponível",
   assert.match(unavailable.elements.get("availabilityStatus").textContent, /não está disponível/);
 });
 
+test("lista pregões permitidos para o departamento selecionado", async () => {
+  const { elements, data } = await setup(null, "solicitador");
+  data.tenders.push({ id: "t2", name: "Restrito", canCreateOrders: true, departmentIds: ["d2"] });
+  elements.get("orderTender").value = "t2";
+  elements.get("orderDepartment").value = "d1";
+  elements.get("orderDepartment").listeners.change();
+  assert.equal(elements.get("orderTender").value, "");
+  assert.equal(elements.get("availabilityStatus").textContent, "O pregão selecionado não está autorizado para este departamento.");
+  assert.ok(!elements.get("orderTender").children.some((entry) => entry.value === "t2"));
+  elements.get("orderDepartment").value = "d2";
+  elements.get("orderDepartment").listeners.change();
+  assert.ok(elements.get("orderTender").children.some((entry) => entry.value === "t2"));
+});
+
 test("pesquisa itens da licitação, bloqueia dados do vencedor e envia o item selecionado", async () => {
   const { elements, calls } = await setup();
   elements.get("orderTender").value = "t1";
   elements.get("orderDepartment").value = "d1";
   elements.get("orderDepartment").listeners.change();
   await new Promise((resolve) => setImmediate(resolve));
+  const rows = elements.get("itemsBody").rows;
+  assert.equal(rows.length, 2);
+  assert.match(elements.get("itemsHeader").innerHTML, /Saldo atual/);
+  assert.match(elements.get("itemsHeader").innerHTML, /Qtd\. pedido/);
+  assert.equal(rows[0].querySelector(".item-quantity").step, "1");
+  assert.equal(rows[0].querySelector(".item-quantity").max, "10");
+  assert.equal(rows[0].querySelector(".item-price").readOnly, true);
+  assert.equal(rows[0].querySelector(".item-lot").readOnly, true);
+
   const search = elements.get("itemSearch");
   search.value = "papel";
   search.listeners.input();
-  elements.get("itemSearchResults").children[0].children[0].listeners.click();
-  const row = elements.get("itemsBody").rows[0];
+  assert.equal(rows[0].hidden, false);
+  assert.equal(rows[1].hidden, true);
+  search.value = "caneta";
+  search.listeners.input();
+  assert.equal(rows[0].hidden, true);
+  assert.equal(rows[1].hidden, false);
+  search.value = "";
+  search.listeners.input();
+
+  const row = rows[0];
   assert.equal(row.querySelector(".item-brand").value, "Marca A");
   assert.equal(row.querySelector(".item-brand").readOnly, true);
   assert.equal(row.querySelector(".item-price").value, "5");
   assert.equal(row.querySelector(".item-price").readOnly, true);
   assert.equal(elements.get("supplier").readOnly, true);
-  search.value = "papel";
-  search.listeners.input();
-  assert.equal(elements.get("itemSearchResults").children[0].children[0].disabled, true);
-  search.value = "caneta";
-  search.listeners.input();
-  elements.get("itemSearchResults").children[0].children[0].listeners.click();
-  assert.equal(elements.get("formError").textContent, "");
-  assert.equal(elements.get("itemsBody").rows.length, 2);
   row.querySelector(".item-quantity").value = "2.5";
-  elements.get("itemsBody").rows[1].querySelector(".item-quantity").value = "1";
+  row.querySelector(".item-quantity").listeners.input();
+  assert.equal(row.querySelector(".item-quantity").value, "");
+  row.querySelector(".item-quantity").value = "2";
+  rows[1].querySelector(".item-quantity").value = "1";
+  let blocked = false;
+  row.querySelector(".item-quantity").listeners.keydown({ key: ".", preventDefault() { blocked = true; } });
+  assert.equal(blocked, true);
+  row.querySelector(".remove-item").listeners.click();
+  assert.equal(row.querySelector(".item-quantity").value, "");
+  assert.equal(elements.get("itemsBody").rows.length, 2);
+  row.querySelector(".item-quantity").value = "2";
   elements.get("deliveryDeadline").value = "2099-12-31";
   elements.get("documentType").value = "AF";
   await elements.get("orderForm").listeners.submit({ preventDefault() {} });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].tenderId, "t1");
   assert.deepEqual(calls[0].itens.map((item) => item.tenderItemId), ["i1", "i2"]);
-  assert.equal(calls[0].itens[0].quantidade, 2.5);
+  assert.equal(calls[0].itens[0].quantidade, 2);
   assert.equal(calls[0].itens[0].valor_unitario, 5);
   assert.equal(calls[0].descricao, "Pregão");
 });
@@ -175,7 +221,26 @@ test("dispensa pesquisa produtos e permite informar o preço estimado", async ()
   const row = elements.get("itemsBody").rows[0];
   assert.equal(row.querySelector(".item-catalog").value, "c1");
   assert.equal(row.querySelector(".item-price").readOnly, false);
-  assert.equal(row.querySelector(".item-brand-cell").hidden, true);
+  assert.doesNotMatch(elements.get("itemsHeader").innerHTML, /Saldo atual/);
+  assert.equal(row.querySelector(".item-lot").readOnly, false);
+  assert.equal(row.querySelector(".item-number").readOnly, false);
+});
+
+test("dispensa remove o item ao usar X e permite pesquisá-lo novamente", async () => {
+  const { elements } = await setup();
+  elements.get("orderOrigin").value = "dispensa";
+  await elements.get("orderOrigin").listeners.change();
+  const search = elements.get("itemSearch");
+  search.value = "lapis";
+  search.listeners.input();
+  elements.get("itemSearchResults").children[0].children[0].listeners.click();
+  const row = elements.get("itemsBody").rows[0];
+  row.querySelector(".remove-item").listeners.click();
+
+  assert.equal(elements.get("itemsBody").rows.length, 0);
+  search.value = "lapis";
+  search.listeners.input();
+  assert.equal(elements.get("itemSearchResults").children[0].children[0].disabled, false);
 });
 
 test("solicitador não vê fornecedor na criação, mas o vencedor da licitação é enviado", async () => {
@@ -194,8 +259,10 @@ test("solicitador não vê fornecedor na criação, mas o vencedor da licitaçã
   assert.match(elements.get("itemSearchResults").children[0].textContent, /Nenhum/);
   search.value = "papel";
   search.listeners.input();
-  assert.doesNotMatch(elements.get("itemSearchResults").children[0].children[0].textContent, /Fornecedor A/);
-  elements.get("itemSearchResults").children[0].children[0].listeners.click();
+  assert.equal(elements.get("itemsBody").rows.length, 2);
+  assert.equal(elements.get("itemsBody").rows[0].hidden, false);
+  assert.equal(elements.get("itemsBody").rows[1].hidden, true);
+  elements.get("itemsBody").rows[0].querySelector(".item-quantity").value = "1";
   elements.get("orderDescription").value = "Pedido";
   elements.get("deliveryDeadline").value = "2099-12-31";
   elements.get("documentType").value = "AF";
@@ -219,7 +286,10 @@ test("dispensa não envia fornecedor e mantém preço estimado do item", async (
   search.value = "lápis";
   search.listeners.input();
   elements.get("itemSearchResults").children[0].children[0].listeners.click();
-  elements.get("itemsBody").rows[0].querySelector(".item-price").value = "3";
+  const row = elements.get("itemsBody").rows[0];
+  row.querySelector(".item-price").value = "3";
+  row.querySelector(".item-lot").value = "Lote 3";
+  row.querySelector(".item-number").value = "7";
   elements.get("orderDescription").value = "Pedido";
   elements.get("deliveryDeadline").value = "2099-12-31";
   for (const id of ["exemptionTerm", "exemptionBudget", "exemptionDemand"]) elements.get(id).files = ["arquivo.pdf"];
@@ -228,6 +298,8 @@ test("dispensa não envia fornecedor e mantém preço estimado do item", async (
   assert.equal(Object.hasOwn(body, "fornecedor"), false);
   assert.equal(Object.hasOwn(body, "codigo_fornecedor"), false);
   assert.equal(body.itens[0].valor_unitario, 3);
+  assert.equal(body.itens[0].lote, "Lote 3");
+  assert.equal(body.itens[0].numero, "7");
 });
 
 test("ao retornar atualiza opções e pesquisa sem perder itens ou seleções", async () => {
@@ -240,8 +312,8 @@ test("ao retornar atualiza opções e pesquisa sem perder itens ou seleções", 
   const search = elements.get("itemSearch");
   search.value = "papel";
   search.listeners.input();
-  elements.get("itemSearchResults").children[0].children[0].listeners.click();
   const row = elements.get("itemsBody").rows[0];
+  assert.equal(row.hidden, false);
   row.querySelector(".item-quantity").value = "4";
   data.locations = [...data.locations, { id: "l2", name: "Novo local" }];
   data.candidates = [...data.candidates, { id: "i3", description: "Papel novo", unit: "UN", brand: "Marca A", lot: 2, number: 1, available: 8, supplierName: "Fornecedor A", supplierCode: "a".repeat(16), price: 5 }];
@@ -249,12 +321,14 @@ test("ao retornar atualiza opções e pesquisa sem perder itens ou seleções", 
   await events.focus[0]();
   assert.equal(elements.get("deliveryLocation").value, "l1");
   assert.equal(elements.get("deliveryLocation").children[2].value, "l2");
-  assert.equal(elements.get("itemsBody").rows[0], row);
-  assert.equal(row.querySelector(".item-quantity").value, "4");
-  assert.match(elements.get("itemSearchResults").children[0].children[0].textContent, /Papel novo/);
+  assert.equal(elements.get("itemsBody").rows[0].querySelector(".item-catalog").value, "i1");
+  assert.equal(elements.get("itemsBody").rows[0].querySelector(".item-quantity").value, "4");
+  assert.equal(elements.get("itemsBody").rows.length, 3);
+  assert.equal(elements.get("itemsBody").rows[2].hidden, false);
+  assert.match(elements.get("itemsBody").rows[2].innerHTML, /Papel novo/);
 });
 
-test("descrição completa fica acessível pelo ícone na pesquisa de licitação e dispensa", async () => {
+test("descrição completa e unidade ficam acessíveis no pregão e na pesquisa da dispensa", async () => {
   const { elements } = await setup();
   elements.get("orderTender").value = "t1";
   elements.get("orderDepartment").value = "d1";
@@ -263,27 +337,38 @@ test("descrição completa fica acessível pelo ícone na pesquisa de licitaçã
   const search = elements.get("itemSearch");
   search.value = "qualidade";
   search.listeners.input();
-  let [select, info, detail] = elements.get("itemSearchResults").children[0].children;
-  assert.match(select.textContent, /Papel A4/);
-  assert.doesNotMatch(select.textContent, /qualidade/);
+  const row = elements.get("itemsBody").rows[0];
+  const info = row.querySelector(".item-info");
+  const detail = row.querySelector(".requested-item-detail");
+  assert.match(row.innerHTML, /Papel A4/);
+  assert.equal(row.hidden, false);
+  const headers = elements.get("itemsHeader").innerHTML;
+  assert.equal((headers.match(/<th\b/g) || []).length, (row.innerHTML.match(/<td\b/g) || []).length);
+  assert.doesNotMatch(headers, /aria-label="Descrição completa"/);
+  assert.match(row.innerHTML, /requested-item-unit/);
+  assert.match(row.innerHTML, /PACOTE/);
   assert.equal(detail.hidden, true);
-  info.listeners.click();
+  info.listeners.mouseenter();
   assert.equal(detail.hidden, false);
   assert.equal(info["aria-expanded"], "true");
-  assert.equal(detail.textContent, "Papel sulfite branco de alta qualidade");
-  info.listeners.click();
+  assert.match(detail.textContent, /Papel sulfite branco de alta qualidade/);
+  row.listeners.mouseleave();
   assert.equal(detail.hidden, true);
-  assert.equal(elements.get("itemsBody").rows.length, 0);
+  info.listeners.focus();
+  assert.equal(detail.hidden, false);
+  info.listeners.blur();
+  assert.equal(detail.hidden, true);
+  assert.equal(elements.get("itemsBody").rows.length, 2);
   elements.get("orderOrigin").value = "dispensa";
   await elements.get("orderOrigin").listeners.change();
   search.value = "preto";
   search.listeners.input();
-  [select, info, detail] = elements.get("itemSearchResults").children[0].children;
+  const [select, exemptionInfo, exemptionDetail] = elements.get("itemSearchResults").children[0].children;
   assert.match(select.textContent, /Lápis/);
   assert.doesNotMatch(select.textContent, /preto/);
-  info.listeners.click();
-  assert.equal(detail.textContent, "Lápis preto");
-  assert.equal(detail.hidden, false);
+  exemptionInfo.listeners.click();
+  assert.equal(exemptionDetail.textContent, "Lápis preto");
+  assert.equal(exemptionDetail.hidden, false);
 });
 
 test("edição preserva item e bloqueia alterações quando há cancelamento pendente", async () => {
