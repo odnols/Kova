@@ -25,11 +25,12 @@ class Element {
   querySelectorAll() { return []; }
   reset() {}
   focus() {}
+  setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; }
 }
 
 async function setup(endpoint, entry, extra = {}) {
   const elements = new Map();
-  const tabs = ["tenders", "items", "units", "locations", "departments", "users"].map((tab) => {
+  const tabs = ["tenders", "items", "units", "locations", "suppliers", "departments", "users"].map((tab) => {
     const button = new Element();
     button.dataset.tab = tab;
     return button;
@@ -53,12 +54,15 @@ async function setup(endpoint, entry, extra = {}) {
     removeItem: (key) => sessionValues.delete(key)
   };
   class Event { constructor(type) { this.type = type; } }
+  const orderDataWindow = {};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), { window: orderDataWindow });
   const window = {
     location: { search: "" },
     addEventListener(type, callback) { (events[type] ||= []).push(callback); },
     dispatchEvent(event) { (events[event.type] || []).forEach((callback) => callback(event)); },
     DepartmentData: { load: async () => extra.departments || [] },
     OrderData: {
+      ...orderDataWindow.OrderData,
       async request(url, options) {
         calls.push({ url, options });
         if (url === "/api/me") return { role: extra.userRole || "administrador" };
@@ -125,6 +129,92 @@ test("novo item fornece à API uma abreviação derivada do nome", async () => {
   await submit(elements.get("itemForm"));
   const call = calls.find((item) => item.options.method === "POST");
   assert.deepEqual(JSON.parse(call.options.body), { name: "Papel para impressão A4", abbreviation: "Papel para impressão", description: "Papel branco", unitId: "u1" });
+});
+
+test("fornecedor sem representante é destacado e seus dados adicionais podem ser editados", async () => {
+  const entry = { id: "s1", name: "Empresa", cnpj: "12345678000190", address: "Rua A", cep: "12345-678", number: "S/N", complement: "Sala 1", observation: "Fundos", phone: "123", email: "empresa@example.test", representativeCount: 0 };
+  const { elements, calls } = await setup("/api/suppliers", entry);
+  const row = elements.get("supplierList").children[0];
+  assert.equal(row.children[0].children[1].textContent, "Sem representante vinculado");
+  row.children[1].listeners.click();
+  assert.equal(elements.get("supplierName").value, "Empresa");
+  assert.equal(elements.get("supplierCep").value, "12345-678");
+  assert.equal(elements.get("supplierNumber").value, "S/N");
+  assert.equal(elements.get("supplierComplement").value, "Sala 1");
+  assert.equal(elements.get("supplierObservation").value, "Fundos");
+  elements.get("supplierPhone").value = "456";
+  elements.get("supplierObservation").value = "Entrada lateral";
+  await submit(elements.get("supplierForm"));
+  const call = calls.find((item) => item.url === "/api/suppliers/s1" && item.options.method === "PATCH");
+  assert.deepEqual(JSON.parse(call.options.body), { name: "Empresa", cnpj: "12.345.678/0001-90", address: entry.address, cep: entry.cep, number: entry.number, complement: entry.complement, observation: "Entrada lateral", phone: "456", email: entry.email });
+});
+
+test("CPF e CNPJ de fornecedores são formatados durante digitação e edição", async () => {
+  const { elements } = await setup("", null);
+  const field = elements.get("supplierCnpj");
+  for (const [value, expected] of [
+    ["12345678901", "123.456.789-01"],
+    ["123456789012", "12.345.678/9012"],
+    ["12345678000190", "12.345.678/0001-90"],
+    ["12abc34501de67", "12.ABC.345/01DE-67"]
+  ]) {
+    field.value = value;
+    field.selectionStart = field.selectionEnd = value.length;
+    field.listeners.input();
+    assert.equal(field.value, expected);
+    assert.equal(field.selectionStart, expected.length);
+  }
+  field.value = "12345678901";
+  field.selectionStart = field.selectionEnd = 4;
+  field.listeners.input();
+  assert.equal(field.value, "123.456.789-01");
+  assert.equal(field.selectionStart, 5);
+});
+
+test("endereço do fornecedor usa CEP e número na prévia e invalida buscas antigas", async () => {
+  const urls = [];
+  let resolveSearch;
+  const fetch = (url) => { urls.push(url); return new Promise((resolve) => { resolveSearch = resolve; }); };
+  const { elements } = await setup("", null, { fetch });
+  elements.get("supplierAddress").value = "Rua A, Cidade";
+  elements.get("supplierCep").value = "12345678";
+  elements.get("supplierCep").listeners.input();
+  assert.equal(elements.get("supplierCep").value, "12345-678");
+  elements.get("supplierNumber").value = "10";
+  const pending = elements.get("supplierMapSearch").listeners.click();
+  assert.match(decodeURIComponent(urls[0]), /Rua A, Cidade, 10, 12345-678, Brasil/);
+  elements.get("supplierNumber").value = "20";
+  elements.get("supplierNumber").listeners.input();
+  resolveSearch({ ok: true, json: async () => [{ lat: "-23.55", lon: "-46.63" }] });
+  await pending;
+  assert.equal(elements.get("supplierMapContainer").hidden, true);
+  assert.equal(elements.get("supplierStatus").textContent, "");
+});
+
+test("prévia do fornecedor exibe o mapa para o endereço pesquisado", async () => {
+  let position;
+  const map = { setView() { return this; }, invalidateSize() {} };
+  const leaflet = { map: () => map, tileLayer: () => ({ addTo() {} }),
+    marker: (point) => { position = point; return { addTo() { return this; }, remove() {} }; } };
+  const fetch = async () => ({ ok: true, json: async () => [{ lat: "-23.55", lon: "-46.63" }] });
+  const { elements } = await setup("", null, { fetch, window: { L: leaflet } });
+  elements.get("supplierCep").value = "12345-678";
+  elements.get("supplierNumber").value = "10";
+  await elements.get("supplierMapSearch").listeners.click();
+  assert.equal(elements.get("supplierMapContainer").hidden, false);
+  assert.deepEqual(Array.from(position), ["-23.55", "-46.63"]);
+});
+
+test("edição de fornecedor antigo não herda campos de outro cadastro", async () => {
+  const entry = { id: "s1", name: "Empresa", cnpj: "12345678000190", address: "Rua A", phone: "123", email: "empresa@example.test", representativeCount: 0 };
+  const { elements } = await setup("/api/suppliers", entry);
+  elements.get("supplierCep").value = "12345-678";
+  elements.get("supplierNumber").value = "10";
+  elements.get("supplierObservation").value = "Antigo";
+  elements.get("supplierList").children[0].children[1].listeners.click();
+  assert.equal(elements.get("supplierCep").value, "");
+  assert.equal(elements.get("supplierNumber").value, "");
+  assert.equal(elements.get("supplierObservation").value, "");
 });
 
 test("edição de unidade preserva descrição antiga não exibida", async () => {

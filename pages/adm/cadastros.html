@@ -46,6 +46,7 @@
         <button type="button" class="btn btn-secondary" data-tab="items">Itens</button>
         <button type="button" class="btn btn-secondary" data-tab="units">Unidades de medida</button>
         <button type="button" class="btn btn-secondary" data-tab="locations">Locais de entrega</button>
+        <button type="button" class="btn btn-secondary" data-tab="suppliers">Fornecedores</button>
         <button type="button" class="btn btn-secondary" data-tab="departments">Departamentos</button>
         <button type="button" class="btn btn-secondary" data-tab="users">Usuários</button>
       </nav>
@@ -163,6 +164,38 @@
           <div id="locationList"></div>
         </div>
       </section>
+      <section id="tab-suppliers" hidden>
+        <div class="panel">
+          <h2>Fornecedores</h2>
+          <form id="supplierForm">
+            <div class="form-grid">
+              <div class="field"><label for="supplierName">Razão social</label><input id="supplierName" minlength="2" maxlength="120" required></div>
+              <div class="field"><label for="supplierCnpj">CPF ou CNPJ</label><input id="supplierCnpj" maxlength="18" autocomplete="off" placeholder="CPF ou CNPJ" required></div>
+              <div class="field"><label for="supplierPhone">Telefone</label><input id="supplierPhone" type="tel" maxlength="30" required></div>
+              <div class="field"><label for="supplierEmail">E-mail</label><input id="supplierEmail" type="email" maxlength="254" required></div>
+              <div class="field"><label for="supplierCep">CEP</label><input id="supplierCep" inputmode="numeric" autocomplete="off" placeholder="00000-000" pattern="[0-9]{5}-?[0-9]{3}" maxlength="9"></div>
+              <div class="field"><label for="supplierNumber">Número</label><input id="supplierNumber" maxlength="30" autocomplete="off" placeholder="Ex.: 123 ou S/N"></div>
+              <div class="field supplier-field-wide"><label for="supplierAddress">Endereço</label><input id="supplierAddress" maxlength="300" autocomplete="off" required></div>
+              <div class="field supplier-field-wide"><label for="supplierComplement">Complemento</label><input id="supplierComplement" maxlength="120" autocomplete="off"></div>
+              <div class="field supplier-field-wide"><label for="supplierObservation">Observação</label><textarea id="supplierObservation" maxlength="500" rows="3" placeholder="Informações adicionais (opcional)"></textarea></div>
+            </div>
+            <button id="supplierMapSearch" class="btn btn-secondary btn-small" type="button">Visualizar endereço</button>
+            <p id="supplierStatus" class="muted" role="status"></p>
+            <div id="supplierMapContainer" hidden>
+              <h3>Prévia do endereço</h3>
+              <div id="supplierMap" style="height: 300px; border-radius: 4px;"></div>
+            </div>
+            <div class="dialog-actions">
+              <button id="cancelSupplier" class="btn btn-secondary btn-small" type="button" hidden>Cancelar edição</button>
+              <button class="btn btn-primary btn-small" type="submit">Salvar fornecedor</button>
+            </div>
+          </form>
+        </div>
+        <div id="supplierListPanel" class="panel registration-panel" hidden>
+          <h2>Fornecedores cadastrados</h2>
+          <div id="supplierList"></div>
+        </div>
+      </section>
       <section id="tab-users" class="panel" hidden>
         <h2>Solicitações de Cadastro</h2>
         <p class="muted">Analise solicitações de acesso ao sistema. Verifique a identidade antes de aprovar.</p>
@@ -176,6 +209,8 @@
   <script src="../../js/order-data.js"></script>
   <script src="../../js/department-data.js"></script>
   <script src="../../js/auth-ui.js"></script>
+  <script src="../../js/import-ui.js"></script>
+  <script src="../../js/notifications-ui.js"></script>
   <script src="../../js/departamentos.js"></script>
   <script src="../../js/cadastros.js"></script>
   <script>

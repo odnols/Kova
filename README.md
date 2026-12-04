@@ -8,7 +8,8 @@ Site estático com API Node.js e MongoDB. O GitHub Pages hospeda somente o site;
 - `pages/pedidos/pedidos.html`: consulta de pedidos para usuários autenticados ou por código do fornecedor na URL.
 - `pages/pedidos/criar.html`: criação e edição dos pedidos.
 - `pages/pedidos/pedido.html`: prazos, mensagens e notas fiscais.
-- `pages/adm/usuarios.html`: revisão de cadastros pendentes por moderadores.
+- `pages/adm/usuarios.html`: revisão de cadastros pendentes e gestão de e-mails por moderadores.
+- `pages/redefinir-senha.html`: troca de senha pelo link recebido por e-mail.
 - `pages/adm/cadastros.html`: guias de licitações, itens, unidades de medida e departamentos; a guia de usuários leva à revisão de cadastros.
 - `config/config.js`: configuração do endereço da API. Os scripts e estilos ficam em `js/` e `css/`.
 - A API e o acesso ao MongoDB ficam no projeto irmão `KovAPI`; a aplicação não usa um arquivo JSON local de pedidos.
@@ -17,7 +18,7 @@ Site estático com API Node.js e MongoDB. O GitHub Pages hospeda somente o site;
 
 1. Configure e hospede o projeto separado `KovAPI` conforme o README dele, usando MongoDB Atlas ou replica set para as transações e permitindo a origem deste site em `ALLOWED_ORIGINS`.
 2. Altere `window.API_BASE_URL` em `config/config.js` para a URL HTTPS pública da API, sem barra final. Esse endereço é público; não inclua credenciais nele. Para desenvolvimento local, sirva o site por HTTP e use a URL local da API.
-3. Em **Settings → Pages**, selecione **GitHub Actions**. O workflow publica somente as páginas e os arquivos CSS/JavaScript a cada push para `main`, sem a API e o JSON antigo.
+3. Em **Settings → Pages**, selecione **GitHub Actions**. O workflow publica o site e o modelo de importação a cada push para `main`, sem a API e o JSON antigo.
 
 ## Contas e permissões
 
@@ -27,17 +28,38 @@ Use **Entrar** para abrir a janela de login sobre a página atual.
 Ao entrar, o site aguarda até 30 segundos pela inicialização da API antes de enviar as credenciais. A API atualizada deve ser publicada antes do site.
 Use **Modo escuro** na navegação para alternar o tema; a preferência fica salva no navegador.
 
-O administrador deve verificar a identidade e, para fornecedores, o vínculo com o código informado por um canal confiável antes de aprovar: conhecer o código não comprova a identidade. Cadastros recusados não permitem acesso e devem ser tratados pelo administrador da API.
+Cada conta nova exige um e-mail exclusivo, distinto do campo de contato da empresa. Em **Esqueci minha senha**, informe o e-mail da conta para receber um link válido por 30 minutos e utilizável uma vez. Ao redefinir a senha, as sessões existentes são encerradas. O envio depende do SMTP configurado na API. Contas antigas sem e-mail precisam que um comprador ou administrador o cadastre em **Usuários**, após confirmar a identidade; apenas administradores podem alterar o e-mail de contas administradoras. Alterar o e-mail invalida links de redefinição anteriores.
 
-Em **Cadastros**, compradores e administradores gerenciam os departamentos, cadastram unidades e itens e configuram licitações. Departamentos vinculados a usuários ou licitações não podem ser excluídos. Solicitadores selecionam ao menos um departamento no cadastro; o comprador pode alterar a seleção ao aprovar. Cadastre departamentos antes de receber solicitações. Contas antigas sem departamento permanecem acessíveis, mas precisam ter departamentos vinculados para criar pedidos; solicitações antigas de solicitador devem receber departamentos na aprovação.
+O administrador deve verificar a identidade e o vínculo do representante com o fornecedor por um canal confiável antes de aprovar: conhecer o CPF ou CNPJ não comprova a identidade. O fornecedor precisa estar previamente cadastrado; vários representantes podem ser vinculados ao mesmo fornecedor. Cadastros recusados não permitem acesso e devem ser tratados pelo administrador da API.
+
+Ao solicitar acesso como representante, informe endereço, telefone e e-mail; CEP, número e complemento são opcionais. Esses dados ficam pendentes até a aprovação e, quando aprovados, substituem os dados correspondentes no fornecedor. Solicitações antigas sem dados adicionais não alteram o cadastro do fornecedor.
+
+Em **Cadastros**, compradores e administradores gerenciam os departamentos, cadastram unidades e itens e configuram licitações. Departamentos vinculados a usuários, licitações ou dispensas não podem ser excluídos. Solicitadores selecionam ao menos um departamento no cadastro; o comprador pode alterar a seleção ao aprovar. Cadastre departamentos antes de receber solicitações. Contas antigas sem departamento permanecem acessíveis, mas precisam ter departamentos vinculados para criar pedidos; solicitações antigas de solicitador devem receber departamentos na aprovação.
 
 A pesquisa em **Cadastros** reúne resultados de todas as guias em blocos, incluindo locais de entrega e solicitações de cadastro pendentes. Abra a guia correspondente para editar os registros.
 
 As listas de licitações, itens, unidades, locais de entrega e departamentos aparecem em cartões separados dos formulários somente quando houver registros.
 
-Cadastre primeiro as unidades de medida, informando nome e sigla, e depois os itens, com nome abreviado, unidade e descrição completa. Na licitação, adicione cada item, sua quantidade total e os limites individuais dos departamentos; a soma dos limites não pode ultrapassar o total. As quantidades aceitam até três casas decimais. Uma edição da licitação não pode remover um limite ou reduzi-lo abaixo do que já foi solicitado.
+Cadastre fornecedores com nome, CPF ou CNPJ, endereço, telefone e e-mail; CEP, número e observação são opcionais. CPF e CNPJ são formatados durante a digitação. A lista destaca fornecedores sem representante aprovado. A prévia usa o endereço, CEP e número informados e consulta o OpenStreetMap. Contas antigas de fornecedor só podem acessar o sistema após o cadastro do fornecedor correspondente ao seu código; contas antigas cujo código não corresponda a um fornecedor cadastrado precisam solicitar uma nova conta com o documento correto.
+
+Cadastre primeiro as unidades de medida e os produtos. Na licitação, pesquise produtos, fornecedores e departamentos; informe lote, item, preço unitário, vencedor, quantidade total e limites dos departamentos. Um lote deve ter um vencedor único ou vencedores por item, sem misturar modalidades. O mesmo produto pode aparecer em itens distintos com saldos separados. Licitações antigas devem ser editadas e completadas antes de seus itens serem usados em pedidos. A soma dos limites não pode ultrapassar o total; quantidades aceitam até três casas decimais e preços até duas. Limites já utilizados não podem ser reduzidos ou removidos.
+
+Em **Importações**, compradores e administradores podem baixar um modelo Excel para pregões, fornecedores ou itens e importar arquivos `.xlsx` de até 5 MB e 200 linhas de registros. Cada modelo explica suas colunas na segunda aba; informe CPF/CNPJ e CEP como texto para preservar zeros iniciais. Na planilha de fornecedores, nome e CPF/CNPJ são obrigatórios; se informar algum contato, endereço, telefone e e-mail são obrigatórios. Na de itens, preencha nome abreviado, descrição completa e unidade. Para pregões, informe identificação e número e deixe o lote vazio para usar lote 1. Revise a prévia antes de confirmar. Fornecedores e itens também podem ser importados separadamente a partir de PDF de homologação no formato reconhecido; outros layouts podem ser recusados. Cadastros existentes são reutilizados sem alteração. Fornecedores importados sem contato precisam ser completados posteriormente, e pregões importados ficam indisponíveis para pedidos até distribuir limites a todos os itens em **Cadastros**.
+
+Em pedidos vinculados a licitações, o fornecedor e o preço são os vencedores cadastrados; todos os itens de um pedido devem pertencer ao mesmo fornecedor. A API confere essas informações ao salvar. Publique a API atualizada e o site em conjunto; cadastre os fornecedores e regularize as licitações antes de retomar os pedidos.
+
+Para uma dispensa, selecione essa modalidade no novo pedido e anexe, na criação, o termo de referência, a reserva orçamentária e a formalização de demanda, cada um em PDF de até 5 MB. Se necessário, o solicitador pode cadastrar um item do catálogo na própria tela. Os preços informados são estimativas. Os documentos e a solicitação ficam disponíveis aos compradores e ao departamento solicitante.
+
+O comprador aprova ou indefere a dispensa; uma solicitação indeferida não pode ser reenviada. Após a aprovação, o comprador seleciona itens, informa o fornecedor, os preços finais e o número da AF ou OS. Cada formalização gera e libera um pedido separado para aquele fornecedor; os demais itens podem ser formalizados posteriormente. Cada AF/OS gerada possui link público aleatório próprio, exibido nos detalhes. Os itens e o fornecedor dessas AF/OS não podem ser alterados pela edição geral.
+
+Representantes aprovados podem informar as quantidades entregues dos itens em pedidos em aberto. Mudanças de quantidade e prazo e inclusão de notas fiscais aparecem nos comentários como **🏭 Fornecedor**. A mudança de quantidade identifica item e lote da licitação e os valores anterior e novo; em pedidos antigos sem essas informações, o evento indica que o lote não foi informado. Pedidos concluídos precisam ser reabertos pelo comprador antes de atualizar entregas.
+
+Após entrar, o ícone de notificações na barra superior mostra eventos novos dos pedidos acompanhados. A criação e as interações registradas iniciam o acompanhamento; representantes acompanham automaticamente pedidos liberados para seu fornecedor. Nos detalhes, use **Acompanhar pedido** ou **Deixar de acompanhar**. Pedidos antigos sem criador registrado podem ser acompanhados manualmente. Seus próprios eventos não geram notificações; a leitura é individual, inclusive entre representantes. Passe o cursor sobre uma notificação ou acesse-a pelo teclado para marcá-la como vista; em telas de toque, toque nela. A lista atualiza ao voltar à página e aproximadamente a cada 30 segundos. Eventos anteriores à implantação não geram notificações e quem começa a acompanhar recebe somente eventos posteriores.
+
+O fornecedor pode solicitar o cancelamento parcial ou total das unidades não entregues de cada item. O comprador aprova ou recusa e, ao aprovar, escolhe se o saldo retorna à licitação. O ofício em PDF de até 5 MB pode ser anexado posteriormente no quadro de solicitações. Enquanto houver solicitações pendentes ou aprovadas, a edição geral do pedido preserva seus itens e quantidades; a atualização das entregas continua disponível ao fornecedor.
 
 Em locais de entrega, informe a descrição com o nome do local, consulte o CEP e informe o número para visualizar o endereço e, quando disponível, a prévia no mapa. A consulta utiliza ViaCEP e OpenStreetMap; se o mapa estiver indisponível, ainda é possível confirmar o endereço encontrado.
+Na criação e edição, o seletor mostra o nome salvo do local. Na consulta e nos detalhes da AF/OS, o endereço salvo é enviado ao OpenStreetMap para exibir uma prévia; a precisão depende do endereço e do serviço. Pedidos antigos sem local ou endereço exibem uma mensagem de indisponibilidade. Se um local antigo tiver o endereço salvo como nome, corrija seu cadastro.
 
 - Sem login: consulta apenas os pedidos liberados associados ao código informado na URL; sem código, a página sugere entrar no sistema. Mensagens e notas fiscais não são disponibilizadas.
 - Solicitador: cria pedidos e envia mensagens. A tela de criação exige uma sessão válida de solicitador ou comprador.
@@ -47,7 +69,7 @@ Em locais de entrega, informe a descrição com o nome do local, consulte o CEP 
 
 Todos os usuários autenticados que podem acessar um pedido podem baixar suas notas fiscais. O código de fornecedor é um filtro, não uma senha: qualquer pessoa que o conheça pode consultar os dados públicos do fornecedor. Não inclua dados sigilosos nessa consulta. As sessões expiram após oito horas. Alterações concorrentes de pedidos são recusadas quando a versão está desatualizada; recarregue antes de tentar novamente.
 
-O código do fornecedor usa os primeiros 16 caracteres hexadecimais do SHA-256 do tipo e do CPF/CNPJ normalizado e pode ser copiado no cadastro. O documento é usado somente no navegador e não é incluído no banco.
+O código do fornecedor usa os primeiros 16 caracteres hexadecimais do SHA-256 do tipo e do CPF/CNPJ normalizado. O CPF ou CNPJ, endereço e contatos são armazenados no cadastro do fornecedor; no pedido, o código pode ser copiado.
 
 O campo de documento formata números como CPF até 11 dígitos e como CNPJ a partir do 12º; letras também acionam o formato de CNPJ.
 
@@ -55,7 +77,7 @@ O campo de documento formata números como CPF até 11 dígitos e como CNPJ a pa
 
 - Na criação, o solicitador seleciona AF (materiais) ou OS (serviços). O número, somente com dígitos, é opcional nesse momento. O pedido começa pendente e não fica disponível para fornecedores ou consulta pública.
 - O comprador confirma ou altera o tipo e o número ao liberar o pedido como **Em aberto**, na lista ou nos detalhes. Após a liberação, AF ou OS identifica o pedido nas telas e na URL, inclusive se ele for concluído ou reaberto.
-- O ano é o da data do pedido: por exemplo, `26 AF 8235` tem o código `AF8235.2026`. Não são permitidos dois pedidos com o mesmo tipo, número e ano; zeros à esquerda não diferenciam números.
+- O ano é o da data do pedido: por exemplo, `2026-AF-8235` identifica o pedido no link e na pesquisa. Não são permitidos dois pedidos com o mesmo tipo, número e ano; zeros à esquerda não diferenciam números.
 - O identificador interno `PED-...` permanece para preservar links e anexos, e códigos anteriores continuam válidos caso a identificação seja corrigida.
 - Pedidos antigos conservam seus status. Os que não têm tipo ou número numérico exigem correção na edição ou na próxima mudança de status, sem presumir AF ou OS.
 - O código hexadecimal é determinístico: pedidos com o mesmo CPF/CNPJ normalizado recebem o mesmo código.
@@ -66,7 +88,7 @@ O campo de documento formata números como CPF até 11 dígitos e como CNPJ a pa
 - Os feriados nacionais estão definidos no código e precisam ser atualizados caso a legislação mude. O calendário segue as datas nacionais do [governo federal para 2026](https://www.gov.br/gestao/pt-br/assuntos/noticias/2025/dezembro/confira-o-calendario-oficial-de-feriados-nacionais-e-pontos-facultativos-em-2026).
 - Pedidos em aberto com prazo anterior à data atual ficam destacados em vermelho quando a consulta está filtrada pelo código do fornecedor.
 - Cada item guarda quantidade total, quantidade entregue e valor unitário.
-- Novos pedidos exigem licitação e departamento; o solicitador escolhe entre os departamentos vinculados à sua conta e os itens com limite naquele pregão. A quantidade solicitada é descontada desde a criação, inclusive para pedidos pendentes ou concluídos. A API valida o saldo em transação, inclusive em solicitações concorrentes e edições. Licitação e departamento de um pedido vinculado não podem ser alterados na edição; a redução de quantidade libera saldo. Pedidos antigos sem esses vínculos permanecem editáveis, mas não consomem saldos de licitações.
+- Pedidos de licitação exigem licitação e departamento; o solicitador escolhe entre os departamentos vinculados à sua conta e os itens com limite naquele pregão. A quantidade solicitada é descontada desde a criação, inclusive para pedidos pendentes ou concluídos. A API valida o saldo em transação, inclusive em solicitações concorrentes e edições. Licitação e departamento de um pedido vinculado não podem ser alterados na edição; a redução de quantidade libera saldo. Pedidos antigos sem esses vínculos permanecem editáveis, mas não consomem saldos de licitações.
 - Na edição, o botão ✓ ao lado de cada item preenche a quantidade entregue com a quantidade total; o status do pedido continua sendo alterado separadamente.
 - O valor total é quantidade total × valor unitário.
 - O valor entregue é quantidade entregue × valor unitário.

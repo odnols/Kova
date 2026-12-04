@@ -12,7 +12,8 @@
   let loadSequence = 0;
 
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
-  const statusName = (status) => status === "concluido" ? "Finalizado" : status === "pendente" ? "Pendente" : "Em aberto";
+  const statusName = (status) => ({ concluido: "Finalizado", pendente: "Pendente", aprovado: "Aprovado",
+    indeferido: "Indeferido", formalizado: "Formalizado", "em aberto": "Em aberto" })[status] || status;
   const localDate = () => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -29,30 +30,42 @@
     const status = $("statusFilter").value;
     let filtered = orders;
     if (code) {
-      if (!/^[0-9a-f]{16}$/.test(code)) return { orders: [], code, invalidCode: true };
-      filtered = filtered.filter((order) => order.codigo_fornecedor === code);
+      if (!/^(?:[0-9a-f]{16}|[0-9a-f]{32})$/.test(code)) return { orders: [], code, invalidCode: true };
+      filtered = filtered.filter((order) => authenticated
+        ? order.codigo_fornecedor === code || order.codigo_publico === code
+        : (order.codigo_publico || order.codigo_fornecedor) === code);
     }
     if (status) filtered = filtered.filter((order) => order.status === status);
     if (query) {
-      filtered = filtered.filter((order) => [order.id, orderIdentifier(order), orderLabel(order), order.descricao, order.AF]
-        .some((value) => String(value || "").toLocaleLowerCase("pt-BR").includes(query)));
+      filtered = filtered.filter((order) => window.OrderData.matchesOrderIdentifier(order, query.toUpperCase()) ||
+        [order.id, orderIdentifier(order), orderLabel(order), order.descricao, order.AF]
+          .some((value) => String(value || "").toLocaleLowerCase("pt-BR").includes(query)));
     }
     return { orders: filtered, code, invalidCode: false };
   };
   const updateStats = (filtered) => {
     $("totalOrders").textContent = filtered.length;
-    $("totalValue").textContent = money(filtered.reduce((sum, order) => sum + order.total, 0));
+    $("totalValue").textContent = money(filtered.reduce((sum, order) => sum + (order.origem === "dispensa"
+      ? (order.status === "indeferido" ? 0 : order.itens.filter((item) => !item.formalizacaoId).reduce((total, item) => total + item.valor_total, 0))
+      : order.total), 0));
     $("deliveredValue").textContent = money(filtered.reduce((sum, order) => sum + order.valor_entregue, 0));
-    $("openValue").textContent = money(filtered.reduce((sum, order) => sum + order.valor_aberto, 0));
+    $("openValue").textContent = money(filtered.reduce((sum, order) => sum + (order.origem === "dispensa"
+      ? (order.status === "indeferido" ? 0 : order.itens.filter((item) => !item.formalizacaoId).reduce((total, item) => total + item.valor_aberto, 0))
+      : order.valor_aberto), 0));
   };
   const orderActions = (order) => `
     <div class="order-actions order-actions-wrap">
       ${authenticated ? `<a class="action-btn" href="pedido.html?id=${encodeURIComponent(orderIdentifier(order))}">Detalhes</a>` : ""}
       ${authenticated ? `<button class="action-btn" data-action="json" data-id="${escapeHtml(order.id)}" type="button">JSON</button>` : ""}
-      ${["comprador", "administrador"].includes(role) ? `<a class="action-btn" href="criar.html?id=${encodeURIComponent(order.id)}">Editar</a>
+      ${["comprador", "administrador"].includes(role) && order.origem !== "dispensa" ? `${order.dispensaId ? "" : `<a class="action-btn" href="criar.html?id=${encodeURIComponent(order.id)}">Editar</a>`}
       <button class="action-btn status-action" data-action="status" data-status="concluido" data-id="${escapeHtml(order.id)}" type="button" ${order.status !== "em aberto" ? "disabled" : ""}>Concluído</button>
       <button class="action-btn status-action" data-action="status" data-status="em aberto" data-id="${escapeHtml(order.id)}" type="button" ${order.status === "em aberto" ? "disabled" : ""}>${order.status === "pendente" ? "Liberar pedido" : "Em aberto"}</button>` : ""}
     </div>`;
+  const renderDeliveryMaps = (items) => {
+    $("ordersList").querySelectorAll("[data-delivery-map]").forEach((container) => {
+      window.DeliveryMap.render(container, items[Number(container.dataset.deliveryMap)].deliveryLocation);
+    });
+  };
   const renderRegularOrders = (filtered, invalidCode) => {
     if (!filtered.length) {
       const message = invalidCode
@@ -65,18 +78,20 @@
       const dept = departments.find((d) => d.id === departmentId);
       return dept?.color || "";
     };
-    $("ordersList").innerHTML = filtered.map((order) => {
+    $("ordersList").innerHTML = filtered.map((order, index) => {
       const deptColor = getDepartmentColor(order.departmentId);
       const colorStyle = deptColor ? `style="border-left: 4px solid ${escapeHtml(deptColor)}"` : "";
       return `
       <article class="order-row" ${colorStyle}>
         <div><div class="order-number">${escapeHtml(orderLabel(order))}</div><div class="order-meta">Emissão: ${escapeHtml(formatDate(order.data))}</div></div>
-        <div><div class="order-description">${escapeHtml(order.descricao)}</div><div class="order-meta">Fornecedor: ${escapeHtml(order.fornecedor)}${!order.identificado && order.AF ? ` · ${escapeHtml(order.tipo_documento || "AF/OS")}: ${escapeHtml(order.AF)}` : ""}</div><div class="order-meta">Prazo de entrega: ${escapeHtml(formatDate(order.data_entrega))}</div></div>
+        <div><div class="order-description">${escapeHtml(order.descricao)}</div><div class="order-meta">${order.origem === "dispensa" ? "Dispensa de licitação · valor estimado" : `Fornecedor: ${escapeHtml(order.fornecedor)}`}${!order.identificado && order.AF ? ` · ${escapeHtml(order.tipo_documento || "AF/OS")}: ${escapeHtml(order.AF)}` : ""}</div><div class="order-meta">Prazo de entrega: ${escapeHtml(formatDate(order.data_entrega))}</div></div>
         <div><span class="status-pill ${order.status === "concluido" ? "concluido" : ""}">${statusName(order.status)}</span><div class="order-meta">${order.itens.length} item(ns)</div></div>
         <div class="order-financial"><span>Total: ${money(order.total)}</span><span>Entregue: ${money(order.valor_entregue)}</span><strong>Em aberto: ${money(order.valor_aberto)}</strong></div>
         ${orderActions(order)}
+        <div class="delivery-map" data-delivery-map="${index}"></div>
       </article>`;
     }).join("");
+    renderDeliveryMaps(filtered);
   };
   const renderSupplierOrders = (filtered, code) => {
     if (!filtered.length) {
@@ -94,7 +109,7 @@
             <span>${filtered.length} pedido(s) · ${closedCount} finalizado(s)</span>
           </div>
         </div>
-        <div class="supplier-cards">${filtered.map((order) => {
+        <div class="supplier-cards">${filtered.map((order, index) => {
       const overdue = order.status === "em aberto" && order.data_entrega && order.data_entrega < localDate();
       return `
             <article class="supplier-card${overdue ? " overdue" : ""}">
@@ -111,7 +126,7 @@
                   <thead><tr><th>Item</th><th>Qtd. total</th><th>Qtd. entregue</th><th>Valor total</th><th>Entregue</th><th>Em aberto</th></tr></thead>
                   <tbody>${order.itens.map((item) => `<tr>
                     <td>${escapeHtml(item.descricao)}</td>
-                    <td>${item.quantidade}</td>
+                    <td>${item.quantidade}${item.quantidade_cancelada ? ` (cancelado: ${item.quantidade_cancelada})` : ""}</td>
                     <td>${item.quantidade_entregue}</td>
                     <td>${money(item.valor_total)}</td>
                     <td>${money(item.valor_entregue)}</td>
@@ -120,13 +135,16 @@
                 </table>
               </div>
               <div class="supplier-card-totals"><span>Total <strong>${money(order.total)}</strong></span><span>Entregue <strong>${money(order.valor_entregue)}</strong></span><span>Em aberto <strong>${money(order.valor_aberto)}</strong></span></div>
+              <div class="delivery-map" data-delivery-map="${index}"></div>
               ${orderActions(order)}
             </article>`;
     }).join("")}</div>
       </section>`;
+    renderDeliveryMaps(filtered);
   };
   const renderOrders = () => {
-    if (!authenticated && !/^[0-9a-f]{16}$/.test(urlCode.trim().toLowerCase())) {
+    window.DeliveryMap.clear($("ordersList"));
+    if (!authenticated && !/^(?:[0-9a-f]{16}|[0-9a-f]{32})$/.test(urlCode.trim().toLowerCase())) {
       updateStats([]);
       $("ordersList").innerHTML = urlCode.trim()
         ? '<div class="empty-state"><strong>Código do fornecedor inválido.</strong><p>Verifique o link recebido ou <a href="#login" data-login data-login-next="pedidos.html">entre no sistema</a>.</p></div>'
@@ -148,7 +166,7 @@
   const load = async () => {
     const sequence = ++loadSequence;
     const code = $("supplierCodeSearch").value.trim().toLowerCase();
-    if (!authenticated && !/^[0-9a-f]{16}$/.test(code)) {
+    if (!authenticated && !/^(?:[0-9a-f]{16}|[0-9a-f]{32})$/.test(code)) {
       orders = [];
       renderOrders();
       return;
@@ -170,6 +188,7 @@
     } catch (error) {
       if (sequence !== loadSequence) return;
       orders = [];
+      window.DiveryMap.clear($("ordersList"));
       updateStats(orders);
       $("ordersList").innerHTML = `<div class="empty-state"><strong>Não foi possível carregar os pedidos</strong><p>${escapeHtml(error.message)}</p></div>`;
     }
@@ -185,7 +204,8 @@
   };
   const changeStatus = async (order, status, document = {}) => {
     const updated = await setStatus(order, status, document);
-    orders = orders.map((candidate) => candidate.id === updated.id ? updated : candidate);
+    orders = orders.map((candidate) => candidate.id === updated.id
+      ? { ...updated, deliveryLocation: candidate.deliveryLocation } : candidate);
     renderOrders();
     toast(`Status de ${orderLabel(updated)} alterado para “${statusName(updated.status)}”.`);
   };

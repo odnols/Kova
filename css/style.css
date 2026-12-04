@@ -2,6 +2,8 @@
     font-family: Arial, sans-serif;
     color: #182230;
     background: #f4f6fa;
+    background-image: linear-gradient(to bottom left, #f4f6fa, #d2e2e0);
+    background-attachment: fixed;
     font-synthesis: none;
     --navy: #101827;
     --blue: #315ee8;
@@ -64,6 +66,69 @@ body {
     display: flex;
     align-items: center;
     gap: 8px
+}
+
+.main-nav .nav-primary {
+    order: 20
+}
+
+.main-nav .nav-primary.create-link {
+    order: 30
+}
+
+.main-nav .nav-admin-action {
+    order: 40
+}
+
+.main-nav .nav-import-action {
+    order: 50
+}
+
+.main-nav .nav-utility {
+    order: 70
+}
+
+.main-nav .theme-toggle:not(.notification-trigger) {
+    order: 80
+}
+
+.main-nav .nav-auth-action {
+    order: 90;
+    margin-left: 8px;
+    border-radius: 7px
+}
+
+.main-nav .nav-auth-action.is-danger {
+    border: 1px solid #c94d63;
+    background: #c94d631f;
+    color: #ffb2be
+}
+
+.main-nav .nav-auth-action.is-danger:hover {
+    background: #c94d63;
+    color: #fff
+}
+
+.main-nav .nav-auth-action.is-login {
+    border: 1px solid #4da9a1;
+    background: #4da9a12b;
+    color: #c1ece7
+}
+
+.main-nav .nav-primary.create-link {
+    border: 1px solid #5578c8;
+    background: #5578c822;
+    color: #bfcffc
+}
+
+.main-nav .nav-admin-action {
+    background: #ffffff08
+}
+
+.main-nav .nav-import-action {
+    border: 1px solid #a98a54;
+    background: #a98a5422;
+    color: #e2c58d
 }
 
 .nav-link {
@@ -678,7 +743,8 @@ input {
 
 .field input,
 .field select,
-#itemDescription {
+#itemDescription,
+#supplierObservation {
     width: 100%;
     height: 41px;
     border: 1px solid #dfe5ed;
@@ -689,7 +755,8 @@ input {
 
 .field input:focus,
 .field select:focus,
-#itemDescription:focus {
+#itemDescription:focus,
+#supplierObservation:focus {
     border-color: #7c98f8;
     box-shadow: 0 0 0 3px #315ee812
 }
@@ -718,6 +785,25 @@ input {
 
 .login-dialog {
     width: min(410px, calc(100% - 28px))
+}
+
+.import-dialog {
+    width: min(1200px, calc(100% - 28px))
+}
+
+.import-dialog .table-scroll {
+    max-height: 45vh;
+    overflow: auto
+}
+
+.import-dialog td input,
+.import-dialog td textarea {
+    min-width: 100px;
+    width: 100%
+}
+
+.import-dialog td textarea {
+    min-width: 230px
 }
 
 .login-dialog .muted {
@@ -757,6 +843,26 @@ input {
     margin-top: 20px
 }
 
+.cancellation-card {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 14px;
+    margin-top: 12px
+}
+
+.cancellation-card p {
+    margin: 8px 0
+}
+
+.cancellation-card button,
+.cancellation-card select,
+.cancellation-card input,
+#deliveryItems select,
+#deliveryItems input,
+#deliveryItems button {
+    margin: 4px
+}
+
 .department-form {
     display: flex;
     align-items: flex-end;
@@ -774,7 +880,8 @@ input {
     margin-bottom: 14px
 }
 
-#itemDescription {
+#itemDescription,
+#supplierObservation {
     height: auto;
     padding: 10px 11px;
     resize: vertical;
@@ -783,6 +890,15 @@ input {
 
 #itemForm > button {
     margin-top: 14px
+}
+
+#supplierForm .form-grid {
+    margin-top: 18px;
+    margin-bottom: 14px
+}
+
+.supplier-field-wide {
+    grid-column: 1 / -1
 }
 
 .department-field {
@@ -1099,6 +1215,60 @@ input {
     margin: 14px 0
 }
 
+.delivery-map {
+    grid-column: 1 / -1;
+    margin-top: 12px
+}
+
+.delivery-map-canvas {
+    height: 220px;
+    margin-top: 8px;
+    border-radius: 8px;
+    z-index: 0
+}
+
+.notification-trigger {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px
+}
+
+.notification-badge {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 18px;
+    height: 18px;
+    padding: 1px 3px;
+    border-radius: 10px;
+    background: #d93030;
+    color: #fff;
+    font-size: 10px;
+    text-align: center;
+    line-height: 16px
+}
+
+.notification-drawer .comments-list {
+    max-height: calc(100vh - 180px)
+}
+
+.notification-entry {
+    display: block;
+    color: inherit;
+    text-decoration: none
+}
+
+.notification-entry strong,
+.notification-entry time {
+    display: block
+}
+
+.notification-unread {
+    border-left: 4px solid #d93030
+}
+
 .comments-empty {
     margin: 0;
     color: var(--muted);
@@ -1178,7 +1348,8 @@ input {
 :root[data-theme="dark"] {
     color-scheme: dark;
     color: #e5eaf4;
-    background: #0c1320;
+    background-color: #0c1320;
+    background-image: linear-gradient(to bottom left, #142631, #081b18);
     --navy: #080f1c;
     --blue: #466de9;
     --muted: #a4b2c7;

@@ -15,6 +15,47 @@
   };
   const supplierKey = (name) => String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
   const normalizeTaxDocument = (value) => String(value || "").toUpperCase().replace(/[\s./-]/g, "");
+  const formatCep = (value) => {
+    const digits = String(value || "").replace(/\D/g, "").slice(0, 8);
+    return digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits;
+  };
+  const supplierContactSummary = (contact) => [
+    contact.address, contact.number && `Nº ${contact.number}`, contact.complement, contact.cep && `CEP ${contact.cep}`,
+    contact.phone && `Telefone: ${contact.phone}`, contact.email && `E-mail: ${contact.email}`
+  ].filter(Boolean).join(" · ");
+  const formatTaxDocument = (value) => {
+    const upper = String(value || "").toUpperCase();
+    if (/[^A-Z0-9\s./-]/.test(upper)) return upper;
+    const document = normalizeTaxDocument(upper);
+    const cpf = /^\d*$/.test(document) && document.length <= 11;
+    const sizes = cpf ? [3, 3, 3, 2] : [2, 3, 3, 4, 2];
+    const separators = cpf ? [".", ".", "-"] : [".", ".", "/", "-"];
+    let formatted = "", offset = 0;
+    sizes.forEach((size, index) => {
+      const part = document.slice(offset, offset + size);
+      if (part && index) formatted += separators[index - 1];
+      formatted += part;
+      offset += size;
+    });
+    return formatted + document.slice(offset);
+  };
+  const formatTaxDocumentInput = (input) => {
+    const value = input.value.toUpperCase();
+    if (/[^A-Z0-9\s./-]/.test(value)) return;
+    const start = normalizeTaxDocument(value.slice(0, input.selectionStart)).length;
+    const end = normalizeTaxDocument(value.slice(0, input.selectionEnd)).length;
+    const formatted = formatTaxDocument(value);
+    const position = (count) => {
+      if (!count) return 0;
+      let seen = 0;
+      for (let index = 0; index < formatted.length; index++) {
+        if (/[A-Z0-9]/.test(formatted[index]) && ++seen === count) return index + 1;
+      }
+      return formatted.length;
+    };
+    input.value = formatted;
+    input.setSelectionRange(position(start), position(end));
+  };
   const supplierCodeFromDocument = async (value) => {
     const document = normalizeTaxDocument(value);
     if (!/^(?:\d{11}|[A-Z0-9]{14})$/.test(document)) {
@@ -31,7 +72,8 @@
       throw new Error("Há um pedido inválido no arquivo de dados.");
     }
     const statusValue = String(order.status || "").toLocaleLowerCase("pt-BR");
-    const status = ["concluido", "concluído"].includes(statusValue) ? "concluido" : statusValue === "pendente" ? "pendente" : "em aberto";
+    const status = ["concluido", "concluído"].includes(statusValue) ? "concluido" :
+      ["pendente", "aprovado", "indeferido", "formalizado"].includes(statusValue) ? statusValue : "em aberto";
     const supplierCode = String(order.codigo_fornecedor || "").toLowerCase();
     if (supplierCode && !/^[0-9a-f]{16}$/.test(supplierCode)) {
       throw new Error(`O pedido ${order.id} tem um código de fornecedor inválido. Use os primeiros 16 caracteres hexadecimais do código antigo.`);
@@ -53,13 +95,14 @@
       if (!item || typeof item !== "object") throw new Error(`O pedido ${order.id} tem um item inválido.`);
       const quantity = Number(item.quantidade);
       const delivered = Number(item.quantidade_entregue || 0);
+      const canceled = item.quantidade_cancelada === undefined ? 0 : Number(item.quantidade_cancelada);
       const price = Number(item.valor_unitario);
       if (!String(item.descricao || "").trim() || !Number.isFinite(quantity) || quantity <= 0 ||
-        !Number.isFinite(delivered) || delivered < 0 || delivered > quantity ||
+        !Number.isFinite(delivered) || delivered < 0 || !Number.isFinite(canceled) || canceled < 0 || delivered + canceled > quantity + 1e-9 ||
         !Number.isFinite(price) || price < 0) {
         throw new Error(`O pedido ${order.id} tem um item com quantidade ou valor inválido.`);
       }
-      const total = roundMoney(quantity * price);
+      const total = roundMoney((quantity - canceled) * price);
       const deliveredValue = roundMoney(delivered * price);
       return {
         ...item,
@@ -164,10 +207,18 @@
   const saveOrder = async (order, id) => normalizeOrder(await request(id ? `/api/orders/${encodeURIComponent(id)}` : "/api/orders", {
     method: id ? "PUT" : "POST", auth: true, body: JSON.stringify(order)
   }));
-  const orderLabel = (order) => order.identificado && order.tipo_documento && order.AF ? `${order.data.slice(2, 4)} ${order.tipo_documento} ${order.AF}` : order.id;
-  const orderIdentifier = (order) => order.identificado && order.codigo_documento ? order.codigo_documento : order.id;
+  const orderIdentifier = (order) => order.identificado && order.tipo_documento && order.AF && order.codigo_documento
+    ? `${order.data.slice(0, 4)}-${order.tipo_documento}-${order.AF.replace(/^0+(?=\d)/, "")}` : order.id;
+  const orderLabel = orderIdentifier;
+  const matchesOrderIdentifier = (order, value) => {
+    if (order.id === value || orderIdentifier(order) === value) return true;
+    if (!order.identificado) return false;
+    const match = /^(\d{4})-(AF|OS)-(\d+)$/i.exec(value);
+    const legacy = match ? `${match[2].toUpperCase()}${match[3].replace(/^0+(?=\d)/, "")}.${match[1]}` : value;
+    return order.codigo_documento === legacy || (order.codigos_documento || []).includes(legacy);
+  };
   const setStatus = async (order, status, document = {}) => normalizeOrder(await request(`/api/orders/${encodeURIComponent(order.id)}/status`, {
     method: "PATCH", auth: true, body: JSON.stringify({ ...document, status, versao: order.versao })
   }));
-  window.OrderData = Object.freeze({ money, formatDate, normalizeOrder, loadOrders, saveOrder, setStatus, orderLabel, orderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument });
+  window.OrderData = Object.freeze({ money, formatDate, normalizeOrder, loadOrders, saveOrder, setStatus, orderLabel, orderIdentifier, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, supplierContactSummary });
 })();

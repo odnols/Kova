@@ -2,8 +2,8 @@
   "use strict";
   const $ = (id) => document.getElementById(id);
   const request = window.OrderData.request;
-  let units = [], items = [], departments = [], tenders = [], locations = [], registrations = [];
-  let editingTender = "", editingUnit = "", editingItem = "", editingLocation = "";
+  let units = [], items = [], departments = [], tenders = [], locations = [], registrations = [], suppliers = [];
+  let editingTender = "", editingUnit = "", editingItem = "", editingLocation = "", editingSupplier = "";
   let map = null;
   let mapMarker = null;
   let locationSearchId = 0;
@@ -11,7 +11,7 @@
   const option = (value, label) => new Option(label, value);
   const showError = (error) => { $("catalogError").textContent = error.message; };
   const showUserError = (error) => { $("userError").textContent = error.message; };
-  
+
   const showTab = (name) => {
     activeTab = name;
     $("searchCatalog").value = "";
@@ -22,7 +22,7 @@
     });
   };
   document.querySelectorAll("[data-tab]").forEach((button) => button.addEventListener("click", () => showTab(button.dataset.tab)));
-  
+
   // Verificar parâmetro ?tab na URL
   const urlParams = new URLSearchParams(window.location.search);
   const tabParam = urlParams.get("tab");
@@ -73,18 +73,83 @@
     mapMarker.openPopup();
   };
 
+  const searchChoice = (labelText, values, selected, onSelect) => {
+    const container = document.createElement("div");
+    container.className = "field";
+    const label = document.createElement("label");
+    label.textContent = labelText;
+    const input = document.createElement("input");
+    input.type = "search";
+    input.placeholder = "Digite para pesquisar";
+    const matches = document.createElement("div");
+    matches.className = "department-options";
+    const show = () => {
+      input.dataset.id = "";
+      matches.replaceChildren();
+      const normalize = (value) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+      const query = normalize(input.value.trim());
+      if (!query) return;
+      const results = values.filter((value) => normalize(value.name).includes(query)).slice(0, 20);
+      if (!results.length) {
+        const empty = document.createElement("p");
+        empty.className = "field-hint";
+        empty.textContent = "Nenhum resultado encontrado.";
+        matches.appendChild(empty);
+      }
+      results.forEach((value) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "btn btn-secondary btn-small";
+        button.textContent = value.name;
+        button.addEventListener("click", () => {
+          input.value = value.name;
+          input.dataset.id = value.id;
+          matches.replaceChildren();
+          if (onSelect) onSelect(value);
+        });
+        matches.appendChild(button);
+      });
+    };
+    input.addEventListener("input", show);
+    if (selected) {
+      const value = values.find((candidate) => candidate.id === selected);
+      if (value) { input.value = value.name; input.dataset.id = value.id; }
+    }
+    label.appendChild(input);
+    container.append(label, matches);
+    return { container, input };
+  };
+
   const addTenderItem = (entry = null) => {
     const section = document.createElement("section");
     section.className = "tender-item";
-    const itemLabel = document.createElement("label");
-    itemLabel.className = "field";
-    itemLabel.textContent = "Item";
-    const select = document.createElement("select");
-    select.required = true;
-    select.className = "tender-item-select";
-    select.append(option("", "Selecione um item"), ...items.map((item) => option(item.id, `${item.name} (${item.unit})`)));
-    if (entry) select.value = entry.itemId;
-    itemLabel.appendChild(select);
+    section.dataset.id = entry ? (entry.id || entry.itemId) : "";
+    const product = searchChoice("Produto", items, entry?.itemId);
+    product.input.className = "tender-item-select";
+    product.input.required = true;
+    const numberField = (labelText, className, value, step) => {
+      const label = document.createElement("label");
+      label.className = "field";
+      label.textContent = labelText;
+      const input = document.createElement("input");
+      Object.assign(input, { type: "number", min: step === "1" ? "1" : "0", step, required: true, className, value: value == null ? "" : String(value) });
+      label.appendChild(input);
+      return label;
+    };
+    const lot = numberField("Lote", "tender-lot", entry?.lot, "1");
+    const number = numberField("Item", "tender-number", entry?.number, "1");
+    const price = numberField("Preço unitário", "tender-price", entry?.price, "0.01");
+    const winner = document.createElement("label");
+    winner.className = "field";
+    winner.textContent = "Vencedor";
+    const mode = document.createElement("select");
+    mode.className = "tender-winner-mode";
+    mode.append(option("item", "Por item"), option("lot", "Por lote"));
+    if (entry?.winnerMode) mode.value = entry.winnerMode;
+    winner.appendChild(mode);
+    const supplier = searchChoice("Fornecedor vencedor", suppliers, entry?.supplierId);
+    supplier.input.className = "tender-supplier";
+    supplier.input.required = true;
     const totalLabel = document.createElement("label");
     totalLabel.className = "field";
     totalLabel.textContent = "Quantidade total";
@@ -92,21 +157,32 @@
     Object.assign(total, { type: "number", min: "0.001", step: "0.001", required: true, className: "tender-total", value: entry ? String(entry.total) : "" });
     totalLabel.appendChild(total);
     const allocationHeading = document.createElement("p");
-    allocationHeading.textContent = "Limites por departamento (preencha somente os vinculados)";
+    allocationHeading.textContent = "Limites por departamento";
     const allocationList = document.createElement("div");
     allocationList.className = "form-grid";
-    departments.forEach((department) => {
+    const addAllocation = (department, amount) => {
+      if ([...allocationList.children].some((child) => child.dataset.departmentId === department.id)) return;
       const label = document.createElement("label");
       label.className = "field";
+      label.dataset.departmentId = department.id;
       label.textContent = department.name;
       const input = document.createElement("input");
       Object.assign(input, { type: "number", min: "0.001", step: "0.001", className: "tender-allocation" });
       input.dataset.departmentId = department.id;
-      const allocation = entry?.allocations.find((candidate) => candidate.departmentId === department.id);
-      if (allocation) input.value = String(allocation.limit);
-      label.appendChild(input);
+      if (amount != null) input.value = String(amount);
+      const removeDepartment = document.createElement("button");
+      removeDepartment.type = "button";
+      removeDepartment.className = "btn btn-secondary btn-small";
+      removeDepartment.textContent = "Remover departamento";
+      removeDepartment.addEventListener("click", () => label.remove());
+      label.append(input, removeDepartment);
       allocationList.appendChild(label);
+    };
+    (entry?.allocations || []).forEach((allocation) => {
+      const department = departments.find((candidate) => candidate.id === allocation.departmentId);
+      if (department) addAllocation(department, allocation.limit);
     });
+    const departmentSearch = searchChoice("Pesquisar departamento", departments, null, (department) => addAllocation(department));
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "btn btn-secondary btn-small";
@@ -114,8 +190,8 @@
     remove.addEventListener("click", () => section.remove());
     const fields = document.createElement("div");
     fields.className = "form-grid";
-    fields.append(itemLabel, totalLabel);
-    section.append(fields, allocationHeading, allocationList, remove);
+    fields.append(product.container, totalLabel, lot, number, winner, supplier.container, price);
+    section.append(fields, allocationHeading, departmentSearch.container, allocationList, remove);
     $("tenderItems").appendChild(section);
   };
 
@@ -128,6 +204,49 @@
   };
 
   const render = () => {
+    $("supplierListPanel").hidden = !suppliers.length;
+    $("supplierList").replaceChildren();
+    suppliers.forEach((supplier) => {
+      const row = document.createElement("div");
+      row.className = "registration-row";
+      const content = document.createElement("div");
+      const name = document.createElement("strong");
+      name.textContent = `${supplier.name} — ${window.OrderData.formatTaxDocument(supplier.cnpj)}`;
+      const status = document.createElement("p");
+      status.className = supplier.representativeCount ? "muted" : "error";
+      status.textContent = supplier.representativeCount ? `${supplier.representativeCount} representante(s)` : "Sem representante vinculado";
+      content.append(name, status);
+      if (!supplier.address || !supplier.phone || !supplier.email) {
+        const incomplete = document.createElement("p");
+        incomplete.className = "error";
+        incomplete.textContent = "Cadastro incompleto: informe endereço, telefone e e-mail.";
+        content.appendChild(incomplete);
+      }
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "btn btn-secondary btn-small";
+      edit.textContent = "Editar";
+      edit.addEventListener("click", () => {
+        supplierMapSequence++;
+        $("supplierMapContainer").hidden = true;
+        $("supplierStatus").textContent = "";
+        editingSupplier = supplier.id;
+        $("supplierName").value = supplier.name;
+        $("supplierCnpj").value = window.OrderData.formatTaxDocument(supplier.cnpj);
+        $("supplierCnpj").readOnly = true;
+        $("supplierAddress").value = supplier.address;
+        $("supplierCep").value = supplier.cep || "";
+        $("supplierNumber").value = supplier.number || "";
+        $("supplierComplement").value = supplier.complement || "";
+        $("supplierObservation").value = supplier.observation || "";
+        $("supplierPhone").value = supplier.phone;
+        $("supplierEmail").value = supplier.email;
+        $("cancelSupplier").hidden = false;
+        $("supplierName").focus();
+      });
+      row.append(content, edit);
+      $("supplierList").appendChild(row);
+    });
     $("tenderListPanel").hidden = !tenders.length;
     $("itemListPanel").hidden = !items.length;
     $("unitListPanel").hidden = !units.length;
@@ -135,11 +254,6 @@
     const selectedUnit = $("itemUnit").value;
     $("itemUnit").replaceChildren(option("", "Selecione uma unidade"), ...units.map((unit) => option(unit.id, unit.name)));
     $("itemUnit").value = selectedUnit;
-    $("tenderItems").querySelectorAll(".tender-item-select").forEach((select) => {
-      const selected = select.value;
-      select.replaceChildren(option("", "Selecione um item"), ...items.map((item) => option(item.id, `${item.name} (${item.unit})`)));
-      select.value = selected;
-    });
 
     const renderList = (element, items, renderFn) => {
       element.replaceChildren();
@@ -275,7 +389,7 @@
       const row = document.createElement("div");
       row.className = "registration-row";
       const title = document.createElement("strong");
-      title.textContent = `${tender.name} (${tender.items.length} itens)`;
+      title.textContent = `${tender.name} (${tender.items.length} itens)${tender.incompleta ? " — aguardando limites dos departamentos" : ""}`;
       const edit = document.createElement("button");
       edit.type = "button";
       edit.className = "btn btn-secondary btn-small";
@@ -307,8 +421,15 @@
       if (registration.role === "fornecedor") {
         const code = document.createElement("p");
         code.className = "muted";
-        code.textContent = `Código do fornecedor: ${registration.supplierCode}`;
+        code.textContent = registration.supplierName
+          ? `Fornecedor: ${registration.supplierName} · CPF/CNPJ: ${window.OrderData.formatTaxDocument(registration.supplierCnpj)}`
+          : `Fornecedor não cadastrado · Código: ${registration.supplierCode}`;
         details.appendChild(code);
+        if (registration.supplierContact) {
+          const contact = document.createElement("p");
+          contact.textContent = `Dados que substituirão os atuais na aprovação: ${window.OrderData.supplierContactSummary(registration.supplierContact)}`;
+          details.appendChild(contact);
+        }
       }
       let departmentOptions;
       if (registration.role === "solicitador") {
@@ -363,16 +484,95 @@
   };
 
   const load = async () => {
-    [units, items, departments, tenders, locations, registrations] = await Promise.all([
+    [units, items, departments, tenders, locations, registrations, suppliers] = await Promise.all([
       request("/api/units", { auth: true }), request("/api/catalog-items", { auth: true }),
       window.DepartmentData.load(), request("/api/tenders", { auth: true }), request("/api/delivery-locations", { auth: true }),
-      request("/api/registrations", { auth: true })
+      request("/api/registrations", { auth: true }), request("/api/suppliers", { auth: true })
     ]);
     render();
     if ($("searchCatalog").value.trim()) updateSearch();
   };
 
   const send = async (path, method, body) => request(path, { auth: true, method, body: JSON.stringify(body) });
+  window.addEventListener("catalogimport", () => { load().catch(showError); });
+
+  $("supplierCnpj").addEventListener("input", () => window.OrderData.formatTaxDocumentInput($("supplierCnpj")));
+
+  const resetSupplier = () => {
+    supplierMapSequence++;
+    editingSupplier = "";
+    $("supplierForm").reset();
+    $("supplierCnpj").readOnly = false;
+    $("cancelSupplier").hidden = true;
+    $("supplierMapContainer").hidden = true;
+    $("supplierStatus").textContent = "";
+  };
+  $("cancelSupplier").addEventListener("click", resetSupplier);
+  $("supplierForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    $("catalogError").textContent = "";
+    try {
+      await send(editingSupplier ? `/api/suppliers/${encodeURIComponent(editingSupplier)}` : "/api/suppliers", editingSupplier ? "PATCH" : "POST", {
+        name: $("supplierName").value, cnpj: $("supplierCnpj").value, address: $("supplierAddress").value,
+        cep: $("supplierCep").value, number: $("supplierNumber").value, complement: $("supplierComplement").value, observation: $("supplierObservation").value,
+        phone: $("supplierPhone").value, email: $("supplierEmail").value
+      });
+      resetSupplier();
+      await load();
+    } catch (error) { showError(error); }
+  });
+  let supplierMap, supplierMarker, supplierMapSequence = 0;
+  const invalidateSupplierMap = () => {
+    supplierMapSequence++;
+    $("supplierMapContainer").hidden = true;
+    $("supplierStatus").textContent = "";
+  };
+  ["supplierAddress", "supplierNumber"].forEach((id) => {
+    $(id).addEventListener("input", invalidateSupplierMap);
+  });
+  $("supplierCep").addEventListener("input", () => {
+    invalidateSupplierMap();
+    $("supplierCep").value = window.OrderData.formatCep($("supplierCep").value);
+  });
+  $("supplierMapSearch").addEventListener("click", async () => {
+    const sequence = ++supplierMapSequence;
+    const address = $("supplierAddress").value.trim();
+    const cep = $("supplierCep").value.trim();
+    const number = $("supplierNumber").value.trim();
+    $("supplierMapContainer").hidden = true;
+    $("supplierStatus").textContent = "";
+    if (cep && !/^\d{5}-?\d{3}$/.test(cep)) {
+      $("supplierStatus").textContent = "Informe um CEP com 8 dígitos.";
+      return;
+    }
+    if (!address && !cep) {
+      $("supplierStatus").textContent = "Informe o endereço ou o CEP para visualizar o mapa.";
+      return;
+    }
+    try {
+      const query = [address, number, cep, "Brasil"].filter(Boolean).join(", ");
+      const response = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1`);
+      if (!response.ok) throw new Error(`Geocodificação indisponível (HTTP ${response.status}).`);
+      const results = await response.json();
+      if (sequence !== supplierMapSequence) return;
+      if (!results.length) throw new Error("Endereço não encontrado no mapa.");
+      if (!window.L) throw new Error("Não foi possível carregar o mapa.");
+      $("supplierMapContainer").hidden = false;
+      if (!supplierMap) {
+        supplierMap = window.L.map($("supplierMap")).setView([-23.5505, -46.6333], 13);
+        window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          attribution: "© OpenStreetMap contributors", maxZoom: 19
+        }).addTo(supplierMap);
+      }
+      supplierMap.invalidateSize();
+      const point = [results[0].lat, results[0].lon];
+      supplierMap.setView(point, 16);
+      if (supplierMarker) supplierMarker.remove();
+      supplierMarker = window.L.marker(point).addTo(supplierMap);
+    } catch (error) {
+      if (sequence === supplierMapSequence) $("supplierStatus").textContent = error.message;
+    }
+  });
 
   $("unitForm").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -431,7 +631,7 @@
     const searchId = locationSearchId;
     const cep = $("locationCEP").value.trim();
     const number = $("locationNumber").value.trim();
-    
+
     if (!cep || !number) {
       showError(new Error("Preencha CEP e Número"));
       return;
@@ -448,7 +648,7 @@
       if (!response.ok) throw new Error(`Consulta de CEP indisponível (HTTP ${response.status}).`);
       const data = await response.json();
       if (searchId !== locationSearchId) return;
-      
+
       if (data.erro) {
         showError(new Error("CEP não encontrado"));
         return;
@@ -458,7 +658,7 @@
       $("locationComplement").value = complement;
       $("locationAddressDisplay").textContent = `${complement}, ${number}, ${data.localidade} - ${data.uf}`;
       $("locationAddressInfo").style.display = "block";
-      
+
       try {
         await updateMapPreview(data, number, searchId);
       } catch (error) {
@@ -475,7 +675,13 @@
     event.preventDefault();
     $("catalogError").textContent = "";
     const entries = [...$("tenderItems").children].map((section) => ({
-      itemId: section.querySelector(".tender-item-select").value,
+      ...(section.dataset.id ? { id: section.dataset.id } : {}),
+      itemId: section.querySelector(".tender-item-select").dataset.id,
+      lot: Number(section.querySelector(".tender-lot").value),
+      number: Number(section.querySelector(".tender-number").value),
+      winnerMode: section.querySelector(".tender-winner-mode").value,
+      supplierId: section.querySelector(".tender-supplier").dataset.id,
+      price: Number(section.querySelector(".tender-price").value),
       total: Number(section.querySelector(".tender-total").value),
       allocations: [...section.querySelectorAll(".tender-allocation")].filter((input) => input.value).map((input) => ({
         departmentId: input.dataset.departmentId, limit: Number(input.value)
@@ -524,6 +730,7 @@
       { title: "Itens", tab: "items", entries: items.filter((i) => matches(i.name, i.abbreviation, i.description, i.unit)).map((i) => [i.name, [i.unit, i.description].filter(Boolean).join(" · ")]) },
       { title: "Unidades de medida", tab: "units", entries: units.filter((u) => matches(u.name, u.abbreviation, u.description)).map((u) => [u.name, u.abbreviation]) },
       { title: "Locais de entrega", tab: "locations", entries: locations.filter((l) => matches(l.name, l.description)).map((l) => [l.name, l.description]) },
+      { title: "Fornecedores", tab: "suppliers", entries: suppliers.filter((s) => matches(s.name, s.cnpj, window.OrderData.formatTaxDocument(s.cnpj))).map((s) => [s.name, window.OrderData.formatTaxDocument(s.cnpj)]) },
       { title: "Departamentos", tab: "departments", entries: departments.filter((d) => matches(d.name)).map((d) => [d.name]) },
       { title: "Solicitações de cadastro", tab: "users", entries: registrations.filter((r) => matches(r.displayName, r.username, r.supplierCode)).map((r) => [r.displayName, `Usuário: ${r.username}${r.supplierCode ? ` · Código: ${r.supplierCode}` : ""}`]) }
     ];

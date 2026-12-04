@@ -4,7 +4,7 @@
   const button = document.getElementById("authButton");
   const catalogLink = document.createElement("a");
   catalogLink.href = new URL("pages/adm/cadastros.html", siteRoot).href;
-  catalogLink.className = "nav-link hidden";
+  catalogLink.className = "nav-link nav-admin-action hidden";
   catalogLink.textContent = "Cadastros";
   if (["cadastros.html", "usuarios.html"].includes(location.pathname.split("/").pop())) {
     catalogLink.classList.add("active");
@@ -26,11 +26,20 @@
       <div class="field"><label for="password">Senha</label><input id="password" type="password" autocomplete="current-password" maxlength="128" required></div>
       <p id="loginError" class="error" role="alert"></p>
       <button class="btn btn-primary btn-wide" type="submit">Entrar</button>
+      <button class="btn btn-ghost btn-wide" id="showPasswordReset" type="button">Esqueci minha senha</button>
       <button class="btn btn-ghost btn-wide" id="showRegister" type="button">Criar conta</button>
+    </form>
+    <form id="resetRequestForm" class="hidden">
+      <div class="field"><label for="resetEmail">E-mail da conta</label><input id="resetEmail" type="email" name="email" autocomplete="email" maxlength="254" required></div>
+      <p id="resetError" class="error" role="alert"></p>
+      <p id="resetStatus" class="muted" role="status"></p>
+      <button class="btn btn-primary btn-wide" type="submit">Enviar link de redefinição</button>
+      <button class="btn btn-ghost btn-wide" id="resetBack" type="button">Voltar para entrar</button>
     </form>
     <form id="registerForm" class="hidden">
       <div class="field"><label for="registerName">Nome ou razão social</label><input id="registerName" name="displayName" maxlength="120" minlength="2" required></div>
       <div class="field"><label for="registerUsername">Usuário</label><input id="registerUsername" name="username" autocomplete="username" minlength="3" maxlength="50" pattern="[A-Za-z0-9._\\-]{3,50}" required><span class="field-hint">Use letras, números, ponto, traço ou sublinhado.</span></div>
+      <div class="field"><label for="registerEmail">E-mail da conta</label><input id="registerEmail" name="email" type="email" autocomplete="email" maxlength="254" required><span class="field-hint">Use um e-mail exclusivo para recuperar a senha.</span></div>
       <div class="field"><label for="registerRole">Perfil</label><select id="registerRole" name="role" required><option value="solicitador">Solicitador</option><option value="fornecedor">Fornecedor</option></select></div>
       <fieldset class="field department-field" id="registerDepartmentField">
         <legend>Departamentos</legend>
@@ -39,7 +48,16 @@
         <p id="registerDepartmentStatus" class="field-hint" role="status"></p>
         <button id="retryDepartments" class="btn btn-secondary btn-small hidden" type="button">Tentar novamente</button>
       </fieldset>
-      <div class="field hidden" id="registerSupplierField"><label for="registerSupplierCode">Código do fornecedor</label><input id="registerSupplierCode" name="supplierCode" minlength="16" maxlength="16" pattern="[A-Fa-f0-9]{16}"><span class="field-hint">Informe o código recebido para consultar seus pedidos.</span></div>
+      <div class="hidden" id="registerSupplierField">
+        <div class="field"><label for="registerSupplierCode">CPF ou CNPJ do fornecedor</label><input id="registerSupplierCode" name="supplierCode" maxlength="18"><span class="field-hint">O fornecedor deve estar previamente cadastrado. A representação depende de aprovação.</span></div>
+        <div class="field"><label for="registerSupplierCep">CEP</label><input id="registerSupplierCep" name="supplierCep" inputmode="numeric" maxlength="9" pattern="[0-9]{5}-?[0-9]{3}" placeholder="00000-000"></div>
+        <div class="field"><label for="registerSupplierNumber">Número</label><input id="registerSupplierNumber" name="supplierNumber" maxlength="30" placeholder="Ex.: 123 ou S/N"></div>
+        <div class="field"><label for="registerSupplierAddress">Endereço</label><input id="registerSupplierAddress" name="supplierAddress" maxlength="300"></div>
+        <div class="field"><label for="registerSupplierComplement">Complemento</label><input id="registerSupplierComplement" name="supplierComplement" maxlength="120"></div>
+        <div class="field"><label for="registerSupplierPhone">Telefone</label><input id="registerSupplierPhone" name="supplierPhone" type="tel" maxlength="30"></div>
+        <div class="field"><label for="registerSupplierEmail">E-mail</label><input id="registerSupplierEmail" name="supplierEmail" type="email" maxlength="254"></div>
+        <p class="field-hint">Após a aprovação, estes dados substituirão o endereço e os contatos do fornecedor. CEP, número e complemento são opcionais.</p>
+      </div>
       <div class="field"><label for="registerPassword">Senha</label><input id="registerPassword" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required><span class="field-hint">Mínimo de 12 caracteres.</span></div>
       <div class="field"><label for="registerConfirmation">Confirme a senha</label><input id="registerConfirmation" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></div>
       <p id="registerError" class="error" role="alert"></p>
@@ -49,6 +67,7 @@
   document.body.appendChild(dialog);
   const form = dialog.querySelector("#loginForm");
   const registration = dialog.querySelector("#registerForm");
+  const resetRequest = dialog.querySelector("#resetRequestForm");
   const submitButton = form.querySelector('button[type="submit"]');
   const registerButton = registration.querySelector('button[type="submit"]');
   const closeButton = dialog.querySelector("#closeLogin");
@@ -62,6 +81,11 @@
   const departmentOptions = dialog.querySelector("#registerDepartments");
   const departmentStatus = dialog.querySelector("#registerDepartmentStatus");
   const retryDepartments = dialog.querySelector("#retryDepartments");
+  supplierCode.addEventListener("input", () => window.OrderData.formatTaxDocumentInput(supplierCode));
+  registration.elements.supplierCep.addEventListener("input", () => {
+    registration.elements.supplierCep.value = window.OrderData.formatCep(registration.elements.supplierCep.value);
+  });
+  const requiredSupplierFields = [supplierCode, registration.elements.supplierAddress, registration.elements.supplierPhone, registration.elements.supplierEmail];
   let departmentReady = false;
   let departmentSequence = 0;
   let registrationBusy = false;
@@ -124,6 +148,7 @@
     resizeDialog(() => {
       form.classList.toggle("hidden", registering);
       registration.classList.toggle("hidden", !registering);
+      resetRequest.classList.add("hidden");
       dialog.querySelector("#loginTitle").textContent = registering ? "Criar conta" : "Entrar";
       dialog.querySelector("#authDescription").textContent = registering
         ? "O acesso será liberado após a aprovação."
@@ -139,8 +164,7 @@
     resizeDialog(() => {
       supplierField.classList.toggle("hidden", !isSupplier);
       departmentField.classList.toggle("hidden", isSupplier);
-      supplierCode.required = isSupplier;
-      if (!isSupplier) supplierCode.value = "";
+      requiredSupplierFields.forEach((field) => { field.required = isSupplier; });
     });
     updateRegisterButton();
   });
@@ -150,6 +174,42 @@
     loadDepartments();
   });
   dialog.querySelector("#showLogin").addEventListener("click", () => showForm(false));
+  dialog.querySelector("#resetBack").addEventListener("click", () => showForm(false));
+  dialog.querySelector("#showPasswordReset").addEventListener("click", () => {
+    resizeDialog(() => {
+      form.classList.add("hidden");
+      registration.classList.add("hidden");
+      resetRequest.classList.remove("hidden");
+      dialog.querySelector("#loginTitle").textContent = "Redefinir senha";
+      dialog.querySelector("#authDescription").textContent = "Informe o e-mail vinculado à sua conta.";
+      dialog.querySelector("#resetError").textContent = "";
+      dialog.querySelector("#resetStatus").textContent = "";
+      status.classList.add("hidden");
+    });
+    resetRequest.elements.email.focus();
+  });
+  resetRequest.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submit = resetRequest.querySelector('button[type="submit"]');
+    const resetError = dialog.querySelector("#resetError");
+    const resetStatus = dialog.querySelector("#resetStatus");
+    submit.disabled = true;
+    closeButton.disabled = true;
+    dialog.querySelector("#resetBack").disabled = true;
+    resetError.textContent = "";
+    resetStatus.textContent = "";
+    try {
+      const result = await window.OrderData.request("/api/password-reset/request", {
+        method: "POST", body: JSON.stringify({ email: resetRequest.elements.email.value })
+      });
+      resetStatus.textContent = result.message;
+    } catch (failure) { resetError.textContent = failure.message; }
+    finally {
+      submit.disabled = false;
+      closeButton.disabled = false;
+      dialog.querySelector("#resetBack").disabled = false;
+    }
+  });
   let next = "";
   const openLogin = (destination = "") => {
     next = destination;
@@ -160,11 +220,12 @@
     stopResize();
     form.reset();
     registration.reset();
+    resetRequest.reset();
     departmentSequence++;
     departmentReady = false;
     departmentOptions.replaceChildren();
     departmentField.classList.remove("hidden");
-    supplierCode.required = false;
+    requiredSupplierFields.forEach((field) => { field.required = false; });
     supplierField.classList.add("hidden");
     error.textContent = "";
   });
@@ -201,14 +262,24 @@
     closeButton.disabled = true;
     dialog.querySelector("#showLogin").disabled = true;
     try {
+      let registrationSupplierCode = "";
+      if (role.value === "fornecedor") {
+        registrationSupplierCode = await window.OrderData.supplierCodeFromDocument(supplierCode.value);
+      }
       await window.OrderData.request("/api/register", {
         method: "POST",
         body: JSON.stringify({
           displayName: registration.elements.displayName.value,
           username: registration.elements.username.value,
+          email: registration.elements.email.value,
           password: registration.elements.password.value,
           role: role.value,
-          supplierCode: supplierCode.value.trim(),
+          supplierCode: registrationSupplierCode,
+          ...(role.value === "fornecedor" ? { supplierContact: {
+            cep: registration.elements.supplierCep.value, number: registration.elements.supplierNumber.value,
+            address: registration.elements.supplierAddress.value, complement: registration.elements.supplierComplement.value,
+            phone: registration.elements.supplierPhone.value, email: registration.elements.supplierEmail.value
+          } } : {}),
           departmentIds: selectedDepartments
         })
       });
@@ -217,7 +288,7 @@
       departmentReady = false;
       departmentOptions.replaceChildren();
       departmentField.classList.remove("hidden");
-      supplierCode.required = false;
+      requiredSupplierFields.forEach((field) => { field.required = false; });
       supplierField.classList.add("hidden");
       showForm(false);
       resizeDialog(() => {
@@ -238,6 +309,7 @@
     submitButton.disabled = true;
     closeButton.disabled = true;
     dialog.querySelector("#showRegister").disabled = true;
+    dialog.querySelector("#showPasswordReset").disabled = true;
     error.textContent = "";
     try {
       status.textContent = "Conectando à API...";
@@ -265,13 +337,25 @@
       submitButton.disabled = false;
       closeButton.disabled = false;
       dialog.querySelector("#showRegister").disabled = false;
+      dialog.querySelector("#showPasswordReset").disabled = false;
     }
   });
   const render = () => {
     const username = sessionStorage.getItem("kova_user");
     const role = sessionStorage.getItem("kova_role");
+    document.querySelectorAll(".main-nav .nav-link").forEach((link) => {
+      if (!link.classList.contains("nav-admin-action") &&
+          !link.classList.contains("nav-import-action") &&
+          !link.classList.contains("nav-utility") &&
+          !link.classList.contains("nav-auth-action")) {
+        link.classList.add("nav-primary");
+      }
+    });
     document.querySelectorAll(".create-link").forEach((link) => link.classList.toggle("hidden", !["solicitador", "comprador", "administrador"].includes(role)));
     catalogLink.classList.toggle("hidden", !["comprador", "administrador"].includes(role) || !sessionStorage.getItem("kova_token"));
+    button.classList.add("nav-auth-action");
+    button.classList.toggle("is-danger", Boolean(username));
+    button.classList.toggle("is-login", !username);
     button.textContent = username ? "Sair" : "Entrar";
     button.title = username ? `Conectado como ${username}` : "";
     button.href = username ? "#" : "#login";

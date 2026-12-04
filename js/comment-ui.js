@@ -18,7 +18,8 @@
       const name = comment.autor_nome || comment.autor || "Usuário";
       const identity = comment.autor && comment.autor_nome && comment.autor !== comment.autor_nome
         ? `${name} (@${comment.autor})` : name;
-      const author = comment.tipo === "sistema" ? "🤖 Sistema" : `${identity} · ${roles[comment.autor_tipo] || "Perfil não informado"}`;
+      const author = comment.categoria === "fornecedor" && comment.tipo === "sistema" ? "🏭 Fornecedor"
+        : comment.tipo === "sistema" ? "🤖 Sistema" : `${identity} · ${roles[comment.autor_tipo] || "Perfil não informado"}`;
       date.textContent = `${author} · ${new Date(comment.data).toLocaleString("pt-BR")}`;
       const text = document.createElement("p");
       text.textContent = comment.texto;

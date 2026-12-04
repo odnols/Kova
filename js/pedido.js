@@ -1,12 +1,42 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const { loadOrders, request, setStatus, orderLabel, orderIdentifier, formatDate } = window.OrderData;
+  const { loadOrders, request, setStatus, orderLabel, orderIdentifier, matchesOrderIdentifier, formatDate } = window.OrderData;
   const requestedId = new URLSearchParams(location.search).get("id");
   const role = sessionStorage.getItem("kova_role");
   let order;
+  let cancellationFiles = [];
+  let exemptionFiles = [];
+  let suppliers = [];
+  let following = false;
+  let followSequence = 0;
+  let deliveryMapKey = "";
   const path = () => `/api/orders/${encodeURIComponent(order.id)}`;
   const showError = (error) => { $("detailsError").textContent = error.message; };
+  const setFollowing = (value) => {
+    following = value;
+    $("followOrder").textContent = value ? "Deixar de acompanhar" : "Acompanhar pedido";
+    $("followOrder").setAttribute("aria-pressed", String(value));
+    $("followOrder").disabled = false;
+  };
+  const refreshFollowing = async () => {
+    const sequence = ++followSequence;
+    const result = await request(`${path()}/follow`, { auth: true });
+    if (sequence === followSequence) setFollowing(result.following);
+  };
+  $("followOrder").addEventListener("click", async () => {
+    const sequence = ++followSequence;
+    $("followOrder").disabled = true;
+    try {
+      const result = await request(`${path()}/follow`, { method: "PUT", auth: true, body: JSON.stringify({ following: !following }) });
+      if (sequence === followSequence) {
+        setFollowing(result.following);
+        window.dispatchEvent(new Event("notificationchange"));
+      }
+    } catch (error) {
+      if (sequence === followSequence) { $("followOrder").disabled = false; showError(error); }
+    }
+  });
   const updateStatusFields = () => {
     const needed = $("orderStatus").value !== order.status;
     $("statusDocumentFields").classList.toggle("hidden", !needed);
@@ -14,19 +44,264 @@
     $("statusDocumentNumber").required = needed;
   };
   const render = () => {
+    if (Object.hasOwn(order, "deliveryLocation")) {
+      const mapKey = JSON.stringify(order.deliveryLocation);
+      if (deliveryMapKey !== mapKey) {
+        deliveryMapKey = mapKey;
+        window.DeliveryMap.render($("deliveryMap"), order.deliveryLocation);
+      }
+    }
     $("orderTitle").textContent = orderLabel(order);
     const url = new URL(location.href);
     url.searchParams.set("id", orderIdentifier(order));
     history.replaceState(null, "", url);
-    $("orderDescription").textContent = `${order.descricao} · ${order.fornecedor} · Prazo de entrega: ${formatDate(order.data_entrega)}${order.tenderName ? ` · Licitação: ${order.tenderName} · Departamento: ${order.departmentName}` : ""}`;
+    $("orderDescription").textContent = `${order.descricao} · ${order.origem === "dispensa" ? `Dispensa · Departamento: ${order.departmentName}` : order.fornecedor} · Prazo de entrega: ${formatDate(order.data_entrega)}${order.tenderName ? ` · Licitação: ${order.tenderName} · Departamento: ${order.departmentName}` : ""}`;
     $("deadline").value = order.data_entrega;
     $("orderStatus").value = order.status;
     $("orderStatus").querySelector('option[value="concluido"]').disabled = order.status === "pendente";
     $("statusDocumentType").value = order.tipo_documento;
     $("statusDocumentNumber").value = order.AF;
     updateStatusFields();
+    if (role === "fornecedor") {
+      $("deliverySection").classList.toggle("hidden", order.status !== "em aberto");
+      const items = $("deliveryItems");
+      items.replaceChildren();
+      order.itens.forEach((item) => {
+        const row = document.createElement("tr");
+        const description = document.createElement("td");
+        description.textContent = item.descricao;
+        const total = document.createElement("td");
+        total.textContent = `${item.quantidade}${item.quantidade_cancelada ? ` (cancelado: ${item.quantidade_cancelada})` : ""}`;
+        const quantity = document.createElement("td");
+        const input = document.createElement("input");
+        input.type = "number";
+        input.min = "0";
+        input.max = String(item.quantidade - (item.quantidade_cancelada || 0));
+        input.step = "any";
+        input.required = true;
+        input.value = String(item.quantidade_entregue);
+        input.dataset.codigo = String(item.codigo);
+        input.setAttribute("aria-label", `Quantidade entregue: ${item.descricao}`);
+        quantity.appendChild(input);
+        const cancel = document.createElement("td");
+        const remaining = item.quantidade - item.quantidade_entregue - (item.quantidade_cancelada || 0);
+        const pending = (order.cancelamentos || []).some((entry) => entry.codigo === item.codigo && entry.status === "pendente");
+        if (remaining > 1e-9 && !pending) {
+          const type = document.createElement("select");
+          type.setAttribute("aria-label", `Tipo de cancelamento: ${item.descricao}`);
+          type.append(new Option("Selecione", ""), new Option("Parcial", "parcial"), new Option("Total", "total"));
+          const amount = document.createElement("input");
+          amount.type = "number";
+          amount.min = "0.001";
+          amount.max = String(remaining);
+          amount.step = "0.001";
+          amount.placeholder = "Quantidade";
+          amount.setAttribute("aria-label", `Quantidade a cancelar: ${item.descricao}`);
+          amount.hidden = true;
+          type.addEventListener("change", () => { amount.hidden = type.value !== "parcial"; });
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "btn btn-secondary btn-small";
+          button.textContent = "Solicitar";
+          button.addEventListener("click", async () => {
+            $("detailsError").textContent = "";
+            if (!type.value || (type.value === "parcial" && (!amount.value || !amount.validity.valid))) {
+              $("detailsError").textContent = "Selecione o tipo e informe uma quantidade válida para o cancelamento parcial.";
+              return;
+            }
+            button.disabled = true;
+            try {
+              order = await request(`${path()}/cancellations`, { method: "POST", auth: true, body: JSON.stringify({
+                versao: order.versao, codigo: item.codigo, tipo: type.value,
+                ...(type.value === "parcial" ? { quantidade: Number(amount.value) } : {})
+              }) });
+              render();
+              $("detailsStatus").textContent = "Solicitação de cancelamento enviada para avaliação.";
+            } catch (error) { showError(error); }
+            finally { button.disabled = false; }
+          });
+          cancel.append(type, amount, button);
+        } else {
+          cancel.textContent = pending ? "Solicitação pendente" : "Sem quantidade disponível";
+        }
+        row.append(description, total, quantity, cancel);
+        items.appendChild(row);
+      });
+    }
+    renderCancellations();
+    if (order.origem === "dispensa") renderExemption();
+    $("publicLinkSection").classList.toggle("hidden", !order.codigo_publico);
+    if (order.codigo_publico) {
+      const link = new URL("pedidos.html", location.href);
+      link.searchParams.set("code", order.codigo_publico);
+      $("publicOrderLink").href = link.href;
+      $("publicOrderLink").textContent = link.href;
+    }
     const list = $("detailComments");
     window.CommentUI.render(list, order.comentarios, "Nenhuma mensagem registrada.");
+    refreshFollowing().catch(showError);
+  };
+  const renderExemption = () => {
+    const buyer = ["comprador", "administrador"].includes(role);
+    $("exemptionStatus").textContent = `Situação: ${order.status}`;
+    $("exemptionDecision").classList.toggle("hidden", !buyer || order.status !== "pendente");
+    $("formalizationForm").classList.toggle("hidden", !buyer || order.status !== "aprovado");
+    const files = $("exemptionFiles");
+    files.replaceChildren();
+    const labels = { termo: "Termo de referência", reserva: "Reserva orçamentária", demanda: "Formalização de demanda" };
+    for (const file of exemptionFiles) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "action-btn";
+      button.textContent = `${labels[file.type]} — ${file.filename}`;
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          const blob = await request(`/api/exemptions/${encodeURIComponent(order.id)}/documents/${encodeURIComponent(file.type)}`, { auth: true, blob: true });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = file.filename;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch (error) { showError(error); }
+        finally { button.disabled = false; }
+      });
+      files.appendChild(button);
+    }
+    const list = $("exemptionItems");
+    list.replaceChildren();
+    for (const item of order.itens) {
+      const row = document.createElement("div");
+      row.className = "cancellation-card";
+      const title = document.createElement("p");
+      title.textContent = `${item.descricao} · ${item.quantidade} ${item.unidade || ""} · preço estimado: ${window.OrderData.money(item.valor_unitario)}${item.formalizacaoId ? ` · fornecedor: ${item.supplierName} · preço final: ${window.OrderData.money(item.finalPrice)} · AF/OS: ${item.formalizacaoId}` : ""}`;
+      row.appendChild(title);
+      if (item.formalizacaoId) {
+        const link = document.createElement("a");
+        link.href = `pedido.html?id=${encodeURIComponent(item.formalizacaoIdentificador || item.formalizacaoId)}`;
+        link.textContent = "Ver AF/OS";
+        row.appendChild(link);
+      }
+      if (buyer && order.status === "aprovado" && !item.formalizacaoId) {
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.value = String(item.codigo);
+        checkbox.setAttribute("aria-label", `Selecionar ${item.descricao}`);
+        const price = document.createElement("input");
+        price.type = "number";
+        price.min = "0";
+        price.step = "0.01";
+        price.value = String(item.valor_unitario);
+        price.setAttribute("aria-label", `Preço final de ${item.descricao}`);
+        row.append(checkbox, price);
+      }
+      list.appendChild(row);
+    }
+    $("formalizationSupplier").replaceChildren(new Option("Selecione um fornecedor", ""), ...suppliers.map((supplier) => new Option(supplier.name, supplier.id)));
+  };
+  const renderCancellations = () => {
+    const list = $("cancellationsList");
+    list.replaceChildren();
+    const cancellations = order.cancelamentos || [];
+    if (!cancellations.length) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "Nenhuma solicitação de cancelamento.";
+      list.appendChild(empty);
+      return;
+    }
+    cancellations.forEach((cancellation) => {
+      const card = document.createElement("article");
+      card.className = "cancellation-card";
+      const heading = document.createElement("strong");
+      const identification = cancellation.number && cancellation.lot
+        ? `Item ${cancellation.number}, Lote ${cancellation.lot}` : `Item do pedido ${cancellation.codigo}`;
+      heading.textContent = `${identification} — ${cancellation.descricao}`;
+      const summary = document.createElement("p");
+      summary.textContent = `Cancelamento ${cancellation.tipo}: ${cancellation.quantidade} · ${cancellation.status}${cancellation.status === "aprovado" ? (cancellation.saldoDevolvido ? " · saldo devolvido" : " · saldo não devolvido") : ""}`;
+      card.append(heading, summary);
+      const files = cancellationFiles.filter((file) => file.cancellationId === cancellation.id);
+      for (const file of files) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "action-btn";
+        button.textContent = `Baixar ofício — ${file.filename}`;
+        button.addEventListener("click", async () => {
+          button.disabled = true;
+          try {
+            const blob = await request(`${path()}/cancellation-attachments/${encodeURIComponent(file.id)}`, { auth: true, blob: true });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = file.filename;
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          } catch (error) { showError(error); }
+          finally { button.disabled = false; }
+        });
+        card.appendChild(button);
+      }
+      if (role === "fornecedor") {
+        const upload = document.createElement("input");
+        upload.type = "file";
+        upload.accept = ".pdf,application/pdf";
+        upload.setAttribute("aria-label", `Ofício de cancelamento: ${cancellation.descricao}`);
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "btn btn-secondary btn-small";
+        button.textContent = "Anexar ofício";
+        button.addEventListener("click", async () => {
+          $("detailsError").textContent = "";
+          if (!upload.files.length) { $("detailsError").textContent = "Selecione um ofício em PDF."; return; }
+          button.disabled = true;
+          try {
+            const form = new FormData();
+            form.append("file", upload.files[0]);
+            await request(`${path()}/cancellations/${encodeURIComponent(cancellation.id)}/attachments`, { method: "POST", auth: true, body: form });
+            await refresh();
+            $("detailsStatus").textContent = "Ofício anexado.";
+          } catch (error) { showError(error); }
+          finally { button.disabled = false; }
+        });
+        card.append(upload, button);
+      }
+      if (["comprador", "administrador"].includes(role) && cancellation.status === "pendente") {
+        const balance = document.createElement("select");
+        balance.setAttribute("aria-label", `Devolver saldo: ${cancellation.descricao}`);
+        balance.append(new Option("Devolver saldo à licitação?", ""), new Option("Sim", "sim"), new Option("Não", "nao"));
+        if (!order.tenderId) {
+          balance.querySelector('option[value="sim"]').disabled = true;
+          balance.title = "Este pedido não está vinculado a uma licitação.";
+        }
+        const decide = async (decision, button) => {
+          $("detailsError").textContent = "";
+          if (decision === "aprovado" && !balance.value) { $("detailsError").textContent = "Informe se o saldo será devolvido à licitação."; return; }
+          button.disabled = true;
+          try {
+            order = await request(`${path()}/cancellations/${encodeURIComponent(cancellation.id)}`, {
+              method: "PATCH", auth: true, body: JSON.stringify({ versao: order.versao, decision,
+                ...(decision === "aprovado" ? { releaseBalance: balance.value === "sim" } : {}) })
+            });
+            render();
+            $("detailsStatus").textContent = `Cancelamento ${decision}.`;
+          } catch (error) { showError(error); }
+          finally { button.disabled = false; }
+        };
+        const approve = document.createElement("button");
+        approve.type = "button";
+        approve.className = "btn btn-primary btn-small";
+        approve.textContent = "Aprovar";
+        approve.addEventListener("click", () => decide("aprovado", approve));
+        const reject = document.createElement("button");
+        reject.type = "button";
+        reject.className = "btn btn-secondary btn-small";
+        reject.textContent = "Recusar";
+        reject.addEventListener("click", () => decide("recusado", reject));
+        card.append(balance, approve, reject);
+      }
+      list.appendChild(card);
+    });
   };
   const loadInvoices = async () => {
     const invoices = await request(`${path()}/invoices`, { auth: true });
@@ -62,11 +337,19 @@
   };
   const refresh = async () => {
     const orders = await loadOrders();
-    order = orders.find((candidate) => candidate.id === requestedId ||
-      (candidate.identificado && (candidate.codigos_documento || []).includes(requestedId)));
+    order = orders.find((candidate) => matchesOrderIdentifier(candidate, requestedId));
     if (!order) throw new Error("Pedido não encontrado ou acesso não autorizado.");
+    const isExemption = order.origem === "dispensa";
+    $("exemptionSection").classList.toggle("hidden", !isExemption);
+    $("statusSection").classList.toggle("hidden", isExemption || !["comprador", "administrador"].includes(role));
+    $("cancellationSection").classList.toggle("hidden", isExemption);
+    $("invoicesSection").classList.toggle("hidden", isExemption);
+    if (isExemption) {
+      exemptionFiles = await request(`/api/exemptions/${encodeURIComponent(order.id)}/documents`, { auth: true });
+      if (["comprador", "administrador"].includes(role)) suppliers = await request("/api/suppliers", { auth: true });
+    } else cancellationFiles = await request(`${path()}/cancellation-attachments`, { auth: true });
     render();
-    await loadInvoices();
+    if (!isExemption) await loadInvoices();
     $("detailsContent").classList.remove("hidden");
   };
   const submit = (formId, handler, errorId = "detailsError", statusId = "detailsStatus") => {
@@ -81,6 +364,34 @@
     });
   };
   $("orderStatus").addEventListener("change", updateStatusFields);
+  const decideExemption = async (decision) => {
+    $("detailsError").textContent = "";
+    $("approveExemption").disabled = true;
+    $("rejectExemption").disabled = true;
+    try {
+      await request(`/api/exemptions/${encodeURIComponent(order.id)}/decision`, { method: "PATCH", auth: true,
+        body: JSON.stringify({ versao: order.versao, decision }) });
+      await refresh();
+      $("detailsStatus").textContent = "Decisão registrada.";
+    } catch (error) { showError(error); }
+    finally { $("approveExemption").disabled = false; $("rejectExemption").disabled = false; }
+  };
+  $("approveExemption").addEventListener("click", () => decideExemption("aprovado"));
+  $("rejectExemption").addEventListener("click", () => decideExemption("indeferido"));
+  submit("formalizationForm", async () => {
+    const itens = [...$("exemptionItems").querySelectorAll('input[type="checkbox"]:checked')].map((checkbox) => {
+      const input = checkbox.parentElement.querySelector('input[type="number"]');
+      if (!input.value || !input.validity.valid) throw new Error("Informe um preço final válido para cada item selecionado.");
+      return { codigo: Number(checkbox.value), preco: Number(input.value) };
+    });
+    if (!itens.length) throw new Error("Selecione pelo menos um item.");
+    const child = await request(`/api/exemptions/${encodeURIComponent(order.id)}/formalizations`, {
+      method: "POST", auth: true, body: JSON.stringify({ versao: order.versao, supplierId: $("formalizationSupplier").value,
+        tipo_documento: $("formalizationType").value, AF: $("formalizationNumber").value.trim(), itens })
+    });
+    await refresh();
+    $("detailsStatus").textContent = `AF/OS gerada no pedido ${child.id} e enviada ao fornecedor.`;
+  });
   submit("statusForm", async () => {
     const status = $("orderStatus").value;
     if (status === order.status) throw new Error("Selecione um status diferente.");
@@ -93,6 +404,14 @@
     order = await request(`${path()}/deadline`, { method: "PATCH", auth: true, body: JSON.stringify({ data_entrega: $("deadline").value, versao: order.versao }) });
     render();
     $("detailsStatus").textContent = "Prazo atualizado.";
+  });
+  submit("deliveryForm", async () => {
+    const itens = [...$("deliveryItems").querySelectorAll("input")].map((input) => ({
+      codigo: Number(input.dataset.codigo), quantidade_entregue: Number(input.value)
+    }));
+    order = await request(`${path()}/delivery`, { method: "PATCH", auth: true, body: JSON.stringify({ itens, versao: order.versao }) });
+    render();
+    $("detailsStatus").textContent = "Quantidades entregues atualizadas.";
   });
   submit("commentForm", async () => {
     await request(`${path()}/comments`, { method: "POST", auth: true, body: JSON.stringify({ texto: $("message").value }) });

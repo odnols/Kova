@@ -7,7 +7,7 @@
     const nav = document.querySelector(".main-nav");
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "nav-link theme-toggle";
+    button.className = "nav-link nav-utility theme-toggle";
     const render = () => {
       const dark = root.dataset.theme === "dark";
       button.textContent = dark ? "☀ Modo claro" : "☾ Modo escuro";

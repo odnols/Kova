@@ -42,6 +42,9 @@
         <div class="order-editor">
           <div class="order-fields">
             <div class="form-grid">
+              <div id="orderOriginField" class="field"><label for="orderOrigin">Tipo de pedido</label><select id="orderOrigin">
+                  <option value="licitacao">Licitação</option><option value="dispensa">Dispensa de licitação</option>
+                </select></div>
               <div id="tenderField" class="field"><label for="orderTender">Licitação</label><select id="orderTender">
                   <option value="">Selecione uma licitação</option>
                 </select></div>
@@ -84,6 +87,11 @@
                   feriados nacionais. Você pode alterar o prazo; mudar a data do pedido recalcula a estimativa.</span>
               </div>
             </div>
+            <div id="exemptionDocuments" class="form-grid hidden">
+              <div class="field"><label for="exemptionTerm">Termo de referência (PDF)</label><input id="exemptionTerm" type="file" accept=".pdf,application/pdf"></div>
+              <div class="field"><label for="exemptionBudget">Reserva orçamentária (PDF)</label><input id="exemptionBudget" type="file" accept=".pdf,application/pdf"></div>
+              <div class="field"><label for="exemptionDemand">Formalização de demanda (PDF)</label><input id="exemptionDemand" type="file" accept=".pdf,application/pdf"></div>
+            </div>
             <p id="availabilityStatus" class="field-hint" role="status"></p>
             <div class="items-heading">
               <div>
@@ -92,6 +100,7 @@
               </div>
               <button id="addItemBtn" type="button" class="btn btn-secondary btn-small">＋ Adicionar
                 item/serviço</button>
+              <button id="createCatalogItem" type="button" class="btn btn-secondary btn-small hidden">Cadastrar novo item</button>
             </div>
             <div class="items-table-wrap">
               <table class="items-table">
@@ -139,12 +148,24 @@
             pedido</button></div>
       </form>
     </section>
+    <dialog id="catalogItemDialog" class="dialog" aria-labelledby="catalogItemTitle">
+      <div class="dialog-head"><h2 id="catalogItemTitle">Cadastrar item</h2><button id="closeCatalogItem" type="button" class="icon-btn" aria-label="Fechar">×</button></div>
+      <form id="catalogItemForm">
+        <div class="field"><label for="catalogItemName">Nome abreviado</label><input id="catalogItemName" maxlength="120" required></div>
+        <div class="field"><label for="catalogItemUnit">Unidade de medida</label><select id="catalogItemUnit" required></select></div>
+        <div class="field"><label for="catalogItemDescription">Descrição completa</label><textarea id="catalogItemDescription" maxlength="300"></textarea></div>
+        <p id="catalogItemError" class="error" role="alert"></p>
+        <div class="dialog-actions"><button class="btn btn-primary" type="submit">Cadastrar item</button></div>
+      </form>
+    </dialog>
   </main>
   <div id="toast" class="toast" role="status"></div>
   <script src="../../config/config.js"></script>
   <script src="../../js/order-data.js"></script>
   <script src="../../js/department-data.js"></script>
   <script src="../../js/auth-ui.js"></script>
+  <script src="../../js/import-ui.js"></script>
+  <script src="../../js/notifications-ui.js"></script>
   <script src="../../js/comments-drawer.js"></script>
   <script src="../../js/comment-ui.js"></script>
   <script src="../../js/create.js"></script>

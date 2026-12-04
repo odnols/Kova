@@ -33,11 +33,22 @@
         username.className = "muted";
         username.textContent = `Usuário: ${registration.username} · Perfil: ${registration.role === "fornecedor" ? "Fornecedor" : "Solicitador"}`;
         details.append(name, username);
+        const accountEmail = document.createElement("p");
+        accountEmail.className = "muted";
+        accountEmail.textContent = `E-mail da conta: ${registration.email || "não informado"}`;
+        details.appendChild(accountEmail);
         if (registration.role === "fornecedor") {
           const code = document.createElement("p");
           code.className = "muted";
-          code.textContent = `Código do fornecedor: ${registration.supplierCode}`;
+          code.textContent = registration.supplierName
+            ? `Fornecedor: ${registration.supplierName} · CPF/CNPJ: ${window.OrderData.formatTaxDocument(registration.supplierCnpj)}`
+            : `Fornecedor não cadastrado · Código: ${registration.supplierCode}`;
           details.appendChild(code);
+          if (registration.supplierContact) {
+            const contact = document.createElement("p");
+            contact.textContent = `Dados que substituirão os atuais na aprovação: ${window.OrderData.supplierContactSummary(registration.supplierContact)}`;
+            details.appendChild(contact);
+          }
         }
         let departmentOptions;
         if (registration.role === "solicitador") {
@@ -94,12 +105,78 @@
       error.textContent = failure.message;
     }
   };
+  const usersList = document.getElementById("usersList");
+  const usersError = document.getElementById("usersError");
+  const usersStatus = document.getElementById("usersStatus");
+  const loadUsers = async () => {
+    usersList.replaceChildren();
+    usersError.textContent = "";
+    if (!sessionStorage.getItem("kova_token") || !["comprador", "administrador"].includes(sessionStorage.getItem("kova_role"))) {
+      usersStatus.textContent = "Entre com uma conta de comprador para gerenciar e-mails.";
+      return;
+    }
+    usersStatus.textContent = "Carregando usuários...";
+    try {
+      const users = await request("/api/users", { auth: true });
+      if (!Array.isArray(users)) throw new Error("A API retornou uma lista de usuários inválida.");
+      usersStatus.textContent = users.length ? "" : "Nenhum usuário cadastrado.";
+      users.forEach((user) => {
+        const row = document.createElement("form");
+        row.className = "registration-row";
+        const details = document.createElement("div");
+        const name = document.createElement("strong");
+        name.textContent = `${user.displayName} (${user.username})`;
+        const info = document.createElement("p");
+        info.className = "muted";
+        info.textContent = `Perfil: ${user.role} · Situação: ${user.accountStatus}`;
+        const label = document.createElement("label");
+        label.textContent = "E-mail da conta";
+        const input = document.createElement("input");
+        input.type = "email";
+        input.value = user.email;
+        input.maxLength = 254;
+        input.required = true;
+        label.appendChild(input);
+        details.append(name, info, label);
+        const button = document.createElement("button");
+        button.className = "btn btn-secondary btn-small";
+        button.type = "submit";
+        button.textContent = "Salvar e-mail";
+        const restricted = user.role === "administrador" && sessionStorage.getItem("kova_role") !== "administrador";
+        input.disabled = restricted;
+        button.disabled = restricted;
+        if (restricted) button.title = "Somente administradores podem alterar o e-mail de um administrador.";
+        row.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          if (!window.confirm(`Alterar o e-mail da conta ${user.username}? Links de redefinição anteriores serão invalidados.`)) return;
+          button.disabled = true;
+          usersError.textContent = "";
+          usersStatus.textContent = "";
+          try {
+            const result = await request(`/api/users/${encodeURIComponent(user.username)}/email`, {
+              method: "PATCH", auth: true, body: JSON.stringify({ email: input.value })
+            });
+            input.value = result.email;
+            usersStatus.textContent = `E-mail de ${user.username} atualizado.`;
+          } catch (failure) { usersError.textContent = failure.message; }
+          finally { button.disabled = false; }
+        });
+        row.append(details, button);
+        usersList.appendChild(row);
+      });
+    } catch (failure) {
+      usersStatus.textContent = "";
+      usersError.textContent = failure.message;
+    }
+  };
   window.addEventListener("authchange", () => {
     if (!sessionStorage.getItem("kova_token")) {
       list.replaceChildren();
       status.textContent = "Sua sessão terminou. Entre novamente com uma conta de comprador.";
     }
+    loadUsers();
   });
   window.addEventListener("departmentschange", load);
   load();
+  loadUsers();
 })();
