@@ -433,7 +433,7 @@
       const row = document.createElement("div");
       row.className = "registration-row";
       const title = document.createElement("strong");
-      title.textContent = `${tender.name} (${tender.items.length} itens)${tender.incompleta ? " — aguardando limites dos departamentos" : ""}`;
+      title.textContent = `${tender.name}${tender.number ? ` — ${tender.number}` : ""} (${tender.items.length} itens)${tender.incompleta ? " — aguardando limites dos departamentos" : ""}`;
       const edit = document.createElement("button");
       edit.type = "button";
       edit.className = "btn btn-secondary btn-small";
@@ -447,7 +447,24 @@
         $("cancelTender").hidden = false;
         $("tenderName").focus();
       });
-      row.append(title, edit);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "btn btn-secondary btn-small";
+      remove.textContent = "Excluir";
+      remove.addEventListener("click", async () => {
+        if (!confirm(`Excluir a licitação ${tender.name}?`)) return;
+        edit.disabled = remove.disabled = true;
+        $("catalogError").textContent = "";
+        try {
+          await request(`/api/tenders/${encodeURIComponent(tender.id)}`, { method: "DELETE", auth: true });
+          if (editingTender === tender.id) resetTender();
+          await load();
+        } catch (error) {
+          showError(error);
+          edit.disabled = remove.disabled = false;
+        }
+      });
+      row.append(title, edit, remove);
       $("tenderList").appendChild(row);
     });
 

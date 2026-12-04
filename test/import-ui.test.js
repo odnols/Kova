@@ -8,10 +8,12 @@ const vm = require("node:vm");
 
 test("prévia permite informar marca e expiração e distingue itens desertos", async () => {
   const elements = new Map();
+  let releasePreview;
+  const pendingPreview = new Promise((resolve) => { releasePreview = resolve; });
   class Element {
     constructor() {
       this.children = []; this.dataset = {}; this.listeners = {}; this.value = "";
-      this.classList = { add() {}, toggle() {} };
+      this.classList = { add() {}, toggle(name, force) { this[name] = force; } };
     }
     set innerHTML(html) {
       for (const match of html.matchAll(/id="([^"]+)"/g)) elements.set(match[1], new Element());
@@ -45,7 +47,7 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
     addEventListener() {}, dispatchEvent() {},
     OrderData: { request: async (url, options) => {
       calls.push({ url, options });
-      return url.endsWith("/preview") ? { name: "Pregão", number: "1/2026", items: [record] }
+      return url.endsWith("/preview") ? pendingPreview
         : { suppliers: 0, units: 0, items: 0, tenderId: "t1" };
     } }
   };
@@ -53,7 +55,14 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "import-ui.js"), "utf8"), {
     document, window, URL, FormData, Event: class {}, sessionStorage: { getItem: () => "comprador" }
   });
-  await elements.get("previewImport").listeners.click();
+  const loading = elements.get("previewImport").listeners.click();
+  assert.equal(elements.get("importProgress").classList.hidden, false);
+  assert.equal(elements.get("importProgressLabel").textContent, "Gerando prévia...");
+  releasePreview({ name: "Pregão", number: "1/2026", items: [record] });
+  await loading;
+  assert.equal(elements.get("importProgress").classList.hidden, true);
+  assert.equal(elements.get("importTenderName").value, "Pregão");
+  assert.equal(elements.get("importTenderNumber").value, "1/2026");
   const row = elements.get("importRows").rows[0];
   const brand = row.querySelector('[data-field="brand"]');
   const supplier = row.querySelector('[data-field="supplierName"]');
@@ -68,6 +77,8 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
   await elements.get("importForm").listeners.submit({ preventDefault() {} });
   const body = JSON.parse(calls.find((call) => call.url === "/api/imports").options.body);
   assert.equal(body.expiresOn, "2099-12-31");
+  assert.equal(body.name, "Pregão");
+  assert.equal(body.number, "1/2026");
   assert.equal(body.items[0].brand, "Marca A");
   assert.equal(body.items[0].price, 3);
 });

@@ -29,6 +29,7 @@
       </div>
       <p id="importError" class="error" role="alert"></p>
       <p id="importStatus" class="muted" role="status"></p>
+      <div id="importProgress" class="field hidden"><label id="importProgressLabel" for="importProgressBar">Processando importação</label><progress id="importProgressBar"></progress></div>
       <div class="dialog-actions"><button id="confirmImport" class="btn btn-primary" type="submit" disabled>Confirmar importação</button></div>
     </form>`;
   document.body.appendChild(dialog);
@@ -65,8 +66,10 @@
     $("downloadImportTemplate").href = new URL(filename, templateBase).href;
     $("downloadImportTemplate").textContent = `Baixar modelo de ${label} em Excel`;
   };
-  const setBusy = (value) => {
+  const setBusy = (value, label = "") => {
     busy = value;
+    $("importProgress").classList.toggle("hidden", !value);
+    $("importProgressLabel").textContent = label;
     $("closeImport").disabled = value;
     $("previewImport").disabled = value;
     $("importType").disabled = value;
@@ -164,7 +167,7 @@
   $("previewImport").addEventListener("click", async () => {
     clearPreview();
     if (!$("importFile").files.length) { $("importError").textContent = "Selecione um arquivo para importar."; return; }
-    setBusy(true);
+    setBusy(true, "Gerando prévia...");
     try {
       const body = new FormData();
       body.append("type", $("importType").value);
@@ -189,7 +192,7 @@
       });
       return result;
     });
-    setBusy(true);
+    setBusy(true, "Importando registros...");
     try {
       const result = await window.OrderData.request("/api/imports", { method: "POST", auth: true,
         body: JSON.stringify({ type: preview.type, name: $("importTenderName").value.trim(), number: $("importTenderNumber").value.trim(),

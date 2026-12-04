@@ -107,6 +107,19 @@ async function setup(endpoint, entry, extra = {}) {
 
 const submit = async (form) => form.listeners.submit({ preventDefault() {}, target: form });
 
+test("exclusão de licitação solicita confirmação e apresenta erro de pedidos vinculados", async () => {
+  const entry = { id: "t1", name: "Pregão", number: "010/2026", items: [] };
+  const { elements, calls } = await setup("/api/tenders", entry, {
+    onDelete() { throw new Error("Não é possível excluir uma licitação que possui pedidos."); }
+  });
+  const remove = elements.get("tenderList").children[0].children[2];
+  assert.match(elements.get("tenderList").children[0].children[0].textContent, /010\/2026/);
+  await remove.listeners.click();
+  assert.ok(calls.some((call) => call.url === "/api/tenders/t1" && call.options.method === "DELETE"));
+  assert.match(elements.get("catalogError").textContent, /possui pedidos/);
+  assert.equal(remove.disabled, false);
+});
+
 test("marca do item da licitação é preenchida, enviada e restaurada na edição", async () => {
   const entry = { id: "ti1", itemId: "i1", lot: 1, number: 2, price: 3, total: 10,
     winnerMode: "item", supplierId: "s1", brand: "Marca original", allocations: [] };
