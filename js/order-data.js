@@ -120,6 +120,36 @@
     }
     return response.status === 204 ? null : options.blob ? response.blob() : response.json();
   };
+  const waitForApi = async () => {
+    if (!window.API_BASE_URL) throw new Error("Configure o endereço da API em config/config.js.");
+    const deadline = Date.now() + 30000;
+    let networkFailure = false;
+    while (Date.now() < deadline) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), Math.min(5000, deadline - Date.now()));
+      let response;
+      try {
+        response = await fetch(`${window.API_BASE_URL}/api/health`, { cache: "no-store", signal: controller.signal });
+      } catch (error) {
+        networkFailure = true;
+      } finally {
+        clearTimeout(timeout);
+      }
+      if (response?.ok) {
+        const result = await response.json().catch(() => null);
+        if (result?.ready === true) return;
+        throw new Error("A API retornou uma resposta de inicialização inválida.");
+      }
+      if (response && ![502, 503, 504].includes(response.status)) {
+        throw new Error(`Não foi possível verificar a API (HTTP ${response.status}).`);
+      }
+      if (response) networkFailure = false;
+      const remaining = deadline - Date.now();
+      if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, Math.min(1000, remaining)));
+    }
+    if (networkFailure) throw new Error("Não foi possível conectar à API. Verifique a conexão e o endereço configurado.");
+    throw new Error("A API ainda não está disponível. Tente novamente em instantes.");
+  };
   const loadOrders = async (code = "") => {
     const data = await request(`/api/orders${code ? `?code=${encodeURIComponent(code)}` : ""}`, { auth: "optional" });
     if (!Array.isArray(data)) throw new Error("A API retornou uma lista de pedidos inválida.");
@@ -139,5 +169,5 @@
   const setStatus = async (order, status, document = {}) => normalizeOrder(await request(`/api/orders/${encodeURIComponent(order.id)}/status`, {
     method: "PATCH", auth: true, body: JSON.stringify({ ...document, status, versao: order.versao })
   }));
-  window.OrderData = Object.freeze({ money, formatDate, normalizeOrder, loadOrders, saveOrder, setStatus, orderLabel, orderIdentifier, request, supplierCodeFromDocument, supplierKey, normalizeTaxDocument });
+  window.OrderData = Object.freeze({ money, formatDate, normalizeOrder, loadOrders, saveOrder, setStatus, orderLabel, orderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument });
 })();

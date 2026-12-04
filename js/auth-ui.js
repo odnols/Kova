@@ -240,6 +240,10 @@
     dialog.querySelector("#showRegister").disabled = true;
     error.textContent = "";
     try {
+      status.textContent = "Conectando à API...";
+      status.classList.remove("hidden");
+      await window.OrderData.waitForApi();
+      status.classList.add("hidden");
       const result = await window.OrderData.request("/api/login", {
         method: "POST",
         body: JSON.stringify({ username: form.elements.username.value, password: form.elements.password.value })
@@ -255,6 +259,7 @@
         location.replace(url.href);
       }
     } catch (failure) {
+      status.classList.add("hidden");
       error.textContent = failure.message;
     } finally {
       submitButton.disabled = false;

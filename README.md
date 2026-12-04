@@ -24,6 +24,7 @@ Site estático com API Node.js e MongoDB. O GitHub Pages hospeda somente o site;
 Um administrador cria as contas de comprador no projeto `KovAPI`, conforme as instruções de seu README. Novos solicitadores e fornecedores podem solicitar uma conta na janela de login; ela só permite acesso após aprovação de um administrador em **Cadastros**.
 
 Use **Entrar** para abrir a janela de login sobre a página atual.
+Ao entrar, o site aguarda até 30 segundos pela inicialização da API antes de enviar as credenciais. A API atualizada deve ser publicada antes do site.
 Use **Modo escuro** na navegação para alternar o tema; a preferência fica salva no navegador.
 
 O administrador deve verificar a identidade e, para fornecedores, o vínculo com o código informado por um canal confiável antes de aprovar: conhecer o código não comprova a identidade. Cadastros recusados não permitem acesso e devem ser tratados pelo administrador da API.
