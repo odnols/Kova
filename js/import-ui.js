@@ -153,7 +153,7 @@
     });
     $("importRows").replaceChildren(...rows);
     $("importHint").textContent = type === "pregoes"
-      ? `${records.length} itens. Deixe fornecedor e CPF/CNPJ vazios para itens desertos. Distribua os limites dos itens com vencedor nos cadastros.`
+      ? `${records.length} itens. Deixe fornecedor e CPF/CNPJ vazios para itens desertos. O saldo será compartilhado entre os departamentos.`
       : `${records.length} registros. Para informar contatos, preencha endereço, telefone e e-mail. Cadastros existentes não serão alterados.`;
     if (type === "itens") $("importHint").textContent = `${records.length} registros. Unidades ainda não cadastradas serão criadas.`;
     $("importPreview").classList.remove("hidden");
@@ -198,7 +198,7 @@
         body: JSON.stringify({ type: preview.type, name: $("importTenderName").value.trim(), number: $("importTenderNumber").value.trim(),
           expiresOn: $("importExpiration").value, items }) });
       preview = null;
-      $("importStatus").textContent = `Importação concluída: ${result.suppliers} fornecedor(es), ${result.units} unidade(s) e ${result.items} item(ns) criado(s).${result.tenderId ? ` Pregão criado; distribua os limites nos cadastros.` : ""}`;
+      $("importStatus").textContent = `Importação concluída: ${result.suppliers} fornecedor(es), ${result.units} unidade(s) e ${result.items} item(ns) criado(s).${result.tenderId ? " Pregão criado com saldo de uso geral." : ""}`;
       window.dispatchEvent(new Event("catalogimport"));
     } catch (error) { $("importError").textContent = error.message; }
     finally { setBusy(false); }

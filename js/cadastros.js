@@ -201,6 +201,10 @@
       if (department) addAllocation(department, allocation.limit);
     });
     const departmentSearch = searchChoice("Pesquisar departamento", () => departments, null, (department) => addAllocation(department));
+    const allocations = document.createElement("div");
+    allocations.className = "tender-allocations";
+    allocations.hidden = !$("tenderLimitsByDepartment").checked;
+    allocations.append(allocationHeading, departmentSearch.container, allocationList);
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "btn btn-secondary btn-small";
@@ -209,13 +213,14 @@
     const fields = document.createElement("div");
     fields.className = "form-grid";
     fields.append(product.container, totalLabel, lot, number, brand, winner, supplier.container, price);
-    section.append(fields, allocationHeading, departmentSearch.container, allocationList, remove);
+    section.append(fields, allocations, remove);
     $("tenderItems").appendChild(section);
   };
 
   const resetTender = () => {
     editingTender = "";
     $("tenderForm").reset();
+    $("tenderLimitsByDepartment").checked = false;
     $("tenderItems").replaceChildren();
     $("cancelTender").hidden = true;
     addTenderItem();
@@ -447,6 +452,7 @@
         editingTender = tender.id;
         $("tenderName").value = tender.name;
         $("tenderExpiresOn").value = tender.expiresOn || "";
+        $("tenderLimitsByDepartment").checked = tender.limitsByDepartment === true;
         $("tenderItems").replaceChildren();
         tender.items.forEach(addTenderItem);
         $("cancelTender").hidden = false;
@@ -771,13 +777,14 @@
           brand: section.querySelector(".tender-brand").value.trim(),
           price: price === "" ? null : Number(price),
           total: Number(section.querySelector(".tender-total").value),
-          allocations: [...section.querySelectorAll(".tender-allocation")].filter((input) => input.value).map((input) => ({
+          allocations: !$("tenderLimitsByDepartment").checked ? [] : [...section.querySelectorAll(".tender-allocation")].filter((input) => input.value).map((input) => ({
             departmentId: input.dataset.departmentId, limit: Number(input.value)
           }))
         };
       });
       await send(editingTender ? `/api/tenders/${encodeURIComponent(editingTender)}` : "/api/tenders", editingTender ? "PUT" : "POST", {
-        name: $("tenderName").value, expiresOn: $("tenderExpiresOn").value, items: entries
+        name: $("tenderName").value, expiresOn: $("tenderExpiresOn").value,
+        limitsByDepartment: $("tenderLimitsByDepartment").checked, items: entries
       });
       await load();
       resetTender();
@@ -786,6 +793,11 @@
   });
 
   $("addTenderItem").addEventListener("click", () => addTenderItem());
+  $("tenderLimitsByDepartment").addEventListener("change", () => {
+    $("tenderItems").querySelectorAll(".tender-allocations").forEach((section) => {
+      section.hidden = !$("tenderLimitsByDepartment").checked;
+    });
+  });
   $("cancelTender").addEventListener("click", resetTender);
 
   window.addEventListener("departmentschange", () => {

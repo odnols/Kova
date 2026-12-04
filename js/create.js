@@ -316,7 +316,7 @@
       const result = await request(`/api/tenders/${encodeURIComponent(tenderId)}/availability?departmentId=${encodeURIComponent(departmentId)}`, { auth: true });
       if (sequence !== availabilitySequence) return;
       availableItems = result;
-      $("availabilityStatus").textContent = result.length ? "Pesquise e adicione os itens. O saldo é conferido novamente ao salvar." : "Não há itens com limite para este departamento.";
+      $("availabilityStatus").textContent = result.length ? "Pesquise e adicione os itens. O saldo é conferido novamente ao salvar." : "Não há itens disponíveis para este departamento.";
       if (editingOrder) {
         setFormOrder(editingOrder);
         if (editingOrder.itens.some((item) => !result.some((candidate) => candidate.id === (item.tenderItemId || item.catalogItemId)))) {

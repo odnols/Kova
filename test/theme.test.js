@@ -1,0 +1,43 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+test("ícone de tema mantém identificação acessível e alterna a preferência", () => {
+  const root = { dataset: {} };
+  const stored = {};
+  const button = {
+    attributes: {},
+    setAttribute(name, value) { this.attributes[name] = value; },
+    addEventListener(name, callback) { this[name] = callback; }
+  };
+  const document = {
+    documentElement: root,
+    readyState: "complete",
+    querySelector() { return { appendChild() {} }; },
+    createElement() { return button; }
+  };
+  const localStorage = {
+    getItem(key) { return stored[key]; },
+    setItem(key, value) { stored[key] = value; }
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "theme.js"), "utf8"), { document, localStorage });
+  assert.equal(button.attributes["aria-label"], "Modo escuro");
+  assert.equal(button.attributes["aria-pressed"], "false");
+  assert.equal(button.title, "Ativar modo escuro");
+  const lightIcon = button.innerHTML;
+  assert.match(lightIcon, /<svg/);
+  button.click();
+  assert.equal(root.dataset.theme, "dark");
+  assert.equal(stored.kova_theme, "dark");
+  assert.equal(button.attributes["aria-pressed"], "true");
+  assert.equal(button.title, "Ativar modo claro");
+  assert.notEqual(button.innerHTML, lightIcon);
+  button.click();
+  assert.equal(root.dataset.theme, "light");
+  assert.equal(stored.kova_theme, "light");
+  assert.equal(button.attributes["aria-pressed"], "false");
+});

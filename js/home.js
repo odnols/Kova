@@ -69,8 +69,10 @@
         const table = makeElement("table", undefined, "items-table");
         const head = document.createElement("thead");
         const headRow = document.createElement("tr");
-        ["Lote / item", "Descrição", "Unidade", "Quantidade licitada", "Valor unitário", "Valor total"].forEach((label) => {
-          headRow.appendChild(makeElement("th", label));
+        ["Lote / item", "Descrição", "", "Unidade", "Quantidade licitada", "Valor unitário", "Valor total"].forEach((label, index) => {
+          const heading = makeElement("th", label, index === 2 ? "tender-info-column" : "");
+          if (index === 2) heading.setAttribute("aria-label", "Descrição completa");
+          headRow.appendChild(heading);
         });
         head.appendChild(headRow);
         const body = document.createElement("tbody");
@@ -83,14 +85,15 @@
             price === null ? "—" : window.OrderData.money(price),
             price === null || quantity === null ? "—" : window.OrderData.money(price * quantity)];
           row.appendChild(makeElement("td", values[0]));
-          const description = makeElement("td");
-          description.appendChild(makeElement("span", item.description || "—"));
-          const info = makeElement("button", "(i)", "tender-description-info");
+          row.appendChild(makeElement("td", item.description || "—"));
+          const infoCell = makeElement("td", undefined, "tender-info-column");
+          const info = makeElement("button", undefined, "tender-description-info");
           info.type = "button";
+          info.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>';
           info.title = item.fullDescription || item.description || "Descrição completa indisponível.";
           info.setAttribute("aria-label", `Descrição completa: ${info.title}`);
-          description.appendChild(info);
-          row.appendChild(description);
+          infoCell.appendChild(info);
+          row.appendChild(infoCell);
           values.slice(1).forEach((value) => row.appendChild(makeElement("td", value)));
           body.appendChild(row);
         });

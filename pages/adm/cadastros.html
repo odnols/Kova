@@ -9,6 +9,7 @@
   <title>Kovarex - Cadastros</title>
   <script src="../../js/theme.js"></script>
   <script src="../../js/motion.js" defer></script>
+  <script src="../../js/topbar.js" defer></script>
   <link rel="stylesheet" href="../../css/style.css">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
@@ -18,7 +19,7 @@
 
 <body>
   <header class="topbar">
-    <a class="brand" href="../../index.html"><span class="brand-mark">K</span><span>Kovarex</span></a>
+    <a class="brand" href="../../index.html" aria-label="Kovarex - Início"><span class="brand-mark" aria-hidden="true">K</span></a>
     <nav class="main-nav" aria-label="Navegação principal">
       <a class="nav-link" href="../../index.html">Início</a>
       <a class="nav-link" href="../pedidos/pedidos.html">Consultar pedidos</a>
@@ -54,11 +55,13 @@
       <section id="tab-tenders">
         <div class="panel">
           <h2>Licitações</h2>
-          <p class="muted">Informe o total de cada item e os limites individuais dos departamentos.</p>
+          <p class="muted">Informe o total de cada item. Por padrão, os departamentos compartilham o saldo da licitação.</p>
           <form id="tenderForm">
             <div class="field"><label for="tenderName">Identificação da licitação</label><input id="tenderName"
                 minlength="2" maxlength="120" required></div>
             <div class="field"><label for="tenderExpiresOn">Data de expiração</label><input id="tenderExpiresOn" type="date" required></div>
+            <label class="tender-limit-toggle"><input id="tenderLimitsByDepartment" type="checkbox"> Definir limites por departamento</label>
+            <p class="field-hint">Ao ativar, informe os departamentos e seus limites em cada item com vencedor.</p>
             <div id="tenderItems"></div>
             <div class="dialog-actions">
               <button type="button" id="addTenderItem" class="btn btn-secondary">Adicionar item</button>

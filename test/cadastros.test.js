@@ -16,6 +16,7 @@ class Element {
     this.value = "";
     this.textContent = "";
     this.hidden = false;
+    this.checked = false;
   }
   append(...children) { this.children.push(...children); }
   appendChild(child) { this.append(child); }
@@ -142,6 +143,51 @@ test("marca do item da licitação é preenchida, enviada e restaurada na ediç�
   assert.equal(JSON.parse(update.options.body).expiresOn, "2099-12-31");
 });
 
+test("limites por departamento começam desativados e aparecem apenas quando ativados", async () => {
+  const entry = { id: "ti1", itemId: "i1", lot: 1, number: 2, price: 3, total: 10,
+    winnerMode: "item", supplierId: "s1", brand: "Marca", allocations: [{ departmentId: "d1", limit: 6 }] };
+  const { elements, calls } = await setup("", null, { departments: [{ id: "d1", name: "Saúde" }], data: {
+    "/api/tenders": [{ id: "t1", name: "Pregão", expiresOn: "2099-12-31", items: [entry] }],
+    "/api/catalog-items": [{ id: "i1", name: "Produto", unitId: "u1", unit: "un" }],
+    "/api/suppliers": [{ id: "s1", name: "Fornecedor", cnpj: "12345678000190" }]
+  } });
+  const toggle = elements.get("tenderLimitsByDepartment");
+  assert.equal(Boolean(toggle.checked), false);
+  assert.equal(elements.get("tenderItems").children[0].querySelector(".tender-allocations").hidden, true);
+  elements.get("tenderList").children[0].children[1].listeners.click();
+  const item = elements.get("tenderItems").children[0];
+  assert.equal(item.querySelector(".tender-allocations").hidden, true);
+  assert.equal(item.querySelector(".tender-allocation").value, "6");
+  toggle.checked = true;
+  toggle.listeners.change();
+  assert.equal(item.querySelector(".tender-allocations").hidden, false);
+  await submit(elements.get("tenderForm"));
+  const body = JSON.parse(calls.find((call) => call.url === "/api/tenders/t1" && call.options.method === "PUT").options.body);
+  assert.equal(body.limitsByDepartment, true);
+  assert.deepEqual(body.items[0].allocations, [{ departmentId: "d1", limit: 6 }]);
+  assert.equal(toggle.checked, false);
+});
+
+test("salvar em uso geral não envia os limites ocultos", async () => {
+  const entry = { id: "ti1", itemId: "i1", lot: 1, number: 2, price: 3, total: 10,
+    winnerMode: "item", supplierId: "s1", brand: "Marca", allocations: [{ departmentId: "d1", limit: 6 }] };
+  const { elements, calls } = await setup("", null, { departments: [{ id: "d1", name: "Saúde" }], data: {
+    "/api/tenders": [{ id: "t1", name: "Pregão", expiresOn: "2099-12-31", limitsByDepartment: true, items: [entry] }],
+    "/api/catalog-items": [{ id: "i1", name: "Produto", unitId: "u1", unit: "un" }],
+    "/api/suppliers": [{ id: "s1", name: "Fornecedor", cnpj: "12345678000190" }]
+  } });
+  elements.get("tenderList").children[0].children[1].listeners.click();
+  const toggle = elements.get("tenderLimitsByDepartment");
+  assert.equal(toggle.checked, true);
+  toggle.checked = false;
+  toggle.listeners.change();
+  assert.equal(elements.get("tenderItems").children[0].querySelector(".tender-allocations").hidden, true);
+  await submit(elements.get("tenderForm"));
+  const body = JSON.parse(calls.find((call) => call.url === "/api/tenders/t1" && call.options.method === "PUT").options.body);
+  assert.equal(body.limitsByDepartment, false);
+  assert.deepEqual(body.items[0].allocations, []);
+});
+
 test("item sem fornecedor é enviado como deserto sem exigir marca ou preço", async () => {
   const { elements, calls } = await setup("", null);
   const item = elements.get("tenderItems").children[0];
@@ -152,7 +198,9 @@ test("item sem fornecedor é enviado como deserto sem exigir marca ou preço", a
   elements.get("tenderExpiresOn").value = "2099-12-31";
   await submit(elements.get("tenderForm"));
   const created = calls.find((call) => call.url === "/api/tenders" && call.options.method === "POST");
-  const entry = JSON.parse(created.options.body).items[0];
+  const body = JSON.parse(created.options.body);
+  assert.equal(body.limitsByDepartment, false);
+  const entry = body.items[0];
   assert.equal(entry.supplierId, "");
   assert.equal(entry.brand, "");
   assert.equal(entry.price, null);
@@ -185,8 +233,10 @@ test("cadastros recém-salvos são pesquisáveis na licitação sem perder o for
   assert.equal(elements.get("tenderName").value, "Pregão em andamento");
   assert.equal(elements.get("tenderItems").children[0], section);
   assert.equal(section.querySelector(".tender-brand").value, "Marca preservada");
+  elements.get("tenderLimitsByDepartment").checked = true;
+  elements.get("tenderLimitsByDepartment").listeners.change();
   const fields = section.children[0];
-  const choices = [fields.children[0], fields.children[6], section.children[2]];
+  const choices = [fields.children[0], fields.children[6], section.querySelector(".tender-allocations").children[1]];
   for (const [container, query, id] of [[choices[0], "papel", "i1"], [choices[1], "fornecedor", "s1"], [choices[2], "departamento", "d1"]]) {
     const input = container.children[0].children[0];
     input.value = query;

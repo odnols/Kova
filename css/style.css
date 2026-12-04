@@ -27,20 +27,60 @@ body {
 }
 
 .topbar {
-    height: 70px;
+    position: relative;
+    min-height: 70px;
     background: var(--navy);
     color: #fff;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
     padding: 0 max(calc((100vw - 1180px)/2), 24px);
     box-shadow: 0 3px 14px #10182718
+}
+
+.topbar.topbar-fixed {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 30;
+    min-height: 54px
+}
+
+.topbar-fixed .nav-link {
+    padding: 6px 9px
+}
+
+.back-to-top-tab {
+    position: absolute;
+    top: 100%;
+    right: 24px;
+    overflow: hidden;
+    visibility: hidden
+}
+
+.btn.back-to-top {
+    display: block;
+    border-radius: 0 0 9px 9px;
+    padding: 9px 14px;
+    transform: translateY(-100%);
+    transition: none
+}
+
+.topbar-fixed .back-to-top-tab {
+    visibility: visible
+}
+
+.topbar-fixed .back-to-top,
+.topbar-fixed .back-to-top:hover {
+    transform: translateY(0)
 }
 
 .brand {
     display: flex;
     align-items: center;
-    gap: 11px;
+    flex-shrink: 0;
     color: #fff;
     text-decoration: none;
     font: 800 19px Manrope, sans-serif;
@@ -57,15 +97,18 @@ body {
     color: white
 }
 
-.brand-muted {
-    color: #9ba7bc;
-    font-weight: 500
-}
-
 .main-nav {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    min-width: 0;
     gap: 8px
+}
+
+.main-nav > .nav-link {
+    flex-shrink: 0;
+    white-space: nowrap
 }
 
 .main-nav .nav-primary {
@@ -150,6 +193,13 @@ body {
 .theme-toggle:focus-visible {
     outline: 2px solid #a9bdff;
     outline-offset: 2px
+}
+
+.theme-switch {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px
 }
 
 .nav-link:hover,
@@ -882,6 +932,13 @@ input {
     width: min(1100px, calc(100% - 28px))
 }
 
+.tender-limit-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px
+}
+
 .tender-items-group {
     margin-top: 20px
 }
@@ -894,14 +951,26 @@ input {
     min-width: 700px
 }
 
+.tender-items-group .tender-info-column {
+    width: 42px;
+    text-align: center
+}
+
 .tender-description-info {
-    margin-left: 6px;
-    padding: 0 2px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
     border: 0;
     background: transparent;
     color: var(--blue);
-    font-weight: 700;
     cursor: help
+}
+
+[data-theme="dark"] .tender-description-info {
+    color: #b1c6ff
 }
 
 .tender-items-total {
@@ -1652,6 +1721,10 @@ input {
         transition: background-color .25s ease, color .25s ease, box-shadow .25s ease, transform .15s ease, filter .15s ease
     }
 
+    .btn.back-to-top {
+        transition: transform .25s ease, background-color .25s ease, color .25s ease
+    }
+
     .login-dialog.dialog-resizing {
         transition: height .3s ease, background-color .25s ease, color .25s ease, box-shadow .25s ease
     }
@@ -1726,15 +1799,27 @@ input {
 
     .topbar {
         min-height: 70px;
+        padding: 12px 16px
+    }
+
+    .topbar.topbar-fixed {
+        min-height: 0;
         height: auto;
-        padding: 12px 16px;
-        flex-wrap: wrap;
-        gap: 8px
+        padding: 6px 16px;
+        gap: 4px
+    }
+
+    .topbar-fixed .nav-link {
+        padding: 5px 6px;
+        font-size: 10px
+    }
+
+    .back-to-top-tab {
+        right: 16px
     }
 
     .main-nav {
-        gap: 0;
-        flex-wrap: wrap
+        gap: 0
     }
 
     .nav-link {
