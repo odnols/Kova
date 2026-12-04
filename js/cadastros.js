@@ -28,7 +28,12 @@
     });
   };
   document.querySelectorAll("[data-tab]").forEach((button) => button.addEventListener("click", () => showTab(button.dataset.tab)));
-  showTab("tenders");
+  
+  // Verificar parâmetro ?tab na URL
+  const urlParams = new URLSearchParams(window.location.search);
+  const tabParam = urlParams.get("tab");
+  if (tabParam) showTab(tabParam);
+  else showTab("tenders");
 
   $("searchCatalog").addEventListener("input", (e) => {
     const query = e.target.value.trim();
