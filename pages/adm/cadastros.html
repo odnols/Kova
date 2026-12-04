@@ -4,18 +4,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" href="../../img/logo.png">
   <meta name="theme-color" content="#101827">
-  <title>Cadastros - Pedidos</title>
+  <title>Kovarex - Cadastros</title>
   <script src="../../js/theme.js"></script>
   <script src="../../js/motion.js" defer></script>
   <link rel="stylesheet" href="../../css/style.css">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-WBkoXxTeyMzxFvucerdX2k47Ae8pLWqQ08ItNpWCpg=" crossorigin=""/>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-00V5yrIniDQQRBsCRR5rBuWDMy0ecMVnkV2BzH6nMQ=" crossorigin=""></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-WBkoXxTeyMzxFvucerdX2k47Ae8pLWqQ08ItNpWCpg=" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-00V5yrIniDQQRBsCRR5rBuWDMy0ecMVnkV2BzH6nMQ=" crossorigin=""></script>
 </head>
 
 <body>
   <header class="topbar">
-    <a class="brand" href="../../index.html"><span class="brand-mark">P</span><span>Pedidos</span></a>
+    <a class="brand" href="../../index.html"><span class="brand-mark">K</span><span>Kovarex</span></a>
     <nav class="main-nav" aria-label="Navegação principal">
       <a class="nav-link" href="../../index.html">Início</a>
       <a class="nav-link" href="../pedidos/pedidos.html">Consultar pedidos</a>
@@ -35,7 +38,8 @@
     <div id="catalogPanel" hidden>
       <div class="field" style="margin-bottom: 20px;">
         <label for="searchCatalog">Pesquisar</label>
-        <input id="searchCatalog" type="text" placeholder="Busque em itens, unidades, licitações, departamentos e usuários...">
+        <input id="searchCatalog" type="text"
+          placeholder="Busque em itens, unidades, licitações, departamentos e usuários...">
       </div>
       <nav class="admin-tabs" aria-label="Guias de cadastros">
         <button type="button" class="btn btn-secondary" data-tab="tenders">Licitações</button>
@@ -67,9 +71,10 @@
         <form id="itemForm" class="department-form">
           <div class="field"><label for="itemName">Descrição</label><input id="itemName" minlength="2" maxlength="120"
               required></div>
-          <div class="field"><label for="itemAbbreviation">Nome Abreviado</label><input id="itemAbbreviation" minlength="1"
-              maxlength="20"></div>
-          <div class="field"><label for="itemDescription">Descrição completa</label><textarea id="itemDescription" maxlength="300" rows="2"></textarea></div>
+          <div class="field"><label for="itemAbbreviation">Nome Abreviado</label><input id="itemAbbreviation"
+              minlength="1" maxlength="20"></div>
+          <div class="field"><label for="itemDescription">Descrição completa</label><textarea id="itemDescription"
+              maxlength="300" rows="2"></textarea></div>
           <div class="field"><label for="itemUnit">Unidade de medida</label><select id="itemUnit" required></select>
           </div>
           <button class="btn btn-primary btn-small" type="submit">Adicionar</button>
@@ -82,9 +87,10 @@
         <form id="unitForm" class="department-form">
           <div class="field"><label for="unitName">Nome ou sigla</label><input id="unitName" minlength="1"
               maxlength="120" required></div>
-          <div class="field"><label for="unitAbbreviation">Nome Abreviado</label><input id="unitAbbreviation" minlength="1"
-              maxlength="20"></div>
-          <div class="field"><label for="unitDescription">Descrição</label><textarea id="unitDescription" maxlength="300" rows="2"></textarea></div>
+          <div class="field"><label for="unitAbbreviation">Nome Abreviado</label><input id="unitAbbreviation"
+              minlength="1" maxlength="20"></div>
+          <div class="field"><label for="unitDescription">Descrição</label><textarea id="unitDescription"
+              maxlength="300" rows="2"></textarea></div>
           <button class="btn btn-primary btn-small" type="submit">Adicionar</button>
         </form>
         <p id="unitStatus" class="muted" role="status"></p>
@@ -97,7 +103,8 @@
           <form id="departmentForm" class="department-form">
             <div class="field"><label for="departmentName">Nome do departamento</label><input id="departmentName"
                 minlength="2" maxlength="120" required></div>
-            <div class="field"><label for="departmentColor">Cor de destaque</label><input id="departmentColor" type="color"></div>
+            <div class="field"><label for="departmentColor">Cor de destaque</label><input id="departmentColor"
+                type="color"></div>
             <button id="saveDepartment" class="btn btn-primary btn-small" type="submit">Adicionar</button>
             <button id="cancelDepartment" class="btn btn-secondary btn-small hidden" type="button">Cancelar
               edição</button>
@@ -110,13 +117,18 @@
       <section id="tab-locations" class="panel" hidden>
         <h2>Locais de entrega</h2>
         <form id="locationForm" class="department-form">
-          <div class="field"><label for="locationCEP">CEP</label><input id="locationCEP" placeholder="00000-000" maxlength="9" required></div>
-          <div class="field"><label for="locationNumber">Número</label><input id="locationNumber" type="number" min="0" required></div>
-          <div class="field"><label for="locationComplement">Complemento</label><input id="locationComplement" maxlength="120"></div>
+          <div class="field"><label for="locationCEP">CEP</label><input id="locationCEP" placeholder="00000-000"
+              maxlength="9" required></div>
+          <div class="field"><label for="locationNumber">Número</label><input id="locationNumber" type="number" min="0"
+              required></div>
+          <div class="field"><label for="locationComplement">Complemento</label><input id="locationComplement"
+              maxlength="120"></div>
           <button class="btn btn-secondary btn-small" type="button" id="searchLocationBtn">Buscar</button>
-          <div id="locationAddressInfo" style="display: none; margin-top: 12px; padding: 12px; background: var(--bg-secondary); border-radius: 4px;">
+          <div id="locationAddressInfo"
+            style="display: none; margin-top: 12px; padding: 12px; background: var(--bg-secondary); border-radius: 4px;">
             <p id="locationAddressDisplay"></p>
-            <button class="btn btn-primary btn-small" type="submit" id="confirmLocationBtn">Confirmar e Adicionar</button>
+            <button class="btn btn-primary btn-small" type="submit" id="confirmLocationBtn">Confirmar e
+              Adicionar</button>
           </div>
         </form>
         <p id="locationStatus" class="muted" role="status"></p>

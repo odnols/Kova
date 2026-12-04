@@ -4,7 +4,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Detalhes do pedido</title>
+  <link rel="icon" type="image/png" href="../../img/logo.png">
+  <title>Kovarex -Detalhes do pedido</title>
   <script src="../../js/theme.js"></script>
   <script src="../../js/motion.js" defer></script>
   <link rel="stylesheet" href="../../css/style.css">
@@ -12,7 +13,7 @@
 
 <body>
   <header class="topbar">
-    <a class="brand" href="../../index.html"><span class="brand-mark">P</span><span>Pedidos</span></a>
+    <a class="brand" href="../../index.html"><span class="brand-mark">K</span><span>Kovarex</span></a>
     <nav class="main-nav" aria-label="Navegação principal">
       <a class="nav-link" href="../../index.html">Início</a>
       <a class="nav-link" href="pedidos.html">Consultar pedidos</a>
@@ -35,13 +36,19 @@
         <h2>Status do pedido</h2>
         <form id="statusForm">
           <div class="field"><label for="orderStatus">Status</label><select id="orderStatus">
-              <option value="pendente" disabled>Pendente</option><option value="em aberto">Em aberto</option><option value="concluido">Concluído</option>
+              <option value="pendente" disabled>Pendente</option>
+              <option value="em aberto">Em aberto</option>
+              <option value="concluido">Concluído</option>
             </select></div>
           <div id="statusDocumentFields" class="hidden">
             <div class="field"><label for="statusDocumentType">Tipo de documento</label><select id="statusDocumentType">
-                <option value="">Selecione AF ou OS</option><option value="AF">AF - materiais</option><option value="OS">OS - serviços</option>
+                <option value="">Selecione AF ou OS</option>
+                <option value="AF">AF - materiais</option>
+                <option value="OS">OS - serviços</option>
               </select></div>
-            <div class="field"><label for="statusDocumentNumber">Número da AF/OS</label><input id="statusDocumentNumber" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80"><span class="field-hint">Somente dígitos; o ano é o da data do pedido.</span></div>
+            <div class="field"><label for="statusDocumentNumber">Número da AF/OS</label><input id="statusDocumentNumber"
+                type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80"><span class="field-hint">Somente
+                dígitos; o ano é o da data do pedido.</span></div>
           </div>
           <div class="dialog-actions"><button class="btn btn-primary" type="submit">Atualizar status</button></div>
         </form>
@@ -53,7 +60,8 @@
           <div class="dialog-actions"><button class="btn btn-primary" type="submit">Atualizar prazo</button></div>
         </form>
       </section>
-      <button id="openComments" type="button" class="btn btn-primary comments-trigger" aria-controls="commentsDrawer" aria-expanded="false">Comentários</button>
+      <button id="openComments" type="button" class="btn btn-primary comments-trigger" aria-controls="commentsDrawer"
+        aria-expanded="false">Comentários</button>
       <dialog id="commentsDrawer" class="dialog comments-drawer" aria-labelledby="commentsTitle">
         <div class="dialog-head">
           <h2 id="commentsTitle">Comentários</h2>
@@ -72,8 +80,10 @@
         <h2>Notas fiscais</h2>
         <ul id="invoicesList"></ul>
         <form id="invoiceForm" class="hidden">
-          <div class="field"><label for="invoiceNumber">Número da nota fiscal</label><input id="invoiceNumber" type="text" maxlength="50" required></div>
-          <label for="invoice">Adicionar nota fiscal (PDF ou XML, até 5 MB)</label><input id="invoice" type="file" accept=".pdf,.xml" required>
+          <div class="field"><label for="invoiceNumber">Número da nota fiscal</label><input id="invoiceNumber"
+              type="text" maxlength="50" required></div>
+          <label for="invoice">Adicionar nota fiscal (PDF ou XML, até 5 MB)</label><input id="invoice" type="file"
+            accept=".pdf,.xml" required>
           <div class="dialog-actions"><button class="btn btn-primary" type="submit">Enviar nota</button></div>
         </form>
       </section>

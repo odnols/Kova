@@ -4,8 +4,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" href="../../img/logo.png">
   <meta name="theme-color" content="#101827">
-  <title>Criar pedido</title>
+  <title>Kovarex - Novo pedido</title>
   <script src="../../js/theme.js"></script>
   <script src="../../js/motion.js" defer></script>
   <link rel="stylesheet" href="../../css/style.css">
@@ -13,7 +14,7 @@
 
 <body>
   <header class="topbar">
-    <a class="brand" href="../../index.html"><span class="brand-mark">P</span><span>Pedidos</span></a>
+    <a class="brand" href="../../index.html"><span class="brand-mark">K</span><span>Kovarex</span></a>
     <nav class="main-nav" aria-label="Navegação principal">
       <a class="nav-link" href="../../index.html">Início</a>
       <a class="nav-link" href="pedidos.html">Consultar pedidos</a>
@@ -41,9 +42,17 @@
         <div class="order-editor">
           <div class="order-fields">
             <div class="form-grid">
-              <div id="tenderField" class="field"><label for="orderTender">Licitação</label><select id="orderTender"><option value="">Selecione uma licitação</option></select></div>
-              <div id="orderDepartmentField" class="field"><label for="orderDepartment">Departamento</label><select id="orderDepartment"><option value="">Selecione um departamento</option></select></div>
-              <div id="deliveryLocationField" class="field"><label for="deliveryLocation">Local de entrega</label><select id="deliveryLocation"><option value="">Selecione um local</option></select></div>
+              <div id="tenderField" class="field"><label for="orderTender">Licitação</label><select id="orderTender">
+                  <option value="">Selecione uma licitação</option>
+                </select></div>
+              <div id="orderDepartmentField" class="field"><label for="orderDepartment">Departamento</label><select
+                  id="orderDepartment">
+                  <option value="">Selecione um departamento</option>
+                </select></div>
+              <div id="deliveryLocationField" class="field"><label for="deliveryLocation">Local de
+                  entrega</label><select id="deliveryLocation">
+                  <option value="">Selecione um local</option>
+                </select></div>
               <div class="field"><label for="orderDate">Data</label><input id="orderDate" type="date" required></div>
               <div class="field"><label for="orderDescription">Descrição do pedido</label><input id="orderDescription"
                   type="text" maxlength="180" placeholder="Ex.: Aquisição de materiais" required></div>
@@ -62,10 +71,14 @@
                   id="copyCodeStatus" class="field-hint" role="status"></span>
               </div>
               <div class="field"><label for="documentType">Tipo de documento</label><select id="documentType" required>
-                  <option value="">Selecione AF ou OS</option><option value="AF">AF - materiais</option><option value="OS">OS - serviços</option>
+                  <option value="">Selecione AF ou OS</option>
+                  <option value="AF">AF - materiais</option>
+                  <option value="OS">OS - serviços</option>
                 </select></div>
-              <div class="field"><label for="afNumber">Número da AF/OS (opcional)</label><input id="afNumber" type="text"
-                  inputmode="numeric" pattern="[0-9]+" maxlength="80" placeholder="Ex.: 8235"><span class="field-hint">Somente dígitos. O ano será o da data do pedido; se o número ficar vazio, o comprador deverá preenchê-lo ao liberar o pedido.</span></div>
+              <div class="field"><label for="afNumber">Número da AF/OS (opcional)</label><input id="afNumber"
+                  type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80" placeholder="Ex.: 8235"><span
+                  class="field-hint">Somente dígitos. O ano será o da data do pedido; se o número ficar vazio, o
+                  comprador deverá preenchê-lo ao liberar o pedido.</span></div>
               <div class="field"><label for="deliveryDeadline">Prazo para entrega</label><input id="deliveryDeadline"
                   type="date" required><span class="field-hint">Estimado em 7 dias úteis após a data do pedido, sem
                   feriados nacionais. Você pode alterar o prazo; mudar a data do pedido recalcula a estimativa.</span>
@@ -106,7 +119,8 @@
                   id="formOpen">R$ 0,00</strong></article>
             </div>
           </div>
-          <button id="openComments" type="button" class="btn btn-primary comments-trigger" aria-controls="commentsDrawer" aria-expanded="false">Comentários</button>
+          <button id="openComments" type="button" class="btn btn-primary comments-trigger"
+            aria-controls="commentsDrawer" aria-expanded="false">Comentários</button>
           <dialog id="commentsDrawer" class="dialog comments-drawer" aria-labelledby="commentsTitle">
             <div class="dialog-head">
               <h2 id="commentsTitle">Comentários</h2>

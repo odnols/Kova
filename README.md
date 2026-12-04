@@ -1,4 +1,4 @@
-# Sistema de Pedidos
+# Kovarex
 
 Site estático com API Node.js e MongoDB. O GitHub Pages hospeda somente o site; a API precisa de hospedagem separada e HTTPS.
 

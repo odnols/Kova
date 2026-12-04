@@ -4,8 +4,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" href="../../img/logo.png">
   <meta name="theme-color" content="#101827">
-  <title>Consultar pedidos</title>
+  <title>Kovarex - Consulta</title>
   <script src="../../js/theme.js"></script>
   <script src="../../js/motion.js" defer></script>
   <link rel="stylesheet" href="../../css/style.css">
@@ -13,7 +14,7 @@
 
 <body>
   <header class="topbar">
-    <a class="brand" href="../../index.html"><span class="brand-mark">P</span><span>Pedidos</span></a>
+    <a class="brand" href="../../index.html"><span class="brand-mark">K</span><span>Kovarex</span></a>
     <nav class="main-nav" aria-label="Navegação principal">
       <a class="nav-link" href="../../index.html">Início</a>
       <a class="nav-link active" href="pedidos.html" aria-current="page">Consultar pedidos</a>
@@ -39,7 +40,8 @@
           id="totalOrders">0</strong><span class="stat-foot">Registros publicados</span></article>
       <article class="stat-card summary-total"><span class="stat-label">Valor total</span><strong id="totalValue">R$
           0,00</strong><span class="stat-foot">Soma dos pedidos listados</span></article>
-      <article class="stat-card summary-delivered"><span class="stat-label">Valor entregue</span><strong id="deliveredValue">R$
+      <article class="stat-card summary-delivered"><span class="stat-label">Valor entregue</span><strong
+          id="deliveredValue">R$
           0,00</strong><span class="stat-foot">Itens já entregues</span></article>
       <article class="stat-card summary-open"><span class="stat-label">Valor em aberto</span><strong id="openValue">R$
           0,00</strong><span class="stat-foot">Saldo a entregar</span></article>
@@ -83,12 +85,16 @@
       <h2 id="statusDialogTitle">Informar AF ou OS</h2>
       <button id="closeStatusDialog" type="button" class="icon-btn" aria-label="Fechar">×</button>
     </div>
-    <p class="muted small">Confirme ou altere o tipo e o número para atualizar o status. O ano é o da data do pedido.</p>
+    <p class="muted small">Confirme ou altere o tipo e o número para atualizar o status. O ano é o da data do pedido.
+    </p>
     <form id="statusDocumentForm">
       <div class="field"><label for="statusType">Tipo de documento</label><select id="statusType" required>
-          <option value="">Selecione AF ou OS</option><option value="AF">AF - materiais</option><option value="OS">OS - serviços</option>
+          <option value="">Selecione AF ou OS</option>
+          <option value="AF">AF - materiais</option>
+          <option value="OS">OS - serviços</option>
         </select></div>
-      <div class="field"><label for="statusNumber">Número da AF/OS</label><input id="statusNumber" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80" required></div>
+      <div class="field"><label for="statusNumber">Número da AF/OS</label><input id="statusNumber" type="text"
+          inputmode="numeric" pattern="[0-9]+" maxlength="80" required></div>
       <p id="statusDocumentError" class="error" role="alert"></p>
       <div class="dialog-actions"><button class="btn btn-primary" type="submit">Alterar status</button></div>
     </form>
