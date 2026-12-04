@@ -87,9 +87,9 @@
       column("Observação", "observation", { max: 500, optional: true })];
     if (type === "itens") return [column("Nome abreviado", "shortName", { max: 100 }), ...product];
     return [column("Lote", "lot", { numeric: true, min: 1, step: 1 }), column("Item", "number", { numeric: true, min: 1, step: 1 }),
-      ...product, column("Marca", "brand", { max: 120, optional: true }), column("Quantidade", "quantity", { numeric: true, min: 0.001, step: 0.001 }),
+      product[0], column("Marca", "brand", { max: 120, optional: true }), product[1], column("Quantidade", "quantity", { numeric: true, min: 0.001, step: 0.001 }),
       column("Preço unitário", "price", { numeric: true, min: 0, step: 0.01, optional: true }),
-      ...supplier.map((field) => ({ ...field, optional: true }))];
+      ...[supplier[1], supplier[0]].map((field) => ({ ...field, optional: true }))];
   };
   const showPreview = (data) => {
     const type = $("importType").value;

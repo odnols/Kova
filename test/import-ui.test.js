@@ -63,6 +63,8 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
   assert.equal(elements.get("importProgress").classList.hidden, true);
   assert.equal(elements.get("importTenderName").value, "Pregão");
   assert.equal(elements.get("importTenderNumber").value, "1/2026");
+  assert.deepEqual(elements.get("importHead").children[0].children.map((cell) => cell.textContent),
+    ["Lote", "Item", "Descrição completa", "Marca", "Unidade", "Quantidade", "Preço unitário", "CPF/CNPJ", "Fornecedor"]);
   const row = elements.get("importRows").rows[0];
   assert.equal(row.querySelector('[data-field="description"]').maxLength, 2000);
   const brand = row.querySelector('[data-field="brand"]');
@@ -83,4 +85,6 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
   assert.equal(body.items[0].brand, "Marca A");
   assert.equal(body.items[0].price, 3);
   assert.equal(body.items[0].description, record.description);
+  assert.equal(body.items[0].supplierCnpj, "12345678000190");
+  assert.equal(body.items[0].supplierName, "Fornecedor");
 });
