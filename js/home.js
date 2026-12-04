@@ -16,7 +16,16 @@
   const panel = document.getElementById("homeTenders");
   const status = document.getElementById("homeTendersStatus");
   const list = document.getElementById("homeTendersList");
+  const search = document.getElementById("homeTenderSearch");
+  const dialog = document.getElementById("tenderItemsDialog");
+  const itemsStatus = document.getElementById("tenderItemsStatus");
+  const itemsList = document.getElementById("tenderItemsList");
   let sequence = 0;
+  let itemsSequence = 0;
+  let tenders = [];
+  let today = "";
+  let loading = false;
+  let loadError = "";
   const expirationLabel = (today, expiresOn) => {
     if (!expiresOn) return "Data de expiração não informada";
     if (expiresOn <= today) return "Expirado";
@@ -29,32 +38,127 @@
     return months > 0 ? `Expirando em ${months} ${months === 1 ? "mês" : "meses"}`
       : `Expirando em ${days} ${days === 1 ? "dia" : "dias"}`;
   };
+  const makeElement = (tag, text, className) => {
+    const element = document.createElement(tag);
+    if (text !== undefined) element.textContent = text;
+    if (className) element.className = className;
+    return element;
+  };
+  const searchKey = (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+  const showItems = async (tender) => {
+    const current = ++itemsSequence;
+    document.getElementById("tenderItemsTitle").textContent = `Itens de ${tender.name}`;
+    itemsList.replaceChildren();
+    itemsStatus.textContent = "Carregando itens...";
+    dialog.showModal();
+    try {
+      const result = await window.OrderData.request(`/api/tenders/${encodeURIComponent(tender.id)}/items`, { auth: true });
+      if (current !== itemsSequence) return;
+      if (!result || !Array.isArray(result.items)) throw new Error("A API retornou uma lista de itens inválida.");
+      itemsStatus.textContent = result.items.length ? "" : "Nenhum item cadastrado neste pregão.";
+      const groups = new Map();
+      result.items.forEach((item) => {
+        const key = item.supplierId || "";
+        if (!groups.has(key)) groups.set(key, { name: key ? item.supplierName || "Fornecedor não informado" : "Itens desertos (sem fornecedor)", items: [] });
+        groups.get(key).items.push(item);
+      });
+      groups.forEach((group, supplierId) => {
+        const section = makeElement("section", undefined, "tender-items-group");
+        section.appendChild(makeElement("h3", group.name));
+        const scroll = makeElement("div", undefined, "table-scroll");
+        const table = makeElement("table", undefined, "items-table");
+        const head = document.createElement("thead");
+        const headRow = document.createElement("tr");
+        ["Lote / item", "Descrição", "Unidade", "Quantidade licitada", "Valor unitário", "Valor total"].forEach((label) => {
+          headRow.appendChild(makeElement("th", label));
+        });
+        head.appendChild(headRow);
+        const body = document.createElement("tbody");
+        group.items.forEach((item) => {
+          const row = makeElement("tr", undefined, supplierId ? "" : "tender-desert");
+          const price = typeof item.price === "number" && Number.isFinite(item.price) ? item.price : null;
+          const quantity = typeof item.total === "number" && Number.isFinite(item.total) ? item.total : null;
+          const values = [`${item.lot ?? "—"} / ${item.number ?? "—"}`, item.description || "—", item.unit || "—",
+            quantity === null ? "—" : quantity.toLocaleString("pt-BR", { maximumFractionDigits: 3 }),
+            price === null ? "—" : window.OrderData.money(price),
+            price === null || quantity === null ? "—" : window.OrderData.money(price * quantity)];
+          values.forEach((value) => row.appendChild(makeElement("td", value)));
+          body.appendChild(row);
+        });
+        table.append(head, body);
+        scroll.appendChild(table);
+        section.appendChild(scroll);
+        itemsList.appendChild(section);
+      });
+    } catch (error) {
+      if (current === itemsSequence) itemsStatus.textContent = error.message || "Não foi possível carregar os itens.";
+    }
+  };
+  const renderTenders = () => {
+    if (loading || loadError) return;
+    const query = searchKey(search.value.trim());
+    const filtered = tenders.filter((tender) => [tender.name, tender.number].some((value) => searchKey(value).includes(query)));
+    list.replaceChildren();
+    status.textContent = !tenders.length ? "Nenhum pregão cadastrado." : !filtered.length ? "Nenhum pregão encontrado." : "";
+    filtered.forEach((tender) => {
+      const card = makeElement("article", undefined, "home-tender-card");
+      card.appendChild(makeElement("strong", tender.name));
+      if (tender.number) card.appendChild(makeElement("span", `Número: ${tender.number}`, "muted small"));
+      card.appendChild(makeElement("span", `${expirationLabel(today, tender.expiresOn)}${tender.incompleta ? " · Aguardando limites" : ""}`, "muted small"));
+      const actions = makeElement("div", undefined, "home-tender-actions");
+      const itemsButton = makeElement("button", "Ver itens", "btn btn-secondary btn-small");
+      itemsButton.type = "button";
+      itemsButton.addEventListener("click", () => showItems(tender));
+      actions.appendChild(itemsButton);
+      if (tender.canCreateOrders) {
+        const link = makeElement("a", "Iniciar pedido", "btn btn-primary btn-small");
+        link.href = `pages/pedidos/criar.html?tender=${encodeURIComponent(tender.id)}`;
+        actions.appendChild(link);
+      } else {
+        const unavailable = makeElement("span", "Indisponível para novo pedido", "muted small");
+        actions.appendChild(unavailable);
+      }
+      card.appendChild(actions);
+      list.appendChild(card);
+    });
+  };
   const loadTenders = async () => {
     const current = ++sequence;
     const allowed = sessionStorage.getItem("kova_token") && ["solicitador", "comprador", "administrador"].includes(sessionStorage.getItem("kova_role"));
     panel.hidden = !allowed;
     list.replaceChildren();
-    if (!allowed) return;
+    if (!allowed) {
+      tenders = [];
+      loading = false;
+      loadError = "";
+      itemsSequence++;
+      itemsList.replaceChildren();
+      if (dialog.open) dialog.close();
+      return;
+    }
+    loading = true;
+    loadError = "";
     status.textContent = "Carregando pregões...";
     try {
       const result = await window.OrderData.request("/api/tenders/summary", { auth: true });
       if (current !== sequence) return;
       if (!result || typeof result.today !== "string" || !Array.isArray(result.tenders)) throw new Error("A API retornou uma lista de pregões inválida.");
-      status.textContent = result.tenders.length ? "" : "Nenhum pregão cadastrado.";
-      result.tenders.forEach((tender) => {
-        const row = document.createElement("div");
-        row.className = "registration-row";
-        const name = document.createElement("strong");
-        name.textContent = tender.name;
-        const details = document.createElement("span");
-        details.textContent = `${expirationLabel(result.today, tender.expiresOn)}${tender.incompleta ? " · Aguardando limites" : ""}`;
-        row.append(name, details);
-        list.appendChild(row);
-      });
+      tenders = result.tenders;
+      today = result.today;
+      loading = false;
+      renderTenders();
     } catch (error) {
-      if (current === sequence) status.textContent = error.message;
+      if (current === sequence) {
+        tenders = [];
+        loading = false;
+        loadError = error.message || "Não foi possível carregar os pregões.";
+        status.textContent = loadError;
+      }
     }
   };
+  search.addEventListener("input", renderTenders);
+  document.getElementById("closeTenderItems").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => { itemsSequence++; });
   window.addEventListener("authchange", loadTenders);
   window.addEventListener("catalogimport", loadTenders);
   window.addEventListener("focus", loadTenders);

@@ -6,39 +6,97 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-test("início lista pregões para solicitadores e informa os prazos", async () => {
+async function setup() {
   const elements = new Map();
   class Element {
-    constructor() { this.children = []; this.dataset = {}; this.hidden = false; this.textContent = ""; }
+    constructor(tag = "div") { this.tag = tag; this.children = []; this.dataset = {}; this.hidden = false; this.textContent = ""; this.value = ""; this.listeners = {}; }
     append(...children) { this.children.push(...children); }
     appendChild(child) { this.children.push(child); }
     replaceChildren(...children) { this.children = children; }
+    addEventListener(type, callback) { this.listeners[type] = callback; }
+    showModal() { this.open = true; }
+    close() { this.open = false; this.listeners.close?.(); }
   }
   const document = {
     getElementById(id) { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); },
-    createElement() { return new Element(); }
+    createElement(tag) { return new Element(tag); }
   };
   const values = { kova_token: "token", kova_role: "solicitador" };
   const events = {};
+  const data = {
+    tenders: [
+      { id: "a", name: "Próximo", number: "12/2026", expiresOn: "2026-12-05", canCreateOrders: true },
+      { id: "b", name: "Futuro", expiresOn: "2027-02-04" },
+      { id: "c", name: "Vence hoje", expiresOn: "2026-12-04" },
+      { id: "d", name: "Antigo" }
+    ],
+    items: [
+      { description: "Papel", unit: "UN", lot: 1, number: 2, total: 2.5, supplierId: "s1", supplierName: "Loja", price: 4 },
+      { description: "Caneta", unit: "UN", lot: 1, number: 3, total: 3, supplierId: "", price: null }
+    ]
+  };
   const window = {
     addEventListener(type, callback) { events[type] = callback; },
-    OrderData: { request: async () => ({ today: "2026-12-04", tenders: [
-      { name: "Próximo", expiresOn: "2026-12-05" },
-      { name: "Futuro", expiresOn: "2027-02-04" },
-      { name: "Vence hoje", expiresOn: "2026-12-04" },
-      { name: "Antigo" }
-    ] }) }
+    OrderData: {
+      money: (value) => `R$ ${value.toFixed(2)}`,
+      request: async (url) => {
+        if (url === "/api/tenders/summary") return { today: "2026-12-04", tenders: data.tenders };
+        if (url === "/api/tenders/a/items") {
+          if (data.error) throw new Error(data.error);
+          return { items: data.items };
+        }
+        throw new Error(`Rota inesperada: ${url}`);
+      }
+    }
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "home.js"), "utf8"), {
     document, window, location: { search: "" }, URLSearchParams, sessionStorage: { getItem: (key) => values[key] || null }
   });
   await new Promise((resolve) => setImmediate(resolve));
+  return { elements, values, events, data };
+}
+
+test("início lista pregões, filtra nome e número e restringe o início do pedido", async () => {
+  const { elements, values, events } = await setup();
+  const list = elements.get("homeTendersList");
   assert.equal(elements.get("homeTenders").hidden, false);
-  assert.deepEqual(elements.get("homeTendersList").children.map((row) => row.children[1].textContent), [
-    "Expirando em 1 dia", "Expirando em 2 meses", "Expirado", "Data de expiração não informada"
+  assert.deepEqual(list.children.slice(0, 3).map((row) => row.children.find((child) => child.textContent.startsWith("Expir")).textContent), [
+    "Expirando em 1 dia", "Expirando em 2 meses", "Expirado"
   ]);
+  assert.equal(list.children[3].children[1].textContent, "Data de expiração não informada");
+  const actions = list.children[0].children.at(-1);
+  assert.equal(actions.children[1].href, "pages/pedidos/criar.html?tender=a");
+  assert.equal(list.children[1].children.at(-1).children[1].tag, "span");
+  const search = elements.get("homeTenderSearch");
+  search.value = "proximo";
+  search.listeners.input();
+  assert.equal(list.children.length, 1);
+  search.value = "12/2026";
+  search.listeners.input();
+  assert.equal(list.children[0].children[0].textContent, "Próximo");
+  search.value = "inexistente";
+  search.listeners.input();
+  assert.equal(elements.get("homeTendersStatus").textContent, "Nenhum pregão encontrado.");
   values.kova_role = "fornecedor";
   await events.authchange();
   assert.equal(elements.get("homeTenders").hidden, true);
-  assert.equal(elements.get("homeTendersList").children.length, 0);
+  assert.equal(list.children.length, 0);
+});
+
+test("detalhes agrupam todos os itens por fornecedor e destacam desertos", async () => {
+  const { elements, data } = await setup();
+  const button = elements.get("homeTendersList").children[0].children.at(-1).children[0];
+  await button.listeners.click();
+  const groups = elements.get("tenderItemsList").children;
+  assert.equal(groups[0].children[0].textContent, "Loja");
+  const row = groups[0].children[1].children[0].children[1].children[0];
+  assert.deepEqual(row.children.map((cell) => cell.textContent), ["1 / 2", "Papel", "UN", "2,5", "R$ 4.00", "R$ 10.00"]);
+  assert.equal(groups[1].children[0].textContent, "Itens desertos (sem fornecedor)");
+  const desert = groups[1].children[1].children[0].children[1].children[0];
+  assert.equal(desert.className, "tender-desert");
+  assert.equal(desert.children[4].textContent, "—");
+  elements.get("tenderItemsDialog").close();
+  data.error = "Não foi possível consultar.";
+  await button.listeners.click();
+  assert.equal(elements.get("tenderItemsStatus").textContent, data.error);
 });

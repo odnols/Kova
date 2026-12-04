@@ -4,6 +4,7 @@
   const { money, loadOrders, saveOrder, request, supplierCodeFromDocument, supplierKey, formatTaxDocumentInput } = window.OrderData;
   let orders = [];
   const editingId = new URLSearchParams(location.search).get("id");
+  const initialTenderId = new URLSearchParams(location.search).get("tender");
   let codeGenerationSequence = 0;
   let newComments = [];
   let currentUser;
@@ -349,6 +350,9 @@
       request("/api/tenders", { auth: true }), window.DepartmentData.load(), request("/api/delivery-locations", { auth: true })
     ]);
     updateCatalogOptions(user, order, tenders, departments, locations);
+    const initialTenderUnavailable = !order && initialTenderId && !tenders.some((tender) =>
+      tender.id === initialTenderId && tender.canCreateOrders);
+    if (!order && initialTenderId && !initialTenderUnavailable) $("orderTender").value = initialTenderId;
     $("orderTender").required = true;
     $("orderDepartment").required = true;
     $("deliveryLocation").required = true;
@@ -364,6 +368,7 @@
       $("deliveryLocation").disabled = true;
     }
     await refreshAvailability();
+    if (initialTenderUnavailable) $("availabilityStatus").textContent = "O pregão selecionado não está disponível para novos pedidos. Escolha outra licitação.";
   };
   window.addEventListener("authchange", () => {
     if (!sessionStorage.getItem("kova_token")) {
@@ -404,6 +409,7 @@
         updateItemSearchMode();
         $("pageTitle").textContent = `Editar ${window.OrderData.orderLabel(order)}`;
         $("submitOrder").textContent = "Salvar alterações";
+        $("deleteOrder").hidden = false;
         if (linkedOrder) await initializeCatalog(user, order);
         else {
           $("tenderField").hidden = true;
@@ -532,10 +538,30 @@
     addItemRow();
   });
   $("addCommentBtn").addEventListener("click", addComment);
+  $("deleteOrder").addEventListener("click", async () => {
+    if (!editingOrder) return;
+    if (!window.confirm(`Excluir ${window.OrderData.orderLabel(editingOrder)} permanentemente? Os comentários serão apagados e o saldo reservado retornará à licitação.`)) return;
+    $("formError").textContent = "";
+    $("deleteOrder").disabled = true;
+    $("submitOrder").disabled = true;
+    try {
+      await request(`/api/orders/${encodeURIComponent(editingOrder.id)}`, {
+        method: "DELETE", auth: true, body: JSON.stringify({ versao: editingOrder.versao })
+      });
+      window.alert("Pedido excluído com sucesso.");
+      window.location.href = "pedidos.html";
+    } catch (error) {
+      $("formError").textContent = error.message || "Não foi possível excluir o pedido.";
+    } finally {
+      $("deleteOrder").disabled = false;
+      $("submitOrder").disabled = false;
+    }
+  });
   $("orderForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     $("formError").textContent = "";
     $("submitOrder").disabled = true;
+    $("deleteOrder").disabled = true;
     try {
       addComment();
       const items = [...$("itemsBody").rows].map((row, index) => ({
@@ -628,6 +654,7 @@
       $("formError").textContent = error.message || "Não foi possível salvar o pedido.";
     } finally {
       $("submitOrder").disabled = false;
+      $("deleteOrder").disabled = false;
     }
   });
 

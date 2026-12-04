@@ -51,7 +51,7 @@ class Element {
   get rows() { return this.children; }
 }
 
-async function setup(order = null, role = "comprador") {
+async function setup(order = null, role = "comprador", deleteOptions = {}, search = "") {
   const elements = new Map();
   const document = {
     getElementById(id) { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); },
@@ -77,6 +77,7 @@ async function setup(order = null, role = "comprador") {
   const window = {
     location: { href: "" },
     addEventListener(type, callback) { (events[type] ||= []).push(callback); }, dispatchEvent() {}, alert() {},
+    confirm: () => deleteOptions.confirm !== false,
     CommentUI: { render() {} },
     DepartmentData: { load: async () => data.departments },
     OrderData: {
@@ -91,6 +92,11 @@ async function setup(order = null, role = "comprador") {
         if (url.startsWith("/api/tenders/t1/availability")) return data.candidates;
         if (url === "/api/catalog-items") return data.catalog;
         if (url === "/api/exemptions") { calls.push(options.body); return { id: "PED-000002" }; }
+        if (options?.method === "DELETE") {
+          calls.push({ url, options });
+          if (deleteOptions.error) throw new Error(deleteOptions.error);
+          return null;
+        }
         throw new Error(`Rota inesperada: ${url}`);
       }
     }
@@ -105,11 +111,20 @@ async function setup(order = null, role = "comprador") {
   const sessionStorage = { getItem: () => "token", setItem() {} };
   elements.set("orderOrigin", Object.assign(new Element(), { value: "licitacao" }));
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "create.js"), "utf8"), {
-    document, window, location: { search: order ? `?id=${order.id}` : "" }, URLSearchParams, Option, FormData, sessionStorage, Event: class {}, navigator: {}
+    document, window, location: { search: order ? `?id=${order.id}${search ? `&${search}` : ""}` : search ? `?${search}` : "" }, URLSearchParams, Option, FormData, sessionStorage, Event: class {}, navigator: {}
   });
   await new Promise((resolve) => setImmediate(resolve));
-  return { elements, calls, events, data };
+  return { elements, calls, events, data, window };
 }
+
+test("novo pedido seleciona pregão recebido no link apenas quando disponível", async () => {
+  const selected = await setup(null, "solicitador", {}, "tender=t1");
+  assert.equal(selected.elements.get("orderTender").value, "t1");
+  assert.equal(selected.elements.get("orderTender").disabled, undefined);
+  const unavailable = await setup(null, "solicitador", {}, "tender=outro");
+  assert.equal(unavailable.elements.get("orderTender").value, "");
+  assert.match(unavailable.elements.get("availabilityStatus").textContent, /não está disponível/);
+});
 
 test("pesquisa itens da licitação, bloqueia dados do vencedor e envia o item selecionado", async () => {
   const { elements, calls } = await setup();
@@ -283,4 +298,31 @@ test("edição preserva item e bloqueia alterações quando há cancelamento pen
   assert.equal(elements.get("itemSearchField").hidden, true);
   assert.equal(elements.get("supplier").value, "Fornecedor A");
   assert.equal(elements.get("supplier").readOnly, true);
+});
+
+test("exclusão exige confirmação e envia versão do pedido", async () => {
+  const order = { id: "PED-000001", versao: 3, data: "2026-12-04", data_entrega: "2026-12-15",
+    descricao: "Pedido", fornecedor: "Loja", codigo_fornecedor: "a".repeat(16), comentarios: [], itens: [] };
+  const cancelled = await setup(order, "comprador", { confirm: false });
+  await cancelled.elements.get("deleteOrder").listeners.click();
+  assert.equal(cancelled.calls.length, 0);
+  const accepted = await setup(order);
+  assert.equal(accepted.elements.get("deleteOrder").hidden, false);
+  await accepted.elements.get("deleteOrder").listeners.click();
+  assert.equal(accepted.calls[0].url, "/api/orders/PED-000001");
+  assert.equal(accepted.calls[0].options.method, "DELETE");
+  assert.equal(accepted.calls[0].options.auth, true);
+  assert.equal(JSON.parse(accepted.calls[0].options.body).versao, 3);
+  assert.equal(accepted.window.location.href, "pedidos.html");
+});
+
+test("erro de exclusão permanece na edição e permite tentar novamente", async () => {
+  const order = { id: "PED-000001", versao: 1, data: "2026-12-04", data_entrega: "2026-12-15",
+    descricao: "Pedido", fornecedor: "Loja", codigo_fornecedor: "a".repeat(16), comentarios: [], itens: [] };
+  const { elements, window } = await setup(order, "comprador", { error: "Pedido alterado." });
+  await elements.get("deleteOrder").listeners.click();
+  assert.equal(elements.get("formError").textContent, "Pedido alterado.");
+  assert.equal(elements.get("deleteOrder").disabled, false);
+  assert.equal(elements.get("submitOrder").disabled, false);
+  assert.equal(window.location.href, "");
 });

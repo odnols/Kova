@@ -35,6 +35,8 @@ Ao solicitar acesso como representante, informe endereço, telefone e e-mail; CE
 
 Em **Cadastros**, compradores e administradores gerenciam os departamentos, cadastram unidades e itens e configuram licitações. Após o login, solicitadores, compradores e administradores veem os pregões cadastrados e seus prazos na página inicial. Departamentos vinculados a usuários, licitações ou dispensas não podem ser excluídos. Solicitadores selecionam ao menos um departamento no cadastro; o comprador pode alterar a seleção ao aprovar. Cadastre departamentos antes de receber solicitações. Contas antigas sem departamento permanecem acessíveis, mas precisam ter departamentos vinculados para criar pedidos; solicitações antigas de solicitador devem receber departamentos na aprovação.
 
+Na página inicial, pesquise pregões por nome ou número e use **Ver itens** para consultar todos os itens por fornecedor, incluindo quantidades licitadas, preços e itens desertos. **Iniciar pedido** abre a criação com o pregão selecionado quando ele estiver disponível para a conta; escolha o departamento e os itens autorizados. Pregões expirados, incompletos ou sem itens autorizados não permitem iniciar pedidos. Publique a API atualizada junto com o site.
+
 A pesquisa em **Cadastros** reúne resultados de todas as guias em blocos, incluindo locais de entrega e solicitações de cadastro pendentes. Abra a guia correspondente para editar os registros.
 
 As listas de licitações, itens, unidades, locais de entrega e departamentos aparecem em cartões separados dos formulários somente quando houver registros.
@@ -67,11 +69,12 @@ O fornecedor pode solicitar o cancelamento parcial ou total das unidades não en
 
 Em locais de entrega, informe a descrição com o nome do local, consulte o CEP e informe o número para visualizar o endereço e, quando disponível, a prévia no mapa. A consulta utiliza ViaCEP e OpenStreetMap; se o mapa estiver indisponível, ainda é possível confirmar o endereço encontrado.
 Para editar um local existente, salve as alterações diretamente; não é necessário consultar o CEP novamente.
-Na criação e edição, o seletor mostra o nome salvo do local. Na consulta e nos detalhes da AF/OS, o endereço salvo é enviado ao OpenStreetMap para exibir uma prévia; a precisão depende do endereço e do serviço. Pedidos antigos sem local ou endereço exibem uma mensagem de indisponibilidade. Se um local antigo tiver o endereço salvo como nome, corrija seu cadastro.
+Na criação e edição, o seletor mostra o nome salvo do local. Nos detalhes da AF/OS, o endereço salvo é enviado ao OpenStreetMap para exibir uma prévia; a precisão depende do endereço e do serviço. Pedidos antigos sem local ou endereço exibem uma mensagem de indisponibilidade. Se um local antigo tiver o endereço salvo como nome, corrija seu cadastro.
 
 - Sem login: consulta apenas os pedidos liberados associados ao código informado na URL; sem código, a página sugere entrar no sistema. Mensagens e notas fiscais não são disponibilizadas.
 - Solicitador: cria pedidos e envia mensagens. A tela de criação exige uma sessão válida de solicitador ou comprador.
 - Comprador: cria e edita pedidos, altera status e envia mensagens.
+- Na edição, compradores e administradores podem excluir permanentemente pedidos comuns pendentes sem entregas, notas fiscais ou histórico de cancelamento. Os comentários são apagados e o saldo reservado volta à licitação. Dispensas e suas AF/OS não podem ser excluídas por essa operação. Publique a API atualizada junto com o site.
 - Administrador: possui as mesmas permissões de comprador e é criado pelo comando administrativo da API.
 - Fornecedor: acessa apenas os pedidos liberados vinculados ao código de sua conta, altera prazos, envia mensagens e anexa notas fiscais PDF ou XML de até 5 MB, informando o número da nota. Pedidos concluídos continuam disponíveis.
 

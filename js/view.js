@@ -61,11 +61,6 @@
       <button class="action-btn status-action" data-action="status" data-status="concluido" data-id="${escapeHtml(order.id)}" type="button" ${order.status !== "em aberto" ? "disabled" : ""}>Concluído</button>
       <button class="action-btn status-action" data-action="status" data-status="em aberto" data-id="${escapeHtml(order.id)}" type="button" ${order.status === "em aberto" ? "disabled" : ""}>${order.status === "pendente" ? "Liberar pedido" : "Em aberto"}</button>` : ""}
     </div>`;
-  const renderDeliveryMaps = (items) => {
-    $("ordersList").querySelectorAll("[data-delivery-map]").forEach((container) => {
-      window.DeliveryMap.render(container, items[Number(container.dataset.deliveryMap)].deliveryLocation);
-    });
-  };
   const renderRegularOrders = (filtered, invalidCode) => {
     if (!filtered.length) {
       const message = invalidCode
@@ -78,7 +73,7 @@
       const dept = departments.find((d) => d.id === departmentId);
       return dept?.color || "";
     };
-    $("ordersList").innerHTML = filtered.map((order, index) => {
+    $("ordersList").innerHTML = filtered.map((order) => {
       const deptColor = getDepartmentColor(order.departmentId);
       const colorStyle = deptColor ? `style="border-left: 4px solid ${escapeHtml(deptColor)}"` : "";
       return `
@@ -88,10 +83,8 @@
         <div><span class="status-pill ${order.status === "concluido" ? "concluido" : ""}">${statusName(order.status)}</span><div class="order-meta">${order.itens.length} item(ns)</div></div>
         <div class="order-financial"><span>Total: ${money(order.total)}</span><span>Entregue: ${money(order.valor_entregue)}</span><strong>Em aberto: ${money(order.valor_aberto)}</strong></div>
         ${orderActions(order)}
-        <div class="delivery-map" data-delivery-map="${index}"></div>
       </article>`;
     }).join("");
-    renderDeliveryMaps(filtered);
   };
   const renderSupplierOrders = (filtered, code) => {
     if (!filtered.length) {
@@ -109,7 +102,7 @@
             <span>${filtered.length} pedido(s) · ${closedCount} finalizado(s)</span>
           </div>
         </div>
-        <div class="supplier-cards">${filtered.map((order, index) => {
+        <div class="supplier-cards">${filtered.map((order) => {
       const overdue = order.status === "em aberto" && order.data_entrega && order.data_entrega < localDate();
       return `
             <article class="supplier-card${overdue ? " overdue" : ""}">
@@ -135,15 +128,12 @@
                 </table>
               </div>
               <div class="supplier-card-totals"><span>Total <strong>${money(order.total)}</strong></span><span>Entregue <strong>${money(order.valor_entregue)}</strong></span><span>Em aberto <strong>${money(order.valor_aberto)}</strong></span></div>
-              <div class="delivery-map" data-delivery-map="${index}"></div>
               ${orderActions(order)}
             </article>`;
     }).join("")}</div>
       </section>`;
-    renderDeliveryMaps(filtered);
   };
   const renderOrders = () => {
-    window.DeliveryMap.clear($("ordersList"));
     if (!authenticated && !/^(?:[0-9a-f]{16}|[0-9a-f]{32})$/.test(urlCode.trim().toLowerCase())) {
       updateStats([]);
       $("ordersList").innerHTML = urlCode.trim()
@@ -188,7 +178,6 @@
     } catch (error) {
       if (sequence !== loadSequence) return;
       orders = [];
-      window.DiveryMap.clear($("ordersList"));
       updateStats(orders);
       $("ordersList").innerHTML = `<div class="empty-state"><strong>Não foi possível carregar os pedidos</strong><p>${escapeHtml(error.message)}</p></div>`;
     }

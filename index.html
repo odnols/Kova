@@ -39,10 +39,22 @@
     </section>
     <section id="homeTenders" class="panel registration-panel" hidden>
       <h2>Pregões cadastrados</h2>
+      <div class="field home-tender-search">
+        <label for="homeTenderSearch">Pesquisar pregões</label>
+        <input id="homeTenderSearch" type="search" placeholder="Nome ou número do pregão" autocomplete="off">
+      </div>
       <p id="homeTendersStatus" class="muted" role="status"></p>
-      <div id="homeTendersList"></div>
+      <div id="homeTendersList" class="home-tenders-grid"></div>
     </section>
   </main>
+  <dialog id="tenderItemsDialog" class="dialog tender-items-dialog" aria-labelledby="tenderItemsTitle">
+    <div class="dialog-head">
+      <h2 id="tenderItemsTitle">Itens do pregão</h2>
+      <button id="closeTenderItems" type="button" class="icon-btn" aria-label="Fechar">×</button>
+    </div>
+    <p id="tenderItemsStatus" class="muted" role="status"></p>
+    <div id="tenderItemsList"></div>
+  </dialog>
   <script src="config/config.js"></script>
   <script src="js/order-data.js"></script>
   <script src="js/department-data.js"></script>
