@@ -6,7 +6,7 @@
   catalogLink.href = new URL("pages/adm/cadastros.html", siteRoot).href;
   catalogLink.className = "nav-link nav-admin-action hidden";
   catalogLink.textContent = "Cadastros";
-  if (["cadastros.html", "usuarios.html"].includes(location.pathname.split("/").pop())) {
+  if (location.pathname.split("/").pop() === "cadastros.html") {
     catalogLink.classList.add("active");
     catalogLink.setAttribute("aria-current", "page");
   }

@@ -60,7 +60,11 @@ async function setup(endpoint, entry, extra = {}) {
     location: { search: "" },
     addEventListener(type, callback) { (events[type] ||= []).push(callback); },
     dispatchEvent(event) { (events[event.type] || []).forEach((callback) => callback(event)); },
-    DepartmentData: { load: async () => extra.departments || [] },
+    DepartmentData: {
+      load: async () => extra.departments || [],
+      renderChoices() {},
+      selected: () => []
+    },
     OrderData: {
       ...orderDataWindow.OrderData,
       async request(url, options) {
@@ -70,11 +74,13 @@ async function setup(endpoint, entry, extra = {}) {
           if (extra.onDelete) extra.onDelete(url);
           return;
         }
+        if (extra.request) return extra.request(url, options);
         if (extra.data && extra.data[url]) return extra.data[url];
         return url === endpoint ? [entry] : [];
       }
     }
   };
+  window.confirm = () => true;
   Object.assign(window, extra.window);
   class Option extends Element {
     constructor(label, value) { super(); this.textContent = label; this.value = value; }
@@ -84,11 +90,118 @@ async function setup(endpoint, entry, extra = {}) {
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "departamentos.js"), "utf8"), context);
   }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "cadastros.js"), "utf8"), context);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "usuarios.js"), "utf8"), context);
   await new Promise((resolve) => setImmediate(resolve));
   return { elements, calls, tabs, document, window, events, sessionStorage };
 }
 
-const submit = (form) => form.listeners.submit({ preventDefault() {}, target: form });
+const submit = async (form) => form.listeners.submit({ preventDefault() {}, target: form });
+
+test("guia de usuários exibe contas aprovadas e abre um único formulário para editá-las", async () => {
+  const { elements } = await setup("", null, {
+    data: {
+      "/api/users": [
+        { username: "aprovada", displayName: "Conta aprovada", role: "solicitador", accountStatus: "approved", email: "aprovada@example.test" },
+        { username: "pendente", displayName: "Conta pendente", role: "solicitador", accountStatus: "pending", email: "pendente@example.test" }
+      ]
+    }
+  });
+  const users = elements.get("usersList").children;
+  assert.equal(users.length, 1);
+  assert.equal(users[0].children[0].children[0].textContent, "Conta aprovada (aprovada)");
+  assert.equal(users[0].children[1].textContent, "Editar");
+  await users[0].children[1].listeners.click();
+  assert.equal(elements.get("userEditPanel").hidden, false);
+  assert.equal(elements.get("editUserEmail").value, "aprovada@example.test");
+  assert.equal(elements.get("saveUser").textContent, "Salvar");
+  assert.ok(elements.get("cancelUserEdit"));
+  elements.get("cancelUserEdit").listeners.click();
+  assert.equal(elements.get("userEditPanel").hidden, true);
+  assert.equal(elements.get("usersStatus").textContent, "");
+});
+
+test("um único salvamento atualiza e-mail e perfil do usuário", async () => {
+  const account = { username: "aprovada", displayName: "Conta aprovada", role: "solicitador", accountStatus: "approved", email: "antigo@example.test" };
+  const { elements, calls } = await setup("", null, {
+    request: async (url, options) => {
+      if (url === "/api/users") return [account];
+      if (url === `/api/users/${account.username}`) {
+        Object.assign(account, JSON.parse(options.body));
+        return { ...account, departmentIds: account.departmentIds || [] };
+      }
+      return [];
+    }
+  });
+  const edit = elements.get("usersList").children[0].children[1];
+  await edit.listeners.click();
+  elements.get("editUserEmail").value = "novo@example.test";
+  elements.get("editUserRole").value = "comprador";
+  await submit(elements.get("userEditForm"));
+  assert.deepEqual(calls.filter((call) => call.options.method === "PATCH").map((call) => call.url), [
+    "/api/users/aprovada"
+  ]);
+  assert.equal(elements.get("userEditPanel").hidden, true);
+  assert.equal(elements.get("usersList").children[0].children[0].children[1].textContent, "Perfil: Comprador · Situação: approved");
+});
+
+test("pesquisa de departamentos mostra somente correspondências e preserva seleções ao refiltrar", async () => {
+  const account = { username: "comprador", displayName: "Comprador", role: "comprador", accountStatus: "approved", email: "comprador@example.test" };
+  const departments = [
+    { id: "d1", name: "Finanças" },
+    { id: "d2", name: "Operações" }
+  ];
+  const { elements, window, calls } = await setup("", null, {
+    departments,
+    request: async (url, options) => {
+      if (url === "/api/users") return [account];
+      if (url === "/api/users/comprador") {
+        Object.assign(account, JSON.parse(options.body));
+        return { ...account, departmentIds: account.departmentIds || [] };
+      }
+      return [];
+    }
+  });
+  window.DepartmentData.renderChoices = (container, matches, selected = []) => {
+    container.replaceChildren(...matches.map((department) => {
+      const label = new Element();
+      const input = new Element();
+      input.type = "checkbox";
+      input.value = department.id;
+      input.checked = selected.includes(department.id);
+      label.textContent = department.name;
+      label.appendChild(input);
+      return label;
+    }));
+  };
+  await elements.get("usersList").children[0].children[1].listeners.click();
+  elements.get("editUserRole").value = "solicitador";
+  elements.get("editUserRole").listeners.change();
+  assert.equal(elements.get("editUserDepartmentOptions").children.length, 0);
+
+  const search = elements.get("editUserDepartmentSearch");
+  search.value = "FINANCAS";
+  search.listeners.input();
+  assert.equal(elements.get("editUserDepartmentOptions").children.length, 1);
+  assert.equal(elements.get("editUserDepartmentOptions").children[0].children[0].value, "d1");
+
+  search.value = "oper";
+  search.listeners.input();
+  const operations = elements.get("editUserDepartmentOptions").children[0].children[0];
+  assert.equal(operations.value, "d2");
+  operations.checked = true;
+  elements.get("editUserDepartmentOptions").listeners.change({ target: operations });
+
+  search.value = "fin";
+  search.listeners.input();
+  assert.equal(elements.get("editUserDepartmentOptions").children.length, 1);
+  search.value = "oper";
+  search.listeners.input();
+  assert.equal(elements.get("editUserDepartmentOptions").children[0].children[0].checked, true);
+
+  await submit(elements.get("userEditForm"));
+  const update = calls.find((call) => call.url === "/api/users/comprador" && call.options.method === "PATCH");
+  assert.deepEqual(JSON.parse(update.options.body).departmentIds, ["d2"]);
+});
 
 for (const scenario of [
   { endpoint: "/api/units", list: "unitList", field: "unitName", entry: { id: "u1", name: "Unidade" } },
@@ -104,6 +217,11 @@ for (const scenario of [
     const [edit, remove] = row.children[1].children;
     edit.listeners.click();
     assert.equal(elements.get(scenario.field).value, scenario.expected || scenario.entry.name);
+    const cancel = elements.get(scenario.list === "unitList" ? "cancelUnit" : scenario.list === "itemList" ? "cancelItem" : "cancelLocation");
+    assert.equal(cancel.hidden, false);
+    cancel.listeners.click();
+    assert.equal(cancel.hidden, true);
+    edit.listeners.click();
     await remove.listeners.click();
     assert.ok(calls.some((call) => call.url === `${scenario.endpoint}/${scenario.entry.id}` && call.options.method === "DELETE"));
     assert.equal(elements.get("catalogError").textContent, "");

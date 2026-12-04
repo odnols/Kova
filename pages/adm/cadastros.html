@@ -38,8 +38,7 @@
     <div id="catalogPanel" hidden>
       <div class="field" style="margin-bottom: 20px;">
         <label for="searchCatalog">Pesquisar</label>
-        <input id="searchCatalog" type="text"
-          placeholder="Busque em todos os cadastros...">
+        <input id="searchCatalog" type="text" placeholder="Busque em todos os cadastros...">
       </div>
       <nav class="admin-tabs" aria-label="Guias de cadastros">
         <button type="button" class="btn btn-secondary" data-tab="tenders">Licitações</button>
@@ -78,13 +77,17 @@
           <h2>Itens</h2>
           <form id="itemForm">
             <div class="form-grid">
-              <div class="field"><label for="itemName">Nome abreviado</label><input id="itemName" minlength="2" maxlength="120"
-                  required></div>
-              <div class="field"><label for="itemUnit">Unidade de medida</label><select id="itemUnit" required></select></div>
+              <div class="field"><label for="itemName">Nome abreviado</label><input id="itemName" minlength="2"
+                  maxlength="120" required></div>
+              <div class="field"><label for="itemUnit">Unidade de medida</label><select id="itemUnit" required></select>
+              </div>
             </div>
             <div class="field"><label for="itemDescription">Descrição completa</label><textarea id="itemDescription"
                 maxlength="300" rows="2"></textarea></div>
-            <button class="btn btn-primary btn-small" type="submit">Adicionar</button>
+            <div class="dialog-actions">
+              <button id="saveItem" class="btn btn-primary btn-small" type="submit">Adicionar</button>
+              <button id="cancelItem" class="btn btn-secondary btn-small" type="button" hidden>Cancelar edição</button>
+            </div>
           </form>
           <p id="itemStatus" class="muted" role="status"></p>
         </div>
@@ -99,9 +102,12 @@
           <form id="unitForm" class="department-form">
             <div class="field"><label for="unitName">Nome da unidade</label><input id="unitName" minlength="1"
                 maxlength="120" required></div>
-            <div class="field"><label for="unitAbbreviation">Sigla</label><input id="unitAbbreviation"
-                minlength="1" maxlength="20" required></div>
-            <button class="btn btn-primary btn-small" type="submit">Adicionar</button>
+            <div class="field"><label for="unitAbbreviation">Sigla</label><input id="unitAbbreviation" minlength="1"
+                maxlength="20" required></div>
+            <div class="dialog-actions">
+              <button id="saveUnit" class="btn btn-primary btn-small" type="submit">Adicionar</button>
+              <button id="cancelUnit" class="btn btn-secondary btn-small" type="button" hidden>Cancelar edição</button>
+            </div>
           </form>
           <p id="unitStatus" class="muted" role="status"></p>
         </div>
@@ -141,8 +147,8 @@
                 placeholder="Nome do local" minlength="2" maxlength="120" required></div>
             <div class="field"><label for="locationCEP">CEP</label><input id="locationCEP" placeholder="00000-000"
                 maxlength="9" required></div>
-            <div class="field"><label for="locationNumber">Número</label><input id="locationNumber" type="number" min="0"
-                required></div>
+            <div class="field"><label for="locationNumber">Número</label><input id="locationNumber" type="number"
+                min="0" required></div>
             <div class="field"><label for="locationComplement">Complemento</label><input id="locationComplement"
                 maxlength="120"></div>
             <button class="btn btn-secondary btn-small" type="button" id="searchLocationBtn">Buscar</button>
@@ -152,6 +158,7 @@
               <button class="btn btn-primary btn-small" type="submit" id="confirmLocationBtn">Confirmar e
                 Adicionar</button>
             </div>
+            <button class="btn btn-secondary btn-small" type="button" id="cancelLocation" hidden>Cancelar edição</button>
           </form>
           <p id="locationStatus" class="muted" role="status"></p>
           <div id="locationMapContainer" style="display: none;">
@@ -169,24 +176,36 @@
           <h2>Fornecedores</h2>
           <form id="supplierForm">
             <div class="form-grid">
-              <div class="field"><label for="supplierName">Razão social</label><input id="supplierName" minlength="2" maxlength="120" required></div>
-              <div class="field"><label for="supplierCnpj">CPF ou CNPJ</label><input id="supplierCnpj" maxlength="18" autocomplete="off" placeholder="CPF ou CNPJ" required></div>
-              <div class="field"><label for="supplierPhone">Telefone</label><input id="supplierPhone" type="tel" maxlength="30" required></div>
-              <div class="field"><label for="supplierEmail">E-mail</label><input id="supplierEmail" type="email" maxlength="254" required></div>
-              <div class="field"><label for="supplierCep">CEP</label><input id="supplierCep" inputmode="numeric" autocomplete="off" placeholder="00000-000" pattern="[0-9]{5}-?[0-9]{3}" maxlength="9"></div>
-              <div class="field"><label for="supplierNumber">Número</label><input id="supplierNumber" maxlength="30" autocomplete="off" placeholder="Ex.: 123 ou S/N"></div>
-              <div class="field supplier-field-wide"><label for="supplierAddress">Endereço</label><input id="supplierAddress" maxlength="300" autocomplete="off" required></div>
-              <div class="field supplier-field-wide"><label for="supplierComplement">Complemento</label><input id="supplierComplement" maxlength="120" autocomplete="off"></div>
-              <div class="field supplier-field-wide"><label for="supplierObservation">Observação</label><textarea id="supplierObservation" maxlength="500" rows="3" placeholder="Informações adicionais (opcional)"></textarea></div>
+              <div class="field"><label for="supplierName">Razão social</label><input id="supplierName" minlength="2"
+                  maxlength="120" required></div>
+              <div class="field"><label for="supplierCnpj">CPF ou CNPJ</label><input id="supplierCnpj" maxlength="18"
+                  autocomplete="off" placeholder="CPF ou CNPJ" required></div>
+              <div class="field"><label for="supplierPhone">Telefone</label><input id="supplierPhone" type="tel"
+                  maxlength="30" required></div>
+              <div class="field"><label for="supplierEmail">E-mail</label><input id="supplierEmail" type="email"
+                  maxlength="254" required></div>
+              <div class="field"><label for="supplierCep">CEP</label><input id="supplierCep" inputmode="numeric"
+                  autocomplete="off" placeholder="00000-000" pattern="[0-9]{5}-?[0-9]{3}" maxlength="9"></div>
+              <div class="field"><label for="supplierNumber">Número</label><input id="supplierNumber" maxlength="30"
+                  autocomplete="off" placeholder="Ex.: 123 ou S/N"></div>
+              <div class="field supplier-field-wide"><label for="supplierAddress">Endereço</label><input
+                  id="supplierAddress" maxlength="300" autocomplete="off" required></div>
+              <div class="field supplier-field-wide"><label for="supplierComplement">Complemento</label><input
+                  id="supplierComplement" maxlength="120" autocomplete="off"></div>
+              <div class="field supplier-field-wide"><label for="supplierObservation">Observação</label><textarea
+                  id="supplierObservation" maxlength="500" rows="3"
+                  placeholder="Informações adicionais (opcional)"></textarea></div>
             </div>
-            <button id="supplierMapSearch" class="btn btn-secondary btn-small" type="button">Visualizar endereço</button>
+            <button id="supplierMapSearch" class="btn btn-secondary btn-small" type="button">Visualizar
+              endereço</button>
             <p id="supplierStatus" class="muted" role="status"></p>
             <div id="supplierMapContainer" hidden>
               <h3>Prévia do endereço</h3>
               <div id="supplierMap" style="height: 300px; border-radius: 4px;"></div>
             </div>
             <div class="dialog-actions">
-              <button id="cancelSupplier" class="btn btn-secondary btn-small" type="button" hidden>Cancelar edição</button>
+              <button id="cancelSupplier" class="btn btn-secondary btn-small" type="button" hidden>Cancelar
+                edição</button>
               <button class="btn btn-primary btn-small" type="submit">Salvar fornecedor</button>
             </div>
           </form>
@@ -196,13 +215,46 @@
           <div id="supplierList"></div>
         </div>
       </section>
-      <section id="tab-users" class="panel" hidden>
-        <h2>Solicitações de Cadastro</h2>
-        <p class="muted">Analise solicitações de acesso ao sistema. Verifique a identidade antes de aprovar.</p>
-        <p id="userError" class="error" role="alert"></p>
-        <p id="userStatus" class="muted" role="status"></p>
-        <div id="usersList" aria-live="polite"></div>
-      </section>
+      <div id="tab-users" hidden>
+        <section class="panel">
+          <div id="userEditPanel" class="registration-panel" hidden>
+            <h2 id="userEditTitle">Editar usuário</h2>
+            <p id="userEditError" class="error" role="alert"></p>
+            <form id="userEditForm">
+              <div class="form-grid">
+                <div class="field"><label for="editUserEmail">E-mail da conta</label><input id="editUserEmail" type="email" maxlength="254" required></div>
+                <div class="field"><label for="editUserRole">Tipo de cadastro</label><select id="editUserRole"></select></div>
+              </div>
+              <fieldset id="editUserDepartments" class="field department-field hidden">
+                <legend>Departamentos</legend>
+                <div class="field">
+                  <label for="editUserDepartmentSearch">Pesquisar departamento</label>
+                  <input id="editUserDepartmentSearch" type="search" placeholder="Digite o nome do departamento">
+                </div>
+                <p id="editUserDepartmentStatus" class="field-hint" role="status">Digite para pesquisar departamentos.</p>
+                <div id="editUserDepartmentOptions" class="department-options"></div>
+              </fieldset>
+              <div class="dialog-actions">
+                <button id="saveUser" class="btn btn-primary btn-small" type="submit">Salvar</button>
+                <button id="cancelUserEdit" class="btn btn-secondary btn-small" type="button">Cancelar edição</button>
+              </div>
+            </form>
+          </div>
+          <h2>Solicitações de Cadastro</h2>
+          <p class="muted">Analise solicitações de acesso ao sistema. Verifique a identidade antes de aprovar.</p>
+          <p id="userError" class="error" role="alert"></p>
+          <p id="userStatus" class="muted" role="status"></p>
+          <div id="registrationsList" aria-live="polite"></div>
+        </section>
+        <section class="panel registration-panel">
+          <h2>Usuários aprovados</h2>
+          <p class="muted">Contas aprovadas e cadastradas no sistema. Confirme a identidade antes de alterar e-mails ou
+            perfis.</p>
+          <p id="usersError" class="error" role="alert"></p>
+          <p id="usersStatus" class="muted" role="status"></p>
+          <div id="usersList" aria-live="polite"></div>
+        </section>
+      </div>
     </div>
   </main>
   <script src="../../config/config.js"></script>
@@ -213,6 +265,7 @@
   <script src="../../js/notifications-ui.js"></script>
   <script src="../../js/departamentos.js"></script>
   <script src="../../js/cadastros.js"></script>
+  <script src="../../js/usuarios.js"></script>
   <script>
     // Formatar CEP automaticamente
     document.getElementById("locationCEP").addEventListener("input", (e) => {

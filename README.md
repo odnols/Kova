@@ -8,9 +8,8 @@ Site estático com API Node.js e MongoDB. O GitHub Pages hospeda somente o site;
 - `pages/pedidos/pedidos.html`: consulta de pedidos para usuários autenticados ou por código do fornecedor na URL.
 - `pages/pedidos/criar.html`: criação e edição dos pedidos.
 - `pages/pedidos/pedido.html`: prazos, mensagens e notas fiscais.
-- `pages/adm/usuarios.html`: revisão de cadastros pendentes e gestão de e-mails por moderadores.
 - `pages/redefinir-senha.html`: troca de senha pelo link recebido por e-mail.
-- `pages/adm/cadastros.html`: guias de licitações, itens, unidades de medida e departamentos; a guia de usuários leva à revisão de cadastros.
+- `pages/adm/cadastros.html`: guias de licitações, itens, unidades de medida e departamentos; a guia de usuários reúne solicitações pendentes e contas aprovadas.
 - `config/config.js`: configuração do endereço da API. Os scripts e estilos ficam em `js/` e `css/`.
 - A API e o acesso ao MongoDB ficam no projeto irmão `KovAPI`; a aplicação não usa um arquivo JSON local de pedidos.
 
@@ -28,7 +27,7 @@ Use **Entrar** para abrir a janela de login sobre a página atual.
 Ao entrar, o site aguarda até 30 segundos pela inicialização da API antes de enviar as credenciais. A API atualizada deve ser publicada antes do site.
 Use **Modo escuro** na navegação para alternar o tema; a preferência fica salva no navegador.
 
-Cada conta nova exige um e-mail exclusivo, distinto do campo de contato da empresa. Em **Esqueci minha senha**, informe o e-mail da conta para receber um link válido por 30 minutos e utilizável uma vez. Ao redefinir a senha, as sessões existentes são encerradas. O envio depende do SMTP configurado na API. Contas antigas sem e-mail precisam que um comprador ou administrador o cadastre em **Usuários**, após confirmar a identidade; apenas administradores podem alterar o e-mail de contas administradoras. Alterar o e-mail invalida links de redefinição anteriores.
+Cada conta nova exige um e-mail exclusivo, distinto do campo de contato da empresa. Em **Esqueci minha senha**, informe o e-mail da conta para receber um link válido por 30 minutos e utilizável uma vez. Ao redefinir a senha, as sessões existentes são encerradas. O envio depende do SMTP configurado na API. Contas antigas sem e-mail precisam que um comprador ou administrador o cadastre no quadro **Usuários aprovados** em **Cadastros**, após confirmar a identidade; apenas administradores podem alterar o e-mail de contas administradoras. Alterar o e-mail invalida links de redefinição anteriores.
 
 O administrador deve verificar a identidade e o vínculo do representante com o fornecedor por um canal confiável antes de aprovar: conhecer o CPF ou CNPJ não comprova a identidade. O fornecedor precisa estar previamente cadastrado; vários representantes podem ser vinculados ao mesmo fornecedor. Cadastros recusados não permitem acesso e devem ser tratados pelo administrador da API.
 

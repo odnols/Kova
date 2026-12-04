@@ -203,6 +203,31 @@
     addTenderItem();
   };
 
+  const resetUnit = () => {
+    editingUnit = "";
+    $("unitForm").reset();
+    $("unitForm").style.borderTop = "";
+    $("saveUnit").textContent = "Adicionar";
+    $("cancelUnit").hidden = true;
+  };
+
+  const resetItem = () => {
+    editingItem = "";
+    $("itemForm").reset();
+    $("itemForm").style.borderTop = "";
+    $("saveItem").textContent = "Adicionar";
+    $("cancelItem").hidden = true;
+  };
+
+  const resetLocation = () => {
+    editingLocation = "";
+    $("locationForm").reset();
+    $("locationForm").style.borderTop = "";
+    $("confirmLocationBtn").textContent = "Confirmar e Adicionar";
+    $("cancelLocation").hidden = true;
+    invalidateLocationSearch();
+  };
+
   const render = () => {
     $("supplierListPanel").hidden = !suppliers.length;
     $("supplierList").replaceChildren();
@@ -279,6 +304,8 @@
         editingUnit = unit.id;
         $("unitName").value = unit.name;
         $("unitAbbreviation").value = unit.abbreviation || "";
+        $("saveUnit").textContent = "Salvar";
+        $("cancelUnit").hidden = false;
         $("unitForm").style.borderTop = "2px solid #315ee8";
         $("unitName").focus();
       });
@@ -292,7 +319,7 @@
         $("catalogError").textContent = "";
         try {
           await request(`/api/units/${encodeURIComponent(unit.id)}`, { method: "DELETE", auth: true });
-          if (editingUnit === unit.id) editingUnit = "";
+          if (editingUnit === unit.id) resetUnit();
           await load();
         } catch (error) {
           showError(error);
@@ -316,6 +343,8 @@
         $("itemName").value = item.name;
         $("itemDescription").value = item.description || "";
         $("itemUnit").value = item.unitId;
+        $("saveItem").textContent = "Salvar";
+        $("cancelItem").hidden = false;
         $("itemForm").style.borderTop = "2px solid #315ee8";
         $("itemName").focus();
       });
@@ -329,7 +358,7 @@
         $("catalogError").textContent = "";
         try {
           await request(`/api/catalog-items/${encodeURIComponent(item.id)}`, { method: "DELETE", auth: true });
-          if (editingItem === item.id) editingItem = "";
+          if (editingItem === item.id) resetItem();
           await load();
         } catch (error) {
           showError(error);
@@ -358,6 +387,8 @@
           $("locationNumber").value = descParts[2];
           $("locationComplement").value = descParts[3] || "";
         }
+        $("confirmLocationBtn").textContent = "Salvar alterações";
+        $("cancelLocation").hidden = false;
         $("locationForm").style.borderTop = "2px solid #315ee8";
         $("locationName").focus();
       });
@@ -371,7 +402,7 @@
         $("catalogError").textContent = "";
         try {
           await request(`/api/delivery-locations/${encodeURIComponent(location.id)}`, { method: "DELETE", auth: true });
-          if (editingLocation === location.id) editingLocation = "";
+          if (editingLocation === location.id) resetLocation();
           await load();
         } catch (error) {
           showError(error);
@@ -406,7 +437,7 @@
       $("tenderList").appendChild(row);
     });
 
-    $("usersList").replaceChildren();
+    $("registrationsList").replaceChildren();
     $("userStatus").textContent = registrations.length ? "" : "Nenhuma solicitação de cadastro pendente.";
     registrations.forEach((registration) => {
       const row = document.createElement("div");
@@ -470,6 +501,7 @@
               method: "PATCH", auth: true, body: JSON.stringify({ decision, ...(departmentIds ? { departmentIds } : {}) })
             });
             await load();
+            window.dispatchEvent(new Event("userschange"));
             if (!$("userError").textContent) $("userStatus").textContent = `Cadastro de ${registration.username} ${decision === "approved" ? "aprovado" : "recusado"}.`;
           } catch (failure) {
             showUserError(failure);
@@ -479,7 +511,7 @@
         actions.appendChild(button);
       }
       row.append(details, actions);
-      $("usersList").appendChild(row);
+      $("registrationsList").appendChild(row);
     });
   };
 
@@ -582,12 +614,11 @@
         name: $("unitName").value, abbreviation: $("unitAbbreviation").value,
         description: units.find((unit) => unit.id === editingUnit)?.description || ""
       });
-      event.target.reset();
-      event.target.style.borderTop = "";
-      editingUnit = "";
+      resetUnit();
       await load();
     } catch (error) { showError(error); }
   });
+  $("cancelUnit").addEventListener("click", resetUnit);
 
   $("itemForm").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -598,12 +629,11 @@
         abbreviation: items.find((item) => item.id === editingItem)?.abbreviation || $("itemName").value.trim().slice(0, 20),
         description: $("itemDescription").value, unitId: $("itemUnit").value
       });
-      event.target.reset();
-      event.target.style.borderTop = "";
-      editingItem = "";
+      resetItem();
       await load();
     } catch (error) { showError(error); }
   });
+  $("cancelItem").addEventListener("click", resetItem);
 
   $("locationForm").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -613,13 +643,11 @@
         name: $("locationName").value.trim(),
         description: `CEP: ${$("locationCEP").value}, Nº ${$("locationNumber").value}${$("locationComplement").value ? ` - ${$("locationComplement").value}` : ''}`
       });
-      $("locationForm").reset();
-      $("locationForm").style.borderTop = "";
-      invalidateLocationSearch();
-      editingLocation = "";
+      resetLocation();
       await load();
     } catch (error) { showError(error); }
   });
+  $("cancelLocation").addEventListener("click", resetLocation);
 
   ["locationCEP", "locationNumber", "locationComplement"].forEach((id) => {
     $(id).addEventListener("input", invalidateLocationSearch);
