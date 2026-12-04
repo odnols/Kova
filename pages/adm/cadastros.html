@@ -33,13 +33,17 @@
     </div>
     <p id="catalogAccess" class="notice" role="status">Verificando acesso...</p>
     <div id="catalogPanel" hidden>
+      <div class="field" style="margin-bottom: 20px;">
+        <label for="searchCatalog">Pesquisar</label>
+        <input id="searchCatalog" type="text" placeholder="Busque em itens, unidades, licitações, departamentos e usuários...">
+      </div>
       <nav class="admin-tabs" aria-label="Guias de cadastros">
         <button type="button" class="btn btn-secondary" data-tab="tenders">Licitações</button>
         <button type="button" class="btn btn-secondary" data-tab="items">Itens</button>
         <button type="button" class="btn btn-secondary" data-tab="units">Unidades de medida</button>
         <button type="button" class="btn btn-secondary" data-tab="locations">Locais de entrega</button>
         <button type="button" class="btn btn-secondary" data-tab="departments">Departamentos</button>
-        <a class="btn btn-secondary" href="usuarios.html">Usuários</a>
+        <button type="button" class="btn btn-secondary" data-tab="users">Usuários</button>
       </nav>
       <p id="catalogError" class="error" role="alert"></p>
       <section id="tab-tenders" class="panel">
@@ -121,6 +125,13 @@
           <h3>Preview do local</h3>
           <div id="locationMap" style="height: 300px; border-radius: 4px; margin-top: 12px;"></div>
         </div>
+      </section>
+      <section id="tab-users" class="panel" hidden>
+        <h2>Solicitações de Cadastro</h2>
+        <p class="muted">Analise solicitações de acesso ao sistema. Verifique a identidade antes de aprovar.</p>
+        <p id="userError" class="error" role="alert"></p>
+        <p id="userStatus" class="muted" role="status"></p>
+        <div id="usersList" aria-live="polite"></div>
       </section>
     </div>
   </main>
