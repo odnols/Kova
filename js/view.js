@@ -93,7 +93,8 @@
   const getFilteredOrders = () => {
     const code = $("supplierCodeSearch").value.trim().toLowerCase();
     const query = $("searchInput").value.trim().toLocaleLowerCase("pt-BR");
-    const status = role === "fornecedor" ? currentStatusFilter : $("statusFilter").value;
+    const statusFilter = $("statusFilter");
+    const status = role === "fornecedor" ? currentStatusFilter : (statusFilter ? statusFilter.value : "");
     let filtered = orders;
     if (urlTenderId) filtered = filtered.filter((order) => order.tenderId === urlTenderId);
     if (code) {
@@ -303,7 +304,8 @@
   if (!authenticated) $("supplierCodeSearch").placeholder = "Código informado no link";
   $("searchInput").addEventListener("input", renderOrders);
   $("supplierCodeSearch").addEventListener("input", renderOrders);
-  $("statusFilter").addEventListener("change", renderOrders);
+  const statusFilter = $("statusFilter");
+  if (statusFilter) statusFilter.addEventListener("change", renderOrders);
   initializeFilterUI();
   $("ordersList").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");
