@@ -477,7 +477,7 @@ body {
 
 .supplier-pill-buttons {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
     gap: 10px;
     align-items: flex-end
 }
@@ -520,6 +520,14 @@ body {
     background: #d9e3ec;
     color: #1a2332;
     border-color: #d9e3ec
+}
+
+.pill-btn.auth-only {
+    display: none
+}
+
+.pill-btn.auth-only.show {
+    display: inline-block
 }
 
 .supplier-content {

@@ -44,17 +44,33 @@
     $("supplierCodeField").hidden = !isRequesterOrBuyer;
     $("supplierPillButtons").hidden = !isSupplier;
     
-    if (isSupplier) {
-      const statusSelect = $("statusFilter");
-      statusSelect.hidden = true;
-      
-      $("supplierPillButtons").querySelectorAll(".pill-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          currentStatusFilter = btn.dataset.status;
-          updatePillButtons();
-          renderOrders();
+    // Mostrar botões auth-only para compradores e solicitadores
+    const pillButtonsContainer = $("supplierPillButtons");
+    if (pillButtonsContainer && pillButtonsContainer.querySelectorAll && isRequesterOrBuyer) {
+      try {
+        pillButtonsContainer.querySelectorAll(".pill-btn.auth-only").forEach((btn) => {
+          btn.classList.add("show");
         });
-      });
+      } catch (e) {
+        // Elemento não tem DOM API em testes
+      }
+    }
+    
+    if (isSupplier && pillButtonsContainer && pillButtonsContainer.querySelectorAll) {
+      const statusSelect = $("statusFilter");
+      if (statusSelect) statusSelect.hidden = true;
+      
+      try {
+        pillButtonsContainer.querySelectorAll(".pill-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            currentStatusFilter = btn.dataset.status;
+            updatePillButtons();
+            renderOrders();
+          });
+        });
+      } catch (e) {
+        // Elemento não tem DOM API em testes
+      }
       
       updatePillButtons();
     }
