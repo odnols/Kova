@@ -15,6 +15,22 @@
   const showError = (error) => { $("catalogError").textContent = error.message; };
   const showUserError = (error) => { $("userError").textContent = error.message; };
   const recent = (entries) => entries.slice(0, 10);
+  const localDate = () => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  };
+  const tenderExpirationLabel = (today, expiresOn) => {
+    if (!expiresOn) return "Sem data de expiração informada";
+    if (expiresOn <= today) return "Expirado";
+    const start = new Date(`${today}T00:00:00Z`);
+    const end = new Date(`${expiresOn}T00:00:00Z`);
+    const days = Math.round((end - start) / 86400000);
+    if (!Number.isFinite(days)) return "Data de expiração inválida";
+    let months = (end.getUTCFullYear() - start.getUTCFullYear()) * 12 + end.getUTCMonth() - start.getUTCMonth();
+    if (end.getUTCDate() < start.getUTCDate()) months--;
+    return months > 0 ? `Expirando em ${months} ${months === 1 ? "mês" : "meses"}`
+      : `Expirando em ${days} ${days === 1 ? "dia" : "dias"}`;
+  };
 
   const showTab = (name) => {
     activeTab = name;
@@ -93,7 +109,7 @@
     mapMarker.openPopup();
   };
 
-  const searchChoice = (labelText, getValues, selected, onSelect) => {
+  const searchChoice = (labelText, getValues, selected, onSelect, settings = {}) => {
     const container = document.createElement("div");
     container.className = "field";
     const label = document.createElement("label");
@@ -108,12 +124,15 @@
       matches.replaceChildren();
       const normalize = (value) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
       const query = normalize(input.value.trim());
-      if (!query) return;
-      const results = getValues().filter((value) => normalize(value.name).includes(query)).slice(0, 20);
+      if (!query && !settings.showOnFocus) return;
+      const candidates = getValues().filter((value) => normalize(value.name).includes(query));
+      const results = candidates.slice(0, 20);
       if (!results.length) {
         const empty = document.createElement("p");
         empty.className = "field-hint";
-        empty.textContent = "Nenhum resultado encontrado.";
+        empty.textContent = settings.showOnFocus && !query
+          ? "Nenhum departamento disponível."
+          : "Nenhum resultado encontrado.";
         matches.appendChild(empty);
       }
       results.forEach((value) => {
@@ -126,11 +145,28 @@
           input.dataset.id = value.id;
           matches.replaceChildren();
           if (onSelect) onSelect(value);
+          if (settings.clearOnSelect) {
+            input.value = "";
+            input.dataset.id = "";
+            input.focus();
+          }
         });
         matches.appendChild(button);
       });
+      if (settings.showOnFocus && candidates.length > results.length) {
+        const hint = document.createElement("p");
+        hint.className = "field-hint";
+        hint.textContent = "Mostrando os primeiros 20 departamentos. Digite para filtrar.";
+        matches.appendChild(hint);
+      }
     };
     input.addEventListener("input", show);
+    if (settings.showOnFocus) {
+      input.addEventListener("focus", show);
+      container.addEventListener("focusout", (event) => {
+        if (!container.contains(event.relatedTarget)) matches.replaceChildren();
+      });
+    }
     if (selected) {
       const value = getValues().find((candidate) => candidate.id === selected);
       if (value) { input.value = value.name; input.dataset.id = value.id; }
@@ -144,6 +180,7 @@
     const section = document.createElement("section");
     section.className = "tender-item";
     section.dataset.id = entry ? (entry.id || entry.itemId) : "";
+    section.dataset.winnerMode = entry?.winnerMode || "";
     const product = searchChoice("Produto", () => items, entry?.itemId);
     product.input.className = "tender-item-select";
     product.input.required = true;
@@ -158,83 +195,145 @@
     };
     const lot = numberField("Lote", "tender-lot", entry?.lot, "1");
     const number = numberField("Item", "tender-number", entry?.number, "1");
-    const price = numberField("Preço unitário", "tender-price", entry?.price, "0.01");
+    const price = numberField("Valor unitário", "tender-price", entry?.price, "0.01");
     const brand = document.createElement("label");
     brand.className = "field";
     brand.textContent = "Marca";
     const brandInput = document.createElement("input");
     Object.assign(brandInput, { type: "text", required: true, maxLength: 120, className: "tender-brand", value: entry?.brand || "" });
     brand.appendChild(brandInput);
-    const winner = document.createElement("label");
-    winner.className = "field";
-    winner.textContent = "Vencedor";
-    const mode = document.createElement("select");
-    mode.className = "tender-winner-mode";
-    mode.append(option("item", "Por item"), option("lot", "Por lote"));
-    if (entry?.winnerMode) mode.value = entry.winnerMode;
-    winner.appendChild(mode);
     const updateAwardRequirements = () => {
       const awarded = Boolean(supplier.input.value.trim());
       brandInput.required = awarded;
       price.children[0].required = awarded;
     };
     const supplier = searchChoice("Fornecedor vencedor (deixe vazio para item deserto)", () => suppliers, entry?.supplierId, updateAwardRequirements);
+    supplier.container.classList.add("tender-supplier-field");
     supplier.input.className = "tender-supplier";
     supplier.input.addEventListener("input", updateAwardRequirements);
     updateAwardRequirements();
     const totalLabel = document.createElement("label");
     totalLabel.className = "field";
-    totalLabel.textContent = "Quantidade total";
+    totalLabel.textContent = "Quantidade";
     const total = document.createElement("input");
-    Object.assign(total, { type: "number", min: "0.001", step: "0.001", required: true, className: "tender-total", value: entry ? String(entry.total) : "" });
+    Object.assign(total, { type: "number", min: "1", step: "1", required: true, className: "tender-total", value: entry ? String(entry.total) : "" });
+    total.inputMode = "numeric";
     totalLabel.appendChild(total);
     const allocationHeading = document.createElement("p");
+    allocationHeading.className = "tender-allocations-heading";
     allocationHeading.textContent = "Limites por departamento";
+    const allocationHint = document.createElement("p");
+    allocationHint.className = "field-hint";
+    allocationHint.textContent = "Selecione os departamentos e informe o limite de cada um. Limites em branco não serão salvos.";
     const allocationList = document.createElement("div");
-    allocationList.className = "form-grid";
+    allocationList.className = "tender-allocation-list";
+    const allocationEmpty = document.createElement("p");
+    allocationEmpty.className = "field-hint";
+    allocationEmpty.textContent = "Nenhum departamento adicionado.";
+    const allocationSummary = document.createElement("p");
+    allocationSummary.className = "tender-allocation-summary";
+    allocationSummary.setAttribute("aria-live", "polite");
+    const formatQuantity = (value) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 }).format(value / 1000);
+    const updateAllocationSummary = () => {
+      allocationEmpty.hidden = allocationList.children.length > 0;
+      const allocated = [...allocationList.querySelectorAll(".tender-allocation")]
+        .reduce((sum, input) => sum + (input.value ? Math.round(Number(input.value) * 1000) : 0), 0);
+      const totalValue = total.value === "" ? NaN : Number(total.value);
+      const totalUnits = Math.round(totalValue * 1000);
+      const hasTotal = Number.isFinite(totalValue) && totalValue > 0;
+      const remaining = totalUnits - allocated;
+      allocationSummary.textContent = `Distribuído: ${formatQuantity(allocated)}. ` + (!hasTotal
+        ? "Informe a quantidade do item para acompanhar o saldo."
+        : remaining < 0
+          ? `Limites excedem a quantidade em ${formatQuantity(-remaining)}.`
+          : `Ainda não distribuído: ${formatQuantity(remaining)}.`);
+      allocationSummary.classList.toggle("is-over-limit", hasTotal && remaining < 0);
+    };
     const addAllocation = (department, amount) => {
       if ([...allocationList.children].some((child) => child.dataset.departmentId === department.id)) return;
+      const row = document.createElement("div");
+      row.className = "tender-allocation-row";
+      row.dataset.departmentId = department.id;
       const label = document.createElement("label");
       label.className = "field";
-      label.dataset.departmentId = department.id;
       label.textContent = department.name;
       const input = document.createElement("input");
-      Object.assign(input, { type: "number", min: "0.001", step: "0.001", className: "tender-allocation" });
+      Object.assign(input, { type: "number", min: "1", step: "1", inputMode: "numeric", className: "tender-allocation" });
+      input.disabled = !$("tenderLimitsByDepartment").checked;
       input.dataset.departmentId = department.id;
       if (amount != null) input.value = String(amount);
+      input.addEventListener("input", updateAllocationSummary);
       const removeDepartment = document.createElement("button");
       removeDepartment.type = "button";
       removeDepartment.className = "btn btn-secondary btn-small";
-      removeDepartment.textContent = "Remover departamento";
-      removeDepartment.addEventListener("click", () => label.remove());
-      label.append(input, removeDepartment);
-      allocationList.appendChild(label);
+      removeDepartment.textContent = "Remover";
+      removeDepartment.setAttribute("aria-label", `Remover ${department.name}`);
+      removeDepartment.addEventListener("click", () => { row.remove(); updateAllocationSummary(); });
+      label.appendChild(input);
+      row.append(label, removeDepartment);
+      allocationList.appendChild(row);
+      updateAllocationSummary();
     };
     (entry?.allocations || []).forEach((allocation) => {
       const department = departments.find((candidate) => candidate.id === allocation.departmentId);
       if (department) addAllocation(department, allocation.limit);
     });
-    const departmentSearch = searchChoice("Pesquisar departamento", () => departments, null, (department) => addAllocation(department));
+    const departmentSearch = searchChoice("Adicionar departamento", () => departments.filter((department) =>
+      ![...allocationList.children].some((child) => child.dataset.departmentId === department.id)),
+    null, (department) => addAllocation(department), { showOnFocus: true, clearOnSelect: true });
+    departmentSearch.input.placeholder = "Selecione ou pesquise um departamento";
+    total.addEventListener("input", updateAllocationSummary);
+    updateAllocationSummary();
     const allocations = document.createElement("div");
     allocations.className = "tender-allocations";
     allocations.hidden = !$("tenderLimitsByDepartment").checked;
-    allocations.append(allocationHeading, departmentSearch.container, allocationList);
+    allocations.append(allocationHeading, allocationHint, departmentSearch.container, allocationEmpty, allocationList, allocationSummary);
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "btn btn-secondary btn-small";
     remove.textContent = "Remover item";
     remove.addEventListener("click", () => section.remove());
     const fields = document.createElement("div");
-    fields.className = "form-grid";
-    fields.append(product.container, totalLabel, lot, number, brand, winner, supplier.container, price);
+    fields.className = "tender-item-fields";
+    fields.append(lot, number, product.container, brand, totalLabel, price, supplier.container);
     section.append(fields, allocations, remove);
     $("tenderItems").appendChild(section);
   };
 
-  const renderTenderDepartments = (selected = []) => {
-    window.DepartmentData.renderChoices($("tenderDepartments"), departments, selected);
+  const renderTenderDepartments = (selected = [], saved = false, preserve = false) => {
+    const container = $("tenderDepartments");
+    const previous = preserve ? new Map([...container.children].map((button) => [button.dataset.departmentId, {
+      selected: button.dataset.selected,
+      originalSelected: button.dataset.originalSelected,
+      saved: button.dataset.saved,
+      pending: button.dataset.pending
+    }])) : new Map();
+    const sortedDepartments = [...departments].sort((first, second) =>
+      first.name.localeCompare(second.name, "pt-BR", { sensitivity: "base" }) || first.id.localeCompare(second.id));
+    container.replaceChildren(...sortedDepartments.map((department) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "tender-department-chip";
+      button.textContent = department.name;
+      button.dataset.departmentId = department.id;
+      const current = previous.get(department.id);
+      button.dataset.selected = current?.selected ?? String(selected.includes(department.id));
+      button.dataset.originalSelected = current?.originalSelected ?? button.dataset.selected;
+      button.dataset.saved = current?.saved ?? String(saved);
+      button.dataset.pending = current?.pending ?? String(button.dataset.selected !== button.dataset.originalSelected);
+      button.setAttribute("aria-pressed", button.dataset.selected);
+      button.addEventListener("click", () => {
+        button.dataset.selected = String(button.dataset.selected !== "true");
+        button.dataset.pending = String(button.dataset.selected !== button.dataset.originalSelected);
+        button.setAttribute("aria-pressed", button.dataset.selected);
+      });
+      return button;
+    }));
     $("tenderDepartmentsEmpty").hidden = departments.length > 0;
   };
+  const selectedTenderDepartments = () => [...$("tenderDepartments").children]
+    .filter((button) => button.dataset.selected === "true")
+    .map((button) => button.dataset.departmentId);
 
   const resetTender = () => {
     editingTender = "";
@@ -460,21 +559,38 @@
 
     $("tenderList").replaceChildren();
     $("tenderStatus").textContent = tenders.length ? "" : "Nenhuma licitação cadastrada.";
+    const today = localDate();
     recent(tenders).forEach((tender) => {
       const row = document.createElement("div");
-      row.className = "registration-row";
+      row.className = "registration-row tender-registration-row";
+      const content = document.createElement("div");
+      content.className = "tender-registration-content";
       const title = document.createElement("strong");
-      title.textContent = `${tender.name}${tender.number ? ` — ${tender.number}` : ""} (${tender.items.length} itens)${tender.incompleta ? " — aguardando limites dos departamentos" : ""}`;
+      title.textContent = `${tender.name} (${tender.items.length} itens)${tender.incompleta ? " — aguardando limites dos departamentos" : ""}`;
+      const number = document.createElement("span");
+      number.className = "muted small";
+      number.textContent = `Número: ${tender.number || "Não informado"}`;
+      const expirationLabel = tenderExpirationLabel(today, tender.expiresOn);
+      const expiration = document.createElement("span");
+      expiration.className = `deadline-pill${expirationLabel === "Expirado" ? " overdue" : expirationLabel.startsWith("Expirando em") ? " on-time" : ""}`;
+      expiration.textContent = expirationLabel;
+      content.append(title, number, expiration);
+      const actions = document.createElement("div");
+      actions.className = "registration-actions tender-registration-actions";
+      const viewOrders = document.createElement("a");
+      viewOrders.href = `../pedidos/pedidos.html?tender=${encodeURIComponent(tender.id)}`;
+      viewOrders.className = "btn btn-small tender-action-button tender-action-overview";
+      viewOrders.textContent = "Visão geral";
       const edit = document.createElement("button");
       edit.type = "button";
-      edit.className = "btn btn-secondary btn-small";
+      edit.className = "btn btn-small tender-action-button tender-action-edit";
       edit.textContent = "Editar";
       edit.addEventListener("click", () => {
         editingTender = tender.id;
         $("tenderName").value = tender.name;
         $("tenderExpiresOn").value = tender.expiresOn || "";
         $("tenderLimitsByDepartment").checked = tender.limitsByDepartment === true;
-        renderTenderDepartments(tender.departmentIds || []);
+        renderTenderDepartments(tender.departmentIds || [], true);
         $("tenderItems").replaceChildren();
         tender.items.forEach(addTenderItem);
         $("cancelTender").hidden = false;
@@ -483,7 +599,7 @@
       });
       const remove = document.createElement("button");
       remove.type = "button";
-      remove.className = "btn btn-secondary btn-small";
+      remove.className = "btn btn-small tender-action-button tender-action-delete";
       remove.textContent = "Excluir";
       remove.addEventListener("click", async () => {
         if (!confirm(`Excluir a licitação ${tender.name}?`)) return;
@@ -498,7 +614,8 @@
           edit.disabled = remove.disabled = false;
         }
       });
-      row.append(title, edit, remove);
+      actions.append(viewOrders, edit, remove);
+      row.append(content, actions);
       $("tenderList").appendChild(row);
     });
 
@@ -590,6 +707,7 @@
     if (sequence !== loadSequence) return;
     [units, items, departments, tenders, locations, registrations, suppliers] = data;
     render();
+    renderTenderDepartments(selectedTenderDepartments(), Boolean(editingTender), true);
     if ($("searchCatalog").value.trim()) updateSearch();
   };
 
@@ -786,16 +904,20 @@
     event.preventDefault();
     $("catalogError").textContent = "";
     try {
-      const entries = [...$("tenderItems").children].map((section) => {
+      const sections = [...$("tenderItems").children];
+      const entries = sections.map((section) => {
         const supplier = section.querySelector(".tender-supplier");
         if (supplier.value.trim() && !supplier.dataset.id) throw new Error("Selecione um fornecedor cadastrado ou deixe o campo vazio para item deserto.");
         const price = section.querySelector(".tender-price").value;
+        const lot = Number(section.querySelector(".tender-lot").value);
+        const existingLot = sections.find((other) => other.dataset.winnerMode && other.querySelector(".tender-supplier").dataset.id &&
+          Number(other.querySelector(".tender-lot").value) === lot);
         return {
           ...(section.dataset.id ? { id: section.dataset.id } : {}),
           itemId: section.querySelector(".tender-item-select").dataset.id,
-          lot: Number(section.querySelector(".tender-lot").value),
+          lot,
           number: Number(section.querySelector(".tender-number").value),
-          winnerMode: section.querySelector(".tender-winner-mode").value,
+          winnerMode: section.dataset.winnerMode || existingLot?.dataset.winnerMode || "item",
           supplierId: supplier.dataset.id || "",
           brand: section.querySelector(".tender-brand").value.trim(),
           price: price === "" ? null : Number(price),
@@ -805,13 +927,20 @@
           }))
         };
       });
-      await send(editingTender ? `/api/tenders/${encodeURIComponent(editingTender)}` : "/api/tenders", editingTender ? "PUT" : "POST", {
+      const currentTenderId = editingTender;
+      const departmentIds = selectedTenderDepartments();
+      const saved = await send(currentTenderId ? `/api/tenders/${encodeURIComponent(currentTenderId)}` : "/api/tenders", currentTenderId ? "PUT" : "POST", {
         name: $("tenderName").value, expiresOn: $("tenderExpiresOn").value,
         limitsByDepartment: $("tenderLimitsByDepartment").checked,
-        departmentIds: window.DepartmentData.selected($("tenderDepartments")), items: entries
+        departmentIds, items: entries
       });
+      const savedTenderId = currentTenderId || (typeof saved?.id === "string" ? saved.id : "");
+      if (!savedTenderId) throw new Error("A API não retornou o identificador da licitação salva.");
+      const savedDepartmentIds = Array.isArray(saved?.departmentIds) ? saved.departmentIds : departmentIds;
+      editingTender = savedTenderId;
+      renderTenderDepartments(savedDepartmentIds, true);
+      $("cancelTender").hidden = false;
       await load();
-      resetTender();
       $("tenderStatus").textContent = "Licitação salva.";
     } catch (error) { showError(error); }
   });
@@ -823,6 +952,7 @@
   $("tenderLimitsByDepartment").addEventListener("change", () => {
     $("tenderItems").querySelectorAll(".tender-allocations").forEach((section) => {
       section.hidden = !$("tenderLimitsByDepartment").checked;
+      section.querySelectorAll(".tender-allocation").forEach((input) => { input.disabled = section.hidden; });
     });
   });
   $("cancelTender").addEventListener("click", resetTender);

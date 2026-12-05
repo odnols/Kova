@@ -6,10 +6,19 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function setup(reducedMotion = false) {
+function setup(reducedMotion = false, withImport = false) {
   const events = {};
   const classes = new Set();
-  const nav = {};
+  const importClasses = new Set(["nav-link", "nav-import-action", "theme-toggle", "hidden"]);
+  const importButton = withImport ? {
+    classList: {
+      add(name) { importClasses.add(name); },
+      remove(name) { importClasses.delete(name); },
+      contains(name) { return importClasses.has(name); }
+    },
+    tabIndex: 0
+  } : null;
+  const nav = { querySelector(selector) { return selector === ".nav-import-action" ? importButton : null; } };
   const bar = {
     offsetHeight: 70,
     children: [],
@@ -19,7 +28,7 @@ function setup(reducedMotion = false) {
     },
     before(element) { this.spacer = element; },
     appendChild(element) { this.children.push(element); },
-    querySelector() { return nav; }
+    querySelector(selector) { return selector === ".main-nav" ? nav : null; }
   };
   const document = {
     querySelector() { return bar; },
@@ -45,7 +54,8 @@ function setup(reducedMotion = false) {
   }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "topbar.js"), "utf8"),
     { document, window, MutationObserver });
-  return { bar, button: bar.children[0].children[0], classes, events, window, mutate: () => observer() };
+  return { bar, button: bar.children[0].children[bar.children[0].children.length - 1], importButton, importClasses,
+    classes, events, window, mutate: () => observer() };
 }
 
 test("fixa perto do fim da barra, preserva o espaço e retorna ao estado inicial", () => {
@@ -89,6 +99,18 @@ test("volta ao topo respeitando movimento reduzido", () => {
     assert.equal(window.scrollOptions.top, 0);
     assert.equal(window.scrollOptions.behavior, reduced ? "auto" : "smooth");
   }
+});
+
+test("importações acompanha o botão de topo no menu fixo", () => {
+  const { bar, importButton, importClasses, events, window } = setup(false, true);
+  const tab = bar.children[0];
+  assert.equal(tab.children[0], importButton);
+  assert.equal(importClasses.has("nav-link"), false);
+  assert.equal(importClasses.has("topbar-import-action"), true);
+  assert.equal(importButton.tabIndex, -1);
+  window.scrollY = 58;
+  events.scroll();
+  assert.equal(importButton.tabIndex, 0);
 });
 
 test("todas as páginas mantêm o símbolo azul como link para o início e o PNG como ícone", () => {

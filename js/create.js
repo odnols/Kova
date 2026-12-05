@@ -17,7 +17,7 @@
   let exemption = false;
   let catalogReady = false;
   let catalogRefreshSequence = 0;
-  let requestedRowSequence = 0;
+  let requestedItemTooltip;
 
   const localDate = () => {
     const now = new Date();
@@ -92,6 +92,16 @@
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   const isNewCatalogOrder = () => !editingOrder && (linkedOrder || exemption);
   const isBulkTenderOrder = () => !editingOrder && linkedOrder;
+  const getRequestedItemTooltip = () => {
+    if (requestedItemTooltip) return requestedItemTooltip;
+    requestedItemTooltip = document.createElement("div");
+    requestedItemTooltip.id = "requested-item-tooltip";
+    requestedItemTooltip.className = "requested-item-detail";
+    requestedItemTooltip.setAttribute("role", "tooltip");
+    requestedItemTooltip.hidden = true;
+    document.body.appendChild(requestedItemTooltip);
+    return requestedItemTooltip;
+  };
   const addCatalogItemRow = (item) => {
     const tender = isBulkTenderOrder();
     const itemId = item.tenderItemId || item.catalogItemId || "";
@@ -103,36 +113,62 @@
     const quantity = item.quantidade ?? (tender ? "" : 1);
     const price = item.valor_unitario ?? candidate?.price ?? 0;
     const balance = Number(candidate?.available) || 0;
-    const detailId = `requested-item-description-${++requestedRowSequence}`;
     const row = document.createElement("tr");
     row.dataset.canceled = "0";
     row.innerHTML = `
-      <td class="requested-index-cell"><input class="item-lot" aria-label="Lote" maxlength="80" value="${escapeHtml(candidate?.lot ?? item.lote ?? "")}" ${tender ? "readonly" : ""}></td>
-      <td class="requested-index-cell"><input class="item-number" aria-label="Item" maxlength="80" value="${escapeHtml(candidate?.number ?? item.numero ?? "")}" ${tender ? "readonly" : ""}></td>
+      <td class="requested-index-cell"><input class="item-lot" aria-label="Lote" maxlength="80" value="${escapeHtml(candidate?.lot ?? item.lote ?? "")}" ${tender ? "disabled" : ""}></td>
+      <td class="requested-index-cell"><input class="item-number" aria-label="Item" maxlength="80" value="${escapeHtml(candidate?.number ?? item.numero ?? "")}" ${tender ? "disabled" : ""}></td>
       <td class="requested-description-cell">
-        <div class="requested-item-summary"><span>${escapeHtml(description)}</span><button type="button" class="item-info" aria-label="Descrição completa de ${escapeHtml(description)}" aria-expanded="false" aria-controls="${detailId}">i</button></div>
-        <div id="${detailId}" class="requested-item-detail" hidden><p>${escapeHtml(fullDescription)}</p><span class="requested-item-unit">${escapeHtml(unit)}</span></div>
+        <div class="requested-item-summary"><span>${escapeHtml(description)}</span><button type="button" class="item-info" aria-label="Descrição completa de ${escapeHtml(description)}" aria-expanded="false" aria-controls="requested-item-tooltip">i</button></div>
         <input type="hidden" class="item-description" value="${escapeHtml(description)}">
         <input type="hidden" class="item-brand" value="${escapeHtml(candidate?.brand || "")}" readonly>
       </td>
-      ${tender ? `<td class="requested-item-balance">${escapeHtml(balance)}</td>` : ""}
-      <td class="requested-quantity-cell"><input class="item-quantity" aria-label="Quantidade a pedir" type="number" min="${tender ? 0 : 0.001}" step="${tender ? 1 : "any"}" ${tender ? `max="${escapeHtml(balance)}" inputmode="numeric"` : "required"} value="${escapeHtml(quantity)}"></td>
-      <td class="requested-price-cell"><input class="item-price" aria-label="Preço unitário" type="number" min="0" step="0.01" value="${escapeHtml(price)}" ${tender ? "readonly" : "required"}></td>
+      ${tender ? `<td class="requested-item-balance"><input class="requested-balance" type="text" aria-label="Saldo atual" value="${escapeHtml(balance)}" disabled></td>` : ""}
+      <td class="requested-quantity-cell"><input class="item-quantity" aria-label="Quantidade a pedir" type="number" min="${tender ? 0 : 1}" step="1" inputmode="numeric" ${tender ? `max="${escapeHtml(balance)}"` : "required"} value="${escapeHtml(quantity)}"></td>
+      <td class="requested-price-cell"><span class="requested-price-field${tender ? " requested-field-locked" : ""}"><span class="requested-price-prefix" aria-hidden="true">R$</span><input class="item-price" aria-label="Preço unitário" type="number" min="0" step="0.01" value="${escapeHtml(price)}" ${tender ? "disabled" : "required"}></span></td>
       <td class="line-total requested-total-cell">${money(Number(quantity || 0) * Number(price || 0))}</td>
       <td class="requested-item-reset"><input type="hidden" class="item-delivered" value="0"><input type="hidden" class="item-catalog" value="${escapeHtml(itemId)}"><span class="line-delivered" hidden></span><span class="line-open" hidden></span><button type="button" class="remove-item" aria-label="${tender ? "Limpar quantidade" : "Remover item"}" title="${tender ? "Limpar quantidade" : "Remover item"}">×</button></td>`;
     $("itemsBody").appendChild(row);
     row.querySelectorAll("input").forEach((input) => input.addEventListener("input", updateTotal));
     const info = row.querySelector(".item-info");
-    info.setAttribute("aria-controls", detailId);
-    const detail = row.querySelector(".requested-item-detail");
-    const setDetailVisibility = (visible) => {
-      detail.hidden = !visible;
-      info.setAttribute("aria-expanded", String(visible));
+    info.setAttribute("aria-controls", "requested-item-tooltip");
+    const detail = getRequestedItemTooltip();
+    const placeDetail = (x, y) => {
+      const viewportWidth = window.innerWidth || document.documentElement?.clientWidth || 1024;
+      const viewportHeight = window.innerHeight || document.documentElement?.clientHeight || 768;
+      const width = detail.offsetWidth || 320;
+      const height = detail.offsetHeight || 160;
+      detail.style.left = `${Math.max(8, Math.min(x + 14, viewportWidth - width - 8))}px`;
+      detail.style.top = `${Math.max(8, Math.min(y + 14, viewportHeight - height - 8))}px`;
     };
-    info.addEventListener("mouseenter", () => setDetailVisibility(true));
-    row.addEventListener("mouseleave", () => setDetailVisibility(false));
-    info.addEventListener("focus", () => setDetailVisibility(true));
-    info.addEventListener("blur", () => setDetailVisibility(false));
+    const showDetail = (x, y) => {
+      detail.replaceChildren();
+      const detailText = document.createElement("p");
+      detailText.textContent = fullDescription;
+      detail.appendChild(detailText);
+      if (unit) {
+        const detailUnit = document.createElement("span");
+        detailUnit.className = "requested-item-unit";
+        detailUnit.textContent = unit;
+        detail.appendChild(detailUnit);
+      }
+      detail.hidden = false;
+      info.setAttribute("aria-expanded", "true");
+      placeDetail(x, y);
+    };
+    const hideDetail = () => {
+      detail.hidden = true;
+      info.setAttribute("aria-expanded", "false");
+    };
+    const followPointer = (event) => showDetail(event.clientX, event.clientY);
+    info.addEventListener("pointerenter", followPointer);
+    info.addEventListener("pointermove", followPointer);
+    info.addEventListener("pointerleave", hideDetail);
+    info.addEventListener("focus", () => {
+      const bounds = info.getBoundingClientRect();
+      showDetail(bounds.left, bounds.bottom);
+    });
+    info.addEventListener("blur", hideDetail);
     const quantityInput = row.querySelector(".item-quantity");
     if (tender) {
       quantityInput.addEventListener("keydown", (event) => {
@@ -172,8 +208,8 @@
     row.dataset.canceled = String(item.quantidade_cancelada || 0);
     row.innerHTML = `<td><input class="item-description" aria-label="Descrição do item" placeholder="Descrição do item" maxlength="200" value="${String(item.descricao || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))}" required></td>
       <td class="item-brand-cell" hidden><input class="item-brand" aria-label="Marca" placeholder="Não informada" readonly></td>
-      <td><input class="item-quantity" aria-label="Quantidade total" type="number" min="0.001" step="any" value="${quantity}" required></td>
-      <td><input class="item-delivered" aria-label="Quantidade entregue" type="number" min="0" max="${quantity}" step="any" value="${deliveredQuantity}" required></td>
+      <td><input class="item-quantity" aria-label="Quantidade total" type="number" min="1" step="1" inputmode="numeric" value="${quantity}" required></td>
+      <td><input class="item-delivered" aria-label="Quantidade entregue" type="number" min="0" max="${quantity}" step="1" inputmode="numeric" value="${deliveredQuantity}" required></td>
       <td><input class="item-price" aria-label="Valor unitário" type="number" min="0" step="0.01" value="${price}" required></td>
       <td class="line-total">${money(item.valor_total ?? quantity * price)}</td>
       <td class="line-delivered">${money(item.valor_entregue ?? deliveredQuantity * price)}</td>
@@ -773,10 +809,10 @@
         quantidade_entregue: Number(row.querySelector(".item-delivered").value),
         valor_unitario: Number(row.querySelector(".item-price").value)
       }));
-      if (!items.length || items.some((item) => !item.descricao || !Number.isFinite(item.quantidade) || item.quantidade <= 0 ||
-        !Number.isFinite(item.quantidade_entregue) || item.quantidade_entregue < 0 || item.quantidade_entregue > item.quantidade ||
+      if (!items.length || items.some((item) => !item.descricao || !Number.isSafeInteger(item.quantidade) || item.quantidade <= 0 ||
+        !Number.isSafeInteger(item.quantidade_entregue) || item.quantidade_entregue < 0 || item.quantidade_entregue > item.quantidade ||
         !Number.isFinite(item.valor_unitario) || item.valor_unitario < 0)) {
-        throw new Error("Verifique os itens: a quantidade entregue deve estar entre zero e a quantidade total.");
+        throw new Error("Informe quantidades inteiras: a quantidade entregue deve estar entre zero e a quantidade total.");
       }
       if (linkedOrder) {
         const winners = items.map((item) => availableItems.find((candidate) => candidate.id === item.tenderItemId)?.supplierCode);

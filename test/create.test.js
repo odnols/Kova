@@ -16,6 +16,7 @@ class Element {
     this.textContent = "";
     this.hidden = false;
     this.validity = { valid: true };
+    this.style = {};
     this.classList = { add() {}, remove() {}, toggle() {} };
   }
   get innerHTML() { return this._innerHTML || ""; }
@@ -24,7 +25,7 @@ class Element {
     this.children = [];
     if (this.tag !== "tr" || !value) return;
     this.fields = {};
-    for (const name of ["item-description", "item-brand", "item-lot", "item-number", "item-catalog", "item-quantity", "item-delivered", "item-price"]) {
+    for (const name of ["item-description", "item-brand", "item-lot", "item-number", "item-catalog", "item-quantity", "item-delivered", "item-price", "requested-balance"]) {
       const field = new Element("input");
       field.ownerRow = this;
       const match = value.match(new RegExp(`<input[^>]*class="${name}"[^>]*>`));
@@ -35,17 +36,15 @@ class Element {
       const tag = match[0];
       field.value = tag.match(/value="([^"]*)"/)?.[1] || "";
       field.readOnly = /\breadonly\b/.test(tag);
+      field.disabled = /\bdisabled\b/.test(tag);
       field.min = tag.match(/\bmin="([^"]*)"/)?.[1] || "";
       field.max = tag.match(/\bmax="([^"]*)"/)?.[1] || "";
       field.step = tag.match(/\bstep="([^"]*)"/)?.[1] || "";
       this.fields[name] = field;
     }
-    for (const name of ["item-brand-cell", "line-total", "line-delivered", "line-open", "complete-item", "remove-item", "item-info", "requested-item-detail"]) {
+    for (const name of ["item-brand-cell", "line-total", "line-delivered", "line-open", "complete-item", "remove-item", "item-info"]) {
       this.fields[name] = new Element();
     }
-    const detail = value.match(/<div[^>]*class="requested-item-detail"[^>]*>([\s\S]*?)<\/div>/);
-    this.fields["requested-item-detail"].hidden = Boolean(detail && /\shidden\b/.test(detail[0].split(">")[0]));
-    this.fields["requested-item-detail"].textContent = detail?.[1].replace(/<[^>]*>/g, "").trim() || "";
   }
   appendChild(child) { child.parent = this; this.children.push(child); }
   append(...children) { children.forEach((child) => this.appendChild(child)); }
@@ -58,6 +57,7 @@ class Element {
   }
   addEventListener(type, callback) { this.listeners[type] = callback; }
   setAttribute(name, value) { this[name] = value; }
+  getBoundingClientRect() { return { left: 20, bottom: 45 }; }
   closest() { return this.field ||= new Element(); }
   focus() {}
   reset() {}
@@ -67,6 +67,7 @@ class Element {
 async function setup(order = null, role = "comprador", deleteOptions = {}, search = "") {
   const elements = new Map();
   const document = {
+    body: new Element("body"),
     getElementById(id) { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); },
     createElement(tag) { return new Element(tag); }
   };
@@ -88,6 +89,8 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
     catalog: [{ id: "c1", name: "Lápis", description: "Lápis preto", unit: "UN" }]
   };
   const window = {
+    innerWidth: 1024,
+    innerHeight: 768,
     location: { href: "" },
     addEventListener(type, callback) { (events[type] ||= []).push(callback); }, dispatchEvent() {}, alert() {},
     confirm: () => deleteOptions.confirm !== false,
@@ -128,7 +131,7 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
     document, window, location: { search: order ? `?id=${order.id}${search ? `&${search}` : ""}` : search ? `?${search}` : "" }, URLSearchParams, Option, FormData, sessionStorage, Event: class {}, navigator: {}
   });
   await new Promise((resolve) => setImmediate(resolve));
-  return { elements, calls, events, data, window };
+  return { elements, calls, events, data, window, document };
 }
 
 test("novo pedido seleciona pregão recebido no link apenas quando disponível", async () => {
@@ -166,8 +169,12 @@ test("pesquisa itens da licitação, bloqueia dados do vencedor e envia o item s
   assert.match(elements.get("itemsHeader").innerHTML, /Qtd\. pedido/);
   assert.equal(rows[0].querySelector(".item-quantity").step, "1");
   assert.equal(rows[0].querySelector(".item-quantity").max, "10");
-  assert.equal(rows[0].querySelector(".item-price").readOnly, true);
-  assert.equal(rows[0].querySelector(".item-lot").readOnly, true);
+  assert.equal(rows[0].querySelector(".item-price").disabled, true);
+  assert.equal(rows[0].querySelector(".item-lot").disabled, true);
+  assert.equal(rows[0].querySelector(".item-number").disabled, true);
+  assert.equal(rows[0].querySelector(".requested-balance").disabled, true);
+  assert.equal(rows[0].querySelector(".requested-balance").value, "10");
+  assert.match(rows[0].innerHTML, /aria-hidden="true">R\$/);
 
   const search = elements.get("itemSearch");
   search.value = "papel";
@@ -185,7 +192,7 @@ test("pesquisa itens da licitação, bloqueia dados do vencedor e envia o item s
   assert.equal(row.querySelector(".item-brand").value, "Marca A");
   assert.equal(row.querySelector(".item-brand").readOnly, true);
   assert.equal(row.querySelector(".item-price").value, "5");
-  assert.equal(row.querySelector(".item-price").readOnly, true);
+  assert.equal(row.querySelector(".item-price").disabled, true);
   assert.equal(elements.get("supplier").readOnly, true);
   row.querySelector(".item-quantity").value = "2.5";
   row.querySelector(".item-quantity").listeners.input();
@@ -220,6 +227,9 @@ test("dispensa pesquisa produtos e permite informar o preço estimado", async ()
   elements.get("itemSearchResults").children[0].children[0].listeners.click();
   const row = elements.get("itemsBody").rows[0];
   assert.equal(row.querySelector(".item-catalog").value, "c1");
+  assert.equal(row.querySelector(".item-quantity").step, "1");
+  assert.equal(row.querySelector(".item-quantity").min, "1");
+  assert.equal(row.querySelector(".item-price").step, "0.01");
   assert.equal(row.querySelector(".item-price").readOnly, false);
   assert.doesNotMatch(elements.get("itemsHeader").innerHTML, /Saldo atual/);
   assert.equal(row.querySelector(".item-lot").readOnly, false);
@@ -329,7 +339,7 @@ test("ao retornar atualiza opções e pesquisa sem perder itens ou seleções", 
 });
 
 test("descrição completa e unidade ficam acessíveis no pregão e na pesquisa da dispensa", async () => {
-  const { elements } = await setup();
+  const { elements, document } = await setup();
   elements.get("orderTender").value = "t1";
   elements.get("orderDepartment").value = "d1";
   elements.get("orderDepartment").listeners.change();
@@ -339,23 +349,31 @@ test("descrição completa e unidade ficam acessíveis no pregão e na pesquisa 
   search.listeners.input();
   const row = elements.get("itemsBody").rows[0];
   const info = row.querySelector(".item-info");
-  const detail = row.querySelector(".requested-item-detail");
+  const detail = document.body.children.find((element) => element.id === "requested-item-tooltip");
   assert.match(row.innerHTML, /Papel A4/);
   assert.equal(row.hidden, false);
   const headers = elements.get("itemsHeader").innerHTML;
   assert.equal((headers.match(/<th\b/g) || []).length, (row.innerHTML.match(/<td\b/g) || []).length);
   assert.doesNotMatch(headers, /aria-label="Descrição completa"/);
-  assert.match(row.innerHTML, /requested-item-unit/);
-  assert.match(row.innerHTML, /PACOTE/);
+  assert.ok(detail);
+  assert.equal(detail.role, "tooltip");
   assert.equal(detail.hidden, true);
-  info.listeners.mouseenter();
+  info.listeners.pointerenter({ clientX: 40, clientY: 50 });
   assert.equal(detail.hidden, false);
   assert.equal(info["aria-expanded"], "true");
-  assert.match(detail.textContent, /Papel sulfite branco de alta qualidade/);
-  row.listeners.mouseleave();
+  assert.equal(detail.children[0].textContent, "Papel sulfite branco de alta qualidade");
+  assert.equal(detail.children[1].textContent, "PACOTE");
+  assert.equal(detail.style.left, "54px");
+  assert.equal(detail.style.top, "64px");
+  info.listeners.pointermove({ clientX: 60, clientY: 70 });
+  assert.equal(detail.style.left, "74px");
+  assert.equal(detail.style.top, "84px");
+  info.listeners.pointerleave();
   assert.equal(detail.hidden, true);
   info.listeners.focus();
   assert.equal(detail.hidden, false);
+  assert.equal(detail.style.left, "34px");
+  assert.equal(detail.style.top, "59px");
   info.listeners.blur();
   assert.equal(detail.hidden, true);
   assert.equal(elements.get("itemsBody").rows.length, 2);

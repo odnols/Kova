@@ -9,7 +9,7 @@ const vm = require("node:vm");
 const order = { id: "PED-1", departmentId: "d1", descricao: "Pedido", fornecedor: "Loja",
   codigo_fornecedor: "a".repeat(16), status: "em aberto", itens: [], total: 0, valor_entregue: 0, valor_aberto: 0 };
 
-async function setup({ code = "", error = null, orders: loadedOrders, status = "" } = {}) {
+async function setup({ code = "", tenderId = "", error = null, orders: loadedOrders, status = "" } = {}) {
   const elements = new Map();
   const document = { getElementById(id) {
     if (!elements.has(id)) elements.set(id, {
@@ -26,7 +26,8 @@ async function setup({ code = "", error = null, orders: loadedOrders, status = "
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "view.js"), "utf8"), {
     window, document, sessionStorage: { getItem: (key) => key === "kova_role" ? "comprador" : "token" },
-    location: { search: code ? `?code=${code}` : "" }, URLSearchParams, setTimeout
+    location: { search: `${code ? `?code=${encodeURIComponent(code)}` : ""}${tenderId ? `${code ? "&" : "?"}tender=${encodeURIComponent(tenderId)}` : ""}` },
+    URLSearchParams, setTimeout
   });
   await new Promise((resolve) => setImmediate(resolve));
   return elements;
@@ -41,6 +42,21 @@ test("consulta renderiza lista e cartões sem carregar mapas", async () => {
   assert.doesNotMatch(supplier.get("ordersList").innerHTML, /data-delivery-map/);
 });
 
+test("filtro pelo pregão exibe todos os pedidos vinculados com seus status", async () => {
+  const open = { ...order, id: "PED-10", tenderId: "t1" };
+  const completed = { ...order, id: "PED-11", tenderId: "t1", status: "concluido" };
+  const unrelated = { ...order, id: "PED-12", tenderId: "t2" };
+  const elements = await setup({ tenderId: "t1", orders: [open, completed, unrelated] });
+  const html = elements.get("ordersList").innerHTML;
+
+  assert.equal(elements.get("ordersHeading").textContent, "Pedidos deste pregão");
+  assert.match(html, /PED-10/);
+  assert.match(html, /PED-11/);
+  assert.match(html, /Em aberto/);
+  assert.match(html, /Finalizado/);
+  assert.doesNotMatch(html, /PED-12/);
+});
+
 test("consulta esconde pedidos-pai e destaca pedidos em aberto com prazo vencido", async () => {
   const overdue = { ...order, id: "PED-2", data_entrega: "2020-01-01" };
   const parent = { ...order, id: "PED-3", pedidoPai: true, subPedidosDetalhes: [{ id: "PED-2" }] };
@@ -50,6 +66,7 @@ test("consulta esconde pedidos-pai e destaca pedidos em aberto com prazo vencido
 
   assert.match(html, /class="order-row overdue"/);
   assert.match(html, /class="deadline-pill overdue">Prazo de entrega:/);
+  assert.match(html, /style="border-left: 8px solid #123456"/);
   assert.match(html, /class="status-pill ">Em aberto<\/span>/);
   assert.match(html, /PED-2/);
   assert.match(html, /PED-4/);
@@ -70,7 +87,7 @@ test("filtro atrasado mostra somente pedidos em aberto vencidos e mantém o cont
   assert.doesNotMatch(html, /PED-6|PED-7/);
 });
 
-test("consulta formata AF, destaca sub-pedido abaixo do fornecedor e colore o prazo", async () => {
+test("consulta formata AF, oculta relações entre pedidos e colore o prazo", async () => {
   const identified = {
     ...order, id: "PED-8", identificado: true, tipo_documento: "AF", AF: "830", data: "2026-01-15",
     data_entrega: "2099-12-31", pedidoPaiId: "PED-000001"
@@ -79,13 +96,13 @@ test("consulta formata AF, destaca sub-pedido abaixo do fornecedor e colore o pr
   const html = elements.get("ordersList").innerHTML;
 
   assert.match(html, />26 AF 830<\/div>/);
-  assert.match(html, /Fornecedor: Loja<\/div>\s*<div class="order-meta sub-order-label"><strong>Sub-pedido<\/strong> · Pedido pai PED-000001<\/div>/);
+  assert.doesNotMatch(html, /Sub-pedido|Pedido pai/);
   assert.match(html, /class="deadline-pill on-time">Prazo de entrega:/);
 
   const supplier = await setup({ code: "a".repeat(16), orders: [identified] });
   const supplierHtml = supplier.get("ordersList").innerHTML;
   assert.match(supplierHtml, /26 AF 830/);
-  assert.match(supplierHtml, /class="order-meta sub-order-label"><strong>Sub-pedido<\/strong>/);
+  assert.doesNotMatch(supplierHtml, /Sub-pedido|Pedido pai/);
   assert.match(supplierHtml, /class="deadline-pill on-time">Prazo de entrega:/);
 });
 

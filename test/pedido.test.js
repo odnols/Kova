@@ -28,11 +28,12 @@ class Element {
   querySelectorAll(selector) {
     const children = this.children.flatMap((child) => [child, ...child.querySelectorAll(selector)]);
     if (selector === 'input[type="checkbox"]:checked') return children.filter((child) => child.type === "checkbox" && child.checked);
+    if (selector === "input[data-codigo]") return children.filter((child) => child.dataset.codigo !== undefined);
     return [];
   }
 }
 
-async function setup() {
+async function setup(orderOverrides = {}, role = "comprador") {
   const elements = new Map();
   const events = {};
   const calls = [];
@@ -40,7 +41,7 @@ async function setup() {
   const order = { id: "PED-000001", origem: "dispensa", status: "aprovado", versao: 1, data_entrega: "2099-01-01",
     descricao: "Pedido", departmentName: "Saúde", comentarios: [], itens: [
       { codigo: 1, descricao: "Papel", quantidade: 5, valor_unitario: 3 }
-    ] };
+    ], ...orderOverrides };
   const document = {
     getElementById(id) { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); },
     createElement() { return new Element(); }
@@ -59,19 +60,45 @@ async function setup() {
         if (url === "/api/suppliers") return [...suppliers];
         if (url.endsWith("/documents")) return [];
         if (url.endsWith("/follow")) return { following: false };
+        if (url.endsWith("/delivery")) { calls.push(JSON.parse(options.body)); return order; }
         if (url.endsWith("/formalizations")) { calls.push(JSON.parse(options.body)); return { id: "PED-000002" }; }
         throw new Error(`Rota inesperada: ${url}`);
       }
     }
   };
-  const sessionStorage = { getItem: (key) => key === "kova_role" ? "comprador" : "token" };
+  const sessionStorage = { getItem: (key) => key === "kova_role" ? role : "token" };
+  class Option extends Element {
+    constructor(label, value) { super(); this.textContent = label; this.value = value; }
+  }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "pedido.js"), "utf8"), {
     document, window, sessionStorage, location: { search: "?id=PED-000001", href: "https://example.test/pedido.html" },
-    history: { replaceState() {} }, URL, URLSearchParams, Event: class {}
+    history: { replaceState() {} }, URL, URLSearchParams, Option, Event: class {}
   });
   await new Promise((resolve) => setImmediate(resolve));
   return { elements, events, calls, suppliers };
 }
+
+test("entrega e cancelamento usam quantidades inteiras sem enviar o campo de cancelamento como entrega", async () => {
+  const { elements, calls } = await setup({ status: "em aberto", itens: [
+    { codigo: 1, descricao: "Papel", quantidade: 5, quantidade_entregue: 2, valor_unitario: 3 }
+  ] }, "fornecedor");
+  const row = elements.get("deliveryItems").children[0];
+  const delivered = row.children[2].children[0];
+  const [type, amount] = row.children[3].children;
+  assert.equal(delivered.step, "1");
+  assert.equal(amount.step, "1");
+  assert.equal(amount.disabled, true);
+  type.value = "parcial";
+  type.listeners.change();
+  assert.equal(amount.disabled, false);
+  amount.value = "1";
+  const form = elements.get("deliveryForm");
+  await form.listeners.submit({ preventDefault() {}, currentTarget: form });
+  assert.deepEqual(calls[0].itens, [{ codigo: 1, quantidade_entregue: 2 }]);
+  type.value = "total";
+  type.listeners.change();
+  assert.equal(amount.disabled, true);
+});
 
 test("formalização pesquisa fornecedor sem acentos e exige selecionar um resultado", async () => {
   const { elements, calls } = await setup();
@@ -116,4 +143,17 @@ test("atualização de fornecedores preserva a formalização e invalida seleç�
   await events.focus[0]();
   assert.equal(input.dataset.id, "");
   assert.match(elements.get("detailsError").textContent, /não está mais disponível/);
+});
+
+test("detalhes omitem relações entre pedidos e mantêm espaçamento entre blocos", async () => {
+  const { elements } = await setup({ origem: "pregao", pedidoPai: true, pedidoPaiId: "PED-000011" });
+  const description = elements.get("orderDescription").textContent;
+  assert.doesNotMatch(description, /Pedido pai|Sub-pedido|PED-000011/);
+  assert.equal(elements.has("subOrdersSection"), false);
+
+  const page = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
+  assert.match(page, /integrity="sha256-20nQCchB9co0qIjJZRGuk2\/Z9VM\+kNiyxNV1lvTlZBo="/);
+  assert.doesNotMatch(page, /subOrdersSection|Sub-pedidos/);
+  const styles = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
+  assert.match(styles, /#detailsContent\s*\{[^}]*gap:\s*16px/s);
 });

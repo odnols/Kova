@@ -56,7 +56,12 @@
     const url = new URL(location.href);
     url.searchParams.set("id", orderIdentifier(order));
     history.replaceState(null, "", url);
-    $("orderDescription").textContent = `${order.descricao} · ${order.origem === "dispensa" ? `Dispensa · Departamento: ${order.departmentName}` : order.pedidoPai ? "Pedido pai" : order.fornecedor} · Prazo de entrega: ${formatDate(order.data_entrega)}${order.tenderName ? ` · Licitação: ${order.tenderName} · Departamento: ${order.departmentName}` : ""}`;
+    $("orderDescription").textContent = [
+      order.descricao,
+      order.origem === "dispensa" ? `Dispensa · Departamento: ${order.departmentName}` : order.fornecedor,
+      `Prazo de entrega: ${formatDate(order.data_entrega)}`,
+      order.tenderName ? `Licitação: ${order.tenderName} · Departamento: ${order.departmentName}` : ""
+    ].filter(Boolean).join(" · ");
     $("deadline").value = order.data_entrega;
     $("orderStatus").value = order.status;
     $("orderStatus").querySelector('option[value="concluido"]').disabled = order.status === "pendente";
@@ -78,7 +83,8 @@
         input.type = "number";
         input.min = "0";
         input.max = String(item.quantidade - (item.quantidade_cancelada || 0));
-        input.step = "any";
+        input.step = "1";
+        input.inputMode = "numeric";
         input.required = true;
         input.value = String(item.quantidade_entregue);
         input.dataset.codigo = String(item.codigo);
@@ -93,13 +99,18 @@
           type.append(new Option("Selecione", ""), new Option("Parcial", "parcial"), new Option("Total", "total"));
           const amount = document.createElement("input");
           amount.type = "number";
-          amount.min = "0.001";
+          amount.min = "1";
           amount.max = String(remaining);
-          amount.step = "0.001";
+          amount.step = "1";
+          amount.inputMode = "numeric";
           amount.placeholder = "Quantidade";
           amount.setAttribute("aria-label", `Quantidade a cancelar: ${item.descricao}`);
           amount.hidden = true;
-          type.addEventListener("change", () => { amount.hidden = type.value !== "parcial"; });
+          amount.disabled = true;
+          type.addEventListener("change", () => {
+            amount.hidden = type.value !== "parcial";
+            amount.disabled = amount.hidden;
+          });
           const button = document.createElement("button");
           button.type = "button";
           button.className = "btn btn-secondary btn-small";
@@ -391,28 +402,6 @@
       list.appendChild(item);
     });
   };
-  const renderSubOrders = () => {
-    const section = $("subOrdersSection");
-    const list = $("subOrdersList");
-    list.replaceChildren();
-    const children = order.pedidoPai ? order.subPedidosDetalhes || [] : [];
-    section.classList.toggle("hidden", !order.pedidoPai && !order.pedidoPaiId);
-    if (order.pedidoPaiId) {
-      const link = document.createElement("a");
-      link.href = `pedido.html?id=${encodeURIComponent(order.pedidoPaiId)}`;
-      link.textContent = `Pedido pai: ${order.pedidoPaiId}`;
-      list.appendChild(link);
-    }
-    children.forEach((child) => {
-      const item = document.createElement("p");
-      const link = document.createElement("a");
-      link.href = `pedido.html?id=${encodeURIComponent(child.id)}`;
-      link.textContent = child.id;
-      item.append(link, ` — ${child.fornecedor} — ${statusLabels[child.status] || child.status} — total ${window.OrderData.money(child.total)}`);
-      list.appendChild(item);
-    });
-  };
-  const statusLabels = { pendente: "Pendente", "em aberto": "Em aberto", concluido: "Concluído" };
   const refresh = async () => {
     const orders = await loadOrders();
     order = orders.find((candidate) => matchesOrderIdentifier(candidate, requestedId));
@@ -423,7 +412,6 @@
     $("statusSection").classList.toggle("hidden", isExemption || isGroup || !["comprador", "administrador"].includes(role));
     $("cancellationSection").classList.toggle("hidden", isExemption || isGroup);
     $("invoicesSection").classList.toggle("hidden", isExemption || isGroup);
-    renderSubOrders();
     if (isExemption) {
       exemptionFiles = await request(`/api/exemptions/${encodeURIComponent(order.id)}/documents`, { auth: true });
       if (["comprador", "administrador"].includes(role)) {
@@ -494,7 +482,7 @@
     $("detailsStatus").textContent = "Prazo atualizado.";
   });
   submit("deliveryForm", async () => {
-    const itens = [...$("deliveryItems").querySelectorAll("input")].map((input) => ({
+    const itens = [...$("deliveryItems").querySelectorAll("input[data-codigo]")].map((input) => ({
       codigo: Number(input.dataset.codigo), quantidade_entregue: Number(input.value)
     }));
     order = await request(`${path()}/delivery`, { method: "PATCH", auth: true, body: JSON.stringify({ itens, versao: order.versao }) });

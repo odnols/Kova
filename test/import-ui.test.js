@@ -40,6 +40,7 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
   }
   const document = { currentScript: { src: "https://example.test/js/import-ui.js" },
     createElement: () => new Element(), getElementById: () => new Element(), body: new Element() };
+  document.body.dataset.page = "cadastros";
   const calls = [];
   const record = { lot: 1, number: 1, description: `Papel\n${"A".repeat(1500)}`, unit: "un", quantity: 5, price: null,
     supplierName: "", supplierCnpj: "", brand: "" };
@@ -67,6 +68,9 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
     ["Lote", "Item", "Descrição completa", "Marca", "Unidade", "Quantidade", "Preço unitário", "CPF/CNPJ", "Fornecedor"]);
   const row = elements.get("importRows").rows[0];
   assert.equal(row.querySelector('[data-field="description"]').maxLength, 2000);
+  assert.equal(row.querySelector('[data-field="quantity"]').step, "1");
+  assert.equal(row.querySelector('[data-field="quantity"]').min, "1");
+  assert.equal(row.querySelector('[data-field="price"]').step, "0.01");
   const brand = row.querySelector('[data-field="brand"]');
   const supplier = row.querySelector('[data-field="supplierName"]');
   assert.equal(brand.required, false);
@@ -90,4 +94,9 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
   assert.equal(body.batches[0][0].description, record.description);
   assert.equal(body.batches[0][0].supplierCnpj, "12345678000190");
   assert.equal(body.batches[0][0].supplierName, "Fornecedor");
+});
+
+test("importações não são inicializadas fora da página de cadastros", () => {
+  const document = { body: { dataset: { page: "pedidos" } } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "import-ui.js"), "utf8"), { document });
 });

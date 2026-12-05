@@ -56,6 +56,9 @@ body {
     position: absolute;
     top: 100%;
     right: 24px;
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
     overflow: hidden;
     visibility: hidden
 }
@@ -74,6 +77,22 @@ body {
 
 .topbar-fixed .back-to-top,
 .topbar-fixed .back-to-top:hover {
+    transform: translateY(0)
+}
+
+.topbar-import-action {
+    display: block;
+    border: 1px solid #a98a54;
+    border-radius: 0 0 9px 9px;
+    padding: 9px 14px;
+    background: #a98a5422;
+    color: #e2c58d;
+    transform: translateY(-100%);
+    transition: none
+}
+
+.topbar-fixed .topbar-import-action,
+.topbar-fixed .topbar-import-action:hover {
     transform: translateY(0)
 }
 
@@ -128,11 +147,11 @@ body {
 }
 
 .main-nav .nav-utility {
-    order: 70
+    order: 100
 }
 
 .main-nav .theme-toggle:not(.notification-trigger) {
-    order: 80
+    order: 110
 }
 
 .main-nav .nav-auth-action {
@@ -237,6 +256,16 @@ body {
     max-width: 1180px;
     margin: 0 auto;
     padding: 44px 24px 70px
+}
+
+#detailsContent {
+    display: flex;
+    flex-direction: column;
+    gap: 16px
+}
+
+#detailsContent>.detail-section {
+    margin-top: 0
 }
 
 .page-heading {
@@ -632,8 +661,18 @@ body {
     color: #24784c
 }
 
+.deadline-pill.warning {
+    background: #fff3dc;
+    color: #9a6516
+}
+
 .deadline-pill.overdue {
     background: #c03939;
+    color: #fff
+}
+
+.deadline-pill.expired {
+    background: #000;
     color: #fff
 }
 
@@ -923,6 +962,57 @@ input {
     gap: 8px
 }
 
+.tender-registration-row {
+    align-items: flex-start
+}
+
+.tender-registration-content {
+    display: flex;
+    flex: 1 1 320px;
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 7px
+}
+
+.tender-registration-actions {
+    flex: 0 1 540px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: auto
+}
+
+.tender-registration-actions .tender-action-button {
+    display: inline-flex;
+    flex: 1 1 140px;
+    min-width: 0;
+    min-height: 52px;
+    align-items: center;
+    justify-content: center;
+    border: 3px solid currentColor;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    text-transform: lowercase
+}
+
+.tender-action-overview {
+    color: #5f7900
+}
+
+.tender-action-edit {
+    color: #767676
+}
+
+.tender-action-delete {
+    color: #a51931
+}
+
+.tender-registration-actions .tender-action-button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px
+}
+
 .registration-panel {
     margin-top: 20px
 }
@@ -1191,19 +1281,19 @@ input {
 }
 
 .items-table.requested-items-table {
-    min-width: 960px;
+    min-width: 1000px;
     table-layout: fixed
 }
 
 .requested-description-cell {
     min-width: 0;
-    width: 275px;
+    width: auto;
     text-align: left
 }
 
 .requested-item-summary {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 8px;
     text-align: left
@@ -1217,19 +1307,32 @@ input {
 .requested-item-summary .item-info {
     flex: none;
     width: 25px;
-    height: 25px
+    height: 25px;
+    align-self: center
 }
 
 .requested-item-detail {
-    margin-top: 6px;
+    position: fixed;
+    z-index: 100;
+    width: max-content;
+    max-width: min(380px, calc(100vw - 24px));
+    max-height: min(45vh, 360px);
+    overflow: auto;
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid #d6deea;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 12px 32px #0d192a38;
     color: #46546a;
-    font-size: 11px;
+    font-size: 12px;
     text-align: left;
-    overflow-wrap: anywhere
+    overflow-wrap: anywhere;
+    pointer-events: none
 }
 
 .requested-item-detail p {
-    margin: 0 0 4px;
+    margin: 0 0 8px;
     white-space: pre-wrap;
     text-align: left
 }
@@ -1252,7 +1355,7 @@ input {
 
 .requested-index-column,
 .requested-index-cell {
-    width: 58px
+    width: 64px
 }
 
 .requested-index-cell input {
@@ -1263,33 +1366,101 @@ input {
 
 .requested-balance-column,
 .requested-item-balance {
-    width: 80px
+    width: 92px
 }
 
 .requested-quantity-column,
 .requested-quantity-cell {
-    width: 78px
+    width: 92px
 }
 
 .requested-items-table .item-quantity {
     min-width: 0;
-    padding: 0 4px
+    padding: 0 4px;
+    text-align: center
 }
 
 .requested-price-column,
 .requested-price-cell {
-    width: 120px
+    width: 150px
 }
 
 .requested-total-column,
 .requested-total-cell {
-    width: 105px
+    width: 120px
 }
 
+.requested-reset-column,
 .requested-item-reset {
     min-width: 0;
-    width: 62px;
+    width: 74px;
     text-align: center
+}
+
+.requested-items-table th:not(.requested-description-column),
+.requested-index-cell,
+.requested-item-balance,
+.requested-quantity-cell,
+.requested-price-cell,
+.requested-total-cell,
+.requested-item-reset {
+    text-align: center
+}
+
+.requested-items-table td {
+    vertical-align: middle
+}
+
+.requested-items-table .requested-balance {
+    padding: 0 4px;
+    text-align: center
+}
+
+.requested-price-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    height: 35px;
+    overflow: hidden;
+    border: 1px solid #e0e5ec;
+    border-radius: 6px;
+    background: #fff
+}
+
+.requested-price-prefix {
+    position: absolute;
+    left: 8px;
+    color: #778397;
+    font-size: 12px;
+    white-space: nowrap;
+    pointer-events: none
+}
+
+.requested-price-field .item-price {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    height: 33px;
+    padding: 0 28px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    text-align: center
+}
+
+.requested-items-table input:disabled {
+    border-color: #d6dde7;
+    background: #edf1f6;
+    color: #647187;
+    cursor: not-allowed;
+    opacity: 1
+}
+
+.requested-items-table .requested-price-field input:disabled {
+    border: 0;
+    background: transparent
 }
 
 .items-table th {
@@ -1517,7 +1688,7 @@ input {
 
 .delivery-map {
     grid-column: 1 / -1;
-    margin-top: 12px
+    margin-top: 0
 }
 
 .delivery-map-canvas {
@@ -1724,6 +1895,18 @@ input {
     background: transparent
 }
 
+[data-theme="dark"] .tender-action-overview {
+    color: #b5ed00
+}
+
+[data-theme="dark"] .tender-action-edit {
+    color: #9a9a9a
+}
+
+[data-theme="dark"] .tender-action-delete {
+    color: #ed4760
+}
+
 [data-theme="dark"] .btn-secondary,
 [data-theme="dark"] .action-btn,
 [data-theme="dark"] .icon-btn {
@@ -1804,9 +1987,14 @@ input {
     color: #a3e6ba
 }
 
-[data-theme="dark"] .deadline-pill:not(.on-time):not(.overdue) {
+[data-theme="dark"] .deadline-pill:not(.on-time):not(.overdue):not(.warning):not(.expired) {
     background: #354765;
     color: #bdcbe0
+}
+
+[data-theme="dark"] .deadline-pill.warning {
+    background: #49391e;
+    color: #f3cf86
 }
 
 [data-theme="dark"] .deadline-pill.overdue {
@@ -1833,11 +2021,76 @@ input {
 }
 
 [data-theme="dark"] .requested-item-detail {
-    color: #c4cfdf
+    border-color: #40506a;
+    background: #182436;
+    color: #c4cfdf;
+    box-shadow: 0 12px 32px #00000070
+}
+
+[data-theme="dark"] .tender-department-chip {
+  border-color: #40506a;
+  background: #26354a;
+  color: #c4cfdf;
+}
+
+[data-theme="dark"] .tender-department-chip:hover {
+  background: #354765;
+}
+
+[data-theme="dark"] .tender-department-chip[aria-pressed="true"] {
+  border-color: #326d58;
+  background: #204638;
+  color: #a3e6ba;
+}
+
+[data-theme="dark"] .tender-department-chip[aria-pressed="true"]:hover {
+  background: #285543;
+}
+
+[data-theme="dark"] .tender-department-chip[data-saved="true"][aria-pressed="false"],
+[data-theme="dark"] .tender-department-chip[data-pending="true"] {
+  border-color: #405d8e;
+  background: #1d3152;
+  color: #abc2ff;
+}
+
+[data-theme="dark"] .tender-department-chip[data-saved="true"][aria-pressed="false"]:hover,
+[data-theme="dark"] .tender-department-chip[data-pending="true"]:hover {
+  background: #263d63;
 }
 
 [data-theme="dark"] .requested-item-unit {
     color: #abc2ff
+}
+
+[data-theme="dark"] .requested-price-field {
+    border-color: #40506a;
+    background: #101b2b
+}
+
+[data-theme="dark"] .requested-price-field.requested-field-locked {
+    background: #26354a
+}
+
+[data-theme="dark"] .requested-price-prefix {
+    color: #a4b2c7
+}
+
+[data-theme="dark"] .requested-price-field .item-price {
+    border: 0;
+    background: transparent;
+    color: #edf2fb
+}
+
+[data-theme="dark"] .requested-items-table input:disabled {
+    border-color: #40506a;
+    background: #26354a;
+    color: #c4cfdf
+}
+
+[data-theme="dark"] .requested-items-table .requested-price-field input:disabled {
+    border: 0;
+    background: transparent
 }
 
 [data-theme="dark"] .items-table td,
@@ -2123,6 +2376,22 @@ input {
   padding: 0.25rem 0 1rem;
 }
 
+.tender-general-fields .field + .field {
+  margin-top: 1.25rem;
+}
+
+.tender-item-settings {
+  margin-bottom: 1.25rem;
+}
+
+.tender-item-settings .tender-limit-toggle {
+  margin-top: 0.75rem;
+}
+
+.tender-item-settings .field-hint {
+  margin-bottom: 0;
+}
+
 .tender-settings-pane h3 {
   margin: 0 0 0.5rem;
   font: 600 14px Arial, sans-serif;
@@ -2130,8 +2399,53 @@ input {
 }
 
 #tenderDepartments {
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
   max-height: 300px;
+  overflow: auto;
+}
+
+.tender-department-chip {
+  border: 1px solid #d5dbe5;
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: #edf0f4;
+  color: #475467;
+  font: 600 12px Arial, sans-serif;
+  cursor: pointer;
+}
+
+.tender-department-chip:hover {
+  background: #e2e7ed;
+}
+
+.tender-department-chip[aria-pressed="true"] {
+  border-color: #a6d8ba;
+  background: #e2f6ec;
+  color: #24784c;
+}
+
+.tender-department-chip[aria-pressed="true"]:hover {
+  background: #d4efdf;
+}
+
+.tender-department-chip[data-saved="true"][aria-pressed="false"],
+.tender-department-chip[data-pending="true"] {
+  border-color: #b8c8f5;
+  background: #e7efff;
+  color: #315ee8;
+}
+
+.tender-department-chip[data-saved="true"][aria-pressed="false"]:hover,
+.tender-department-chip[data-pending="true"]:hover {
+  background: #dce7ff;
+}
+
+.tender-department-chip:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
 }
 
 .tender-item {
@@ -2139,6 +2453,98 @@ input {
   border-radius: 0.75rem;
   padding: 1rem;
   margin: 1rem 0;
+}
+
+.tender-item-fields {
+  display: grid;
+  grid-template-columns: minmax(55px, .55fr) minmax(55px, .55fr) minmax(140px, 2fr) minmax(100px, 1.2fr) minmax(95px, 1fr) minmax(110px, 1.2fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.tender-item-fields > .field,
+.tender-item-fields label {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.tender-item-fields label input {
+  display: block;
+  margin-top: 7px;
+}
+
+.tender-item-fields .tender-supplier-field {
+  grid-column: 1 / -1;
+}
+
+.tender-allocations:not([hidden]) {
+  margin: 16px 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.tender-allocations [hidden] {
+  display: none;
+}
+
+.tender-allocations-heading {
+  margin: 0;
+  font-weight: 600;
+}
+
+.tender-allocations > .field {
+  margin-top: 12px;
+}
+
+.tender-allocations .field label input,
+.tender-allocation-row input {
+  display: block;
+  margin-top: 7px;
+}
+
+.tender-allocation-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.tender-allocation-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+
+.tender-allocation-row label {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.tender-allocation-row button {
+  margin-bottom: 4px;
+}
+
+.tender-allocation-summary {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.tender-allocation-summary.is-over-limit {
+  color: #d64545;
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  .tender-item-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tender-item-fields > .field:nth-child(3),
+  .tender-item-fields > .field:nth-child(4) {
+    grid-column: 1 / -1;
+  }
 }
 
 .items-table select {

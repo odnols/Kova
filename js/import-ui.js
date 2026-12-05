@@ -1,5 +1,7 @@
 (() => {
   "use strict";
+  if (document.body.dataset.page !== "cadastros") return;
+
   const templateBase = new URL("../modelos/", document.currentScript.src);
   const button = document.createElement("button");
   button.type = "button";
@@ -87,7 +89,7 @@
       column("Observação", "observation", { max: 500, optional: true })];
     if (type === "itens") return [column("Nome abreviado", "shortName", { max: 100 }), ...product];
     return [column("Lote", "lot", { numeric: true, min: 1, step: 1 }), column("Item", "number", { numeric: true, min: 1, step: 1 }),
-      product[0], column("Marca", "brand", { max: 120, optional: true }), product[1], column("Quantidade", "quantity", { numeric: true, min: 0.001, step: 0.001 }),
+      product[0], column("Marca", "brand", { max: 120, optional: true }), product[1], column("Quantidade", "quantity", { numeric: true, min: 1, step: 1 }),
       column("Preço unitário", "price", { numeric: true, min: 0, step: 0.01, optional: true }),
       ...[supplier[1], supplier[0]].map((field) => ({ ...field, optional: true }))];
   };
@@ -153,7 +155,7 @@
     });
     $("importRows").replaceChildren(...rows);
     $("importHint").textContent = type === "pregoes"
-      ? `${records.length} itens. Deixe fornecedor e CPF/CNPJ vazios para itens desertos. O saldo será compartilhado entre os departamentos.`
+      ? `${records.length} itens. Informe quantidades inteiras. Deixe fornecedor e CPF/CNPJ vazios para itens desertos. O saldo será compartilhado entre os departamentos.`
       : `${records.length} registros. Para informar contatos, preencha endereço, telefone e e-mail. Cadastros existentes não serão alterados.`;
     if (type === "itens") $("importHint").textContent = `${records.length} registros. Unidades ainda não cadastradas serão criadas.`;
     $("importPreview").classList.remove("hidden");

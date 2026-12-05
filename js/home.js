@@ -26,17 +26,19 @@
   let today = "";
   let loading = false;
   let loadError = "";
-  const expirationLabel = (today, expiresOn) => {
-    if (!expiresOn) return "Data de expiração não informada";
-    if (expiresOn <= today) return "Expirado";
+  const expirationInfo = (today, expiresOn) => {
+    if (!expiresOn) return { label: "Data de expiração não informada", tone: "" };
+    if (expiresOn <= today) return { label: "Expirado", tone: "expired" };
     const start = new Date(`${today}T00:00:00Z`);
     const end = new Date(`${expiresOn}T00:00:00Z`);
     const days = Math.round((end - start) / 86400000);
-    if (!Number.isFinite(days)) return "Data de expiração inválida";
+    if (!Number.isFinite(days)) return { label: "Data de expiração inválida", tone: "" };
     let months = (end.getUTCFullYear() - start.getUTCFullYear()) * 12 + end.getUTCMonth() - start.getUTCMonth();
     if (end.getUTCDate() < start.getUTCDate()) months--;
-    return months > 0 ? `Expirando em ${months} ${months === 1 ? "mês" : "meses"}`
+    const label = months > 0 ? `Expirando em ${months} ${months === 1 ? "mês" : "meses"}`
       : `Expirando em ${days} ${days === 1 ? "dia" : "dias"}`;
+    const tone = months < 1 ? "overdue" : months <= 3 ? "warning" : "on-time";
+    return { label, tone };
   };
   const makeElement = (tag, text, className) => {
     const element = document.createElement(tag);
@@ -124,7 +126,9 @@
       const card = makeElement("article", undefined, "home-tender-card");
       card.appendChild(makeElement("strong", tender.name));
       if (tender.number) card.appendChild(makeElement("span", `Número: ${tender.number}`, "muted small"));
-      card.appendChild(makeElement("span", `${expirationLabel(today, tender.expiresOn)}${tender.incompleta ? " · Aguardando limites" : ""}`, "muted small"));
+      const expiration = expirationInfo(today, tender.expiresOn);
+      card.appendChild(makeElement("span", `${expiration.label}${tender.incompleta ? " · Aguardando limites" : ""}`,
+        `deadline-pill${expiration.tone ? ` ${expiration.tone}` : ""}`));
       const actions = makeElement("div", undefined, "home-tender-actions");
       const itemsButton = makeElement("button", "Ver itens", "btn btn-secondary btn-small");
       itemsButton.type = "button";

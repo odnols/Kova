@@ -29,7 +29,10 @@ async function setup() {
       { id: "a", name: "Próximo", number: "12/2026", expiresOn: "2026-12-05", canCreateOrders: true },
       { id: "b", name: "Futuro", expiresOn: "2027-02-04" },
       { id: "c", name: "Vence hoje", expiresOn: "2026-12-04" },
-      { id: "d", name: "Antigo" }
+      { id: "d", name: "Antigo" },
+      { id: "e", name: "Prazo longo", expiresOn: "2027-04-04" },
+      { id: "f", name: "Um mês", expiresOn: "2027-01-04" },
+      { id: "g", name: "Três meses", expiresOn: "2027-03-04" }
     ],
     items: [
       { description: "Papel", fullDescription: "Papel sulfite branco A4", unit: "UN", lot: 1, number: 2, total: 2.5, supplierId: "s1", supplierName: "Loja", price: 4 },
@@ -65,6 +68,21 @@ test("início lista pregões, filtra nome e número e restringe o início do ped
     "Expirando em 1 dia", "Expirando em 2 meses", "Expirado"
   ]);
   assert.equal(list.children[3].children[1].textContent, "Data de expiração não informada");
+  const expirationClass = (name) => list.children.find((row) => row.children[0].textContent === name).children
+    .find((child) => child.textContent.startsWith("Expir") || child.textContent.startsWith("Data de expiração")).className;
+  assert.equal(expirationClass("Próximo"), "deadline-pill overdue");
+  assert.equal(expirationClass("Futuro"), "deadline-pill warning");
+  assert.equal(expirationClass("Vence hoje"), "deadline-pill expired");
+  assert.equal(expirationClass("Antigo"), "deadline-pill");
+  assert.equal(expirationClass("Prazo longo"), "deadline-pill on-time");
+  assert.equal(expirationClass("Um mês"), "deadline-pill warning");
+  assert.equal(expirationClass("Três meses"), "deadline-pill warning");
+  const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
+  const expiredStyle = css.match(/\.deadline-pill\.expired\s*\{([^}]+)\}/);
+  assert.ok(expiredStyle);
+  assert.match(expiredStyle[1], /background:\s*#000/);
+  assert.match(expiredStyle[1], /color:\s*#fff/);
+  assert.match(css, /\[data-theme="dark"\] \.deadline-pill:not\(\.on-time\):not\(\.overdue\):not\(\.warning\):not\(\.expired\)/);
   const actions = list.children[0].children.at(-1);
   assert.equal(actions.children[1].href, "pages/pedidos/criar.html?tender=a");
   assert.equal(list.children[1].children.at(-1).children[1].tag, "span");

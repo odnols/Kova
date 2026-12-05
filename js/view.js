@@ -9,6 +9,7 @@
   const role = sessionStorage.getItem("kova_role");
   const authenticated = Boolean(sessionStorage.getItem("kova_token"));
   const urlCode = new URLSearchParams(location.search).get("code") || "";
+  const urlTenderId = new URLSearchParams(location.search).get("tender") || "";
   let loadSequence = 0;
 
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
@@ -35,6 +36,7 @@
     const query = $("searchInput").value.trim().toLocaleLowerCase("pt-BR");
     const status = $("statusFilter").value;
     let filtered = orders;
+    if (urlTenderId) filtered = filtered.filter((order) => order.tenderId === urlTenderId);
     if (code) {
       if (!/^(?:[0-9a-f]{16}|[0-9a-f]{32})$/.test(code)) return { orders: [], code, invalidCode: true };
       filtered = filtered.filter((order) => authenticated
@@ -84,15 +86,14 @@
     };
     $("ordersList").innerHTML = filtered.map((order) => {
       const deptColor = getDepartmentColor(order.departmentId);
-      const colorStyle = deptColor ? `style="border-left: 4px solid ${escapeHtml(deptColor)}"` : "";
       const overdue = isOverdue(order);
+      const colorStyle = deptColor ? `style="border-left: ${overdue ? 8 : 4}px solid ${escapeHtml(deptColor)}"` : "";
       return `
       <article class="order-row${overdue ? " overdue" : ""}" ${colorStyle}>
         <div><div class="order-number">${escapeHtml(displayOrderLabel(order))}</div><div class="order-meta">Emissão: ${escapeHtml(formatDate(order.data))}</div></div>
         <div>
           <div class="order-description">${escapeHtml(order.descricao)}</div>
           <div class="order-meta">${order.origem === "dispensa" ? "Dispensa de licitação · valor estimado" : `Fornecedor: ${escapeHtml(order.fornecedor)}`}${!order.identificado && order.AF ? ` · ${escapeHtml(order.tipo_documento || "AF/OS")}: ${escapeHtml(order.AF)}` : ""}</div>
-          ${order.pedidoPaiId ? `<div class="order-meta sub-order-label"><strong>Sub-pedido</strong> · Pedido pai ${escapeHtml(order.pedidoPaiId)}</div>` : ""}
           <div class="order-meta"><span class="deadline-pill${deadlineClass(order)}">Prazo de entrega: ${escapeHtml(formatDate(order.data_entrega))}</span></div>
         </div>
         <div><span class="status-pill ${order.status === "concluido" ? "concluido" : ""}">${statusName(order.status)}</span><div class="order-meta">${order.itens.length} item(ns)</div></div>
@@ -125,7 +126,6 @@
                 <div><p class="eyebrow">${escapeHtml(displayOrderLabel(order))} · Emissão: ${escapeHtml(formatDate(order.data))}</p><h3>${escapeHtml(order.descricao)}</h3></div>
                 <div class="supplier-card-badges"><span class="status-pill ${order.status === "concluido" ? "concluido" : ""}">${statusName(order.status)}</span></div>
               </div>
-              ${order.pedidoPaiId ? `<div class="order-meta sub-order-label"><strong>Sub-pedido</strong> · Pedido pai ${escapeHtml(order.pedidoPaiId)}</div>` : ""}
               <div class="supplier-order-meta">
                 ${!order.identificado && order.AF ? `<span>${escapeHtml(order.tipo_documento || "AF/OS")}: <strong>${escapeHtml(order.AF)}</strong></span>` : ""}
                 <span class="deadline-pill${deadlineClass(order)}">Prazo de entrega: <strong>${escapeHtml(formatDate(order.data_entrega))}</strong></span>
@@ -217,6 +217,7 @@
 
   $("supplierCodeSearch").value = urlCode;
   $("supplierCodeSearch").readOnly = !authenticated;
+  if (urlTenderId) $("ordersHeading").textContent = "Pedidos deste pregão";
   if (!authenticated) $("supplierCodeSearch").placeholder = "Código informado no link";
   $("searchInput").addEventListener("input", renderOrders);
   $("supplierCodeSearch").addEventListener("input", renderOrders);

@@ -17,7 +17,7 @@
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 </head>
 
-<body>
+<body data-page="cadastros">
   <header class="topbar">
     <a class="brand" href="../../index.html" aria-label="Kovarex - Início"><span class="brand-mark" aria-hidden="true">K</span></a>
     <nav class="main-nav" aria-label="Navegação principal">
@@ -67,12 +67,12 @@
             </div>
             <section id="tenderGeneralPane" class="tender-settings-pane" role="tabpanel"
               aria-labelledby="tenderGeneralTab">
-              <div class="field"><label for="tenderName">Identificação da licitação</label><input id="tenderName"
-                  minlength="2" maxlength="120" required></div>
-              <div class="field"><label for="tenderExpiresOn">Data de expiração</label><input id="tenderExpiresOn"
-                  type="date" required></div>
-              <label class="tender-limit-toggle"><input id="tenderLimitsByDepartment" type="checkbox"> Definir limites por departamento</label>
-              <p class="field-hint">Ao ativar, informe os departamentos e seus limites em cada item com vencedor.</p>
+              <div class="tender-general-fields">
+                <div class="field"><label for="tenderName">Identificação da licitação</label><input id="tenderName"
+                    minlength="2" maxlength="120" required></div>
+                <div class="field"><label for="tenderExpiresOn">Data de expiração</label><input id="tenderExpiresOn"
+                    type="date" required></div>
+              </div>
             </section>
             <section id="tenderDepartmentsPane" class="tender-settings-pane" role="tabpanel"
               aria-labelledby="tenderDepartmentsTab" hidden>
@@ -83,13 +83,17 @@
             </section>
             <section id="tenderItemsPane" class="tender-settings-pane" role="tabpanel"
               aria-labelledby="tenderItemsTab" hidden>
-              <p class="field-hint">Gerencie os itens do pregão nesta guia.</p>
+              <div class="tender-item-settings">
+                <p class="field-hint">Gerencie os itens do pregão nesta guia.</p>
+                <label class="tender-limit-toggle"><input id="tenderLimitsByDepartment" type="checkbox"> Definir limites por departamento</label>
+                <p class="field-hint">Ao ativar, informe os departamentos e seus limites em cada item com vencedor. Departamentos sem limite não poderão solicitar o item.</p>
+              </div>
               <div id="tenderItems"></div>
               <button type="button" id="addTenderItem" class="btn btn-secondary">Adicionar item</button>
             </section>
             <div class="dialog-actions">
               <button type="submit" class="btn btn-primary">Salvar licitação</button>
-              <button type="button" id="cancelTender" class="btn btn-secondary" hidden>Cancelar edição</button>
+              <button type="button" id="cancelTender" class="btn btn-secondary" hidden>Sair da edição</button>
             </div>
           </form>
           <p id="tenderStatus" class="muted" role="status"></p>
