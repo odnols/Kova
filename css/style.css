@@ -476,9 +476,9 @@ body {
 }
 
 .supplier-pill-buttons {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
     gap: 10px;
-    flex-wrap: wrap;
     align-items: flex-end
 }
 

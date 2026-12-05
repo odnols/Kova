@@ -108,7 +108,7 @@ test("consulta formata AF, oculta relações entre pedidos e colore o prazo", as
 
 test("filtro de status não oferece opções de aprovação ou formalização de dispensa", () => {
   const page = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedidos.html"), "utf8");
-  assert.match(page, /<option value="atrasado">Atrasado<\/option>/);
+  assert.match(page, /data-status="atrasado">Atrasado/);
   assert.doesNotMatch(page, /Dispensa aprovada|Dispensa formalizada/);
 });
 
