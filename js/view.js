@@ -41,11 +41,19 @@
     const isRequesterOrBuyer = ["solicitador", "comprador"].includes(role);
     const isSupplier = role === "fornecedor";
     
-    $("supplierCodeField").hidden = !isRequesterOrBuyer;
-    $("supplierPillButtons").hidden = !isSupplier;
+    // Ocultar notice de consulta pública se autenticado
+    const publicNotice = $("publicNotice");
+    if (publicNotice) publicNotice.hidden = authenticated;
+    
+    // Mostrar campo de pesquisa de fornecedor apenas para compradores/solicitadores
+    const supplierCodeField = $("supplierCodeField");
+    if (supplierCodeField) supplierCodeField.hidden = !isRequesterOrBuyer;
+    
+    // Mostrar pílulas apenas para fornecedores
+    const pillButtonsContainer = $("supplierPillButtons");
+    if (pillButtonsContainer) pillButtonsContainer.hidden = !isSupplier;
     
     // Mostrar botões auth-only para compradores e solicitadores
-    const pillButtonsContainer = $("supplierPillButtons");
     if (pillButtonsContainer && pillButtonsContainer.querySelectorAll && isRequesterOrBuyer) {
       try {
         pillButtonsContainer.querySelectorAll(".pill-btn.auth-only").forEach((btn) => {
