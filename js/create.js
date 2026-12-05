@@ -18,6 +18,8 @@
   let catalogReady = false;
   let catalogRefreshSequence = 0;
   let requestedItemTooltip;
+  let activeItemInfo;
+  let tooltipHideTimer;
 
   const localDate = () => {
     const now = new Date();
@@ -99,8 +101,60 @@
     requestedItemTooltip.className = "requested-item-detail";
     requestedItemTooltip.setAttribute("role", "tooltip");
     requestedItemTooltip.hidden = true;
+    requestedItemTooltip.addEventListener("pointerenter", () => clearTimeout(tooltipHideTimer));
+    requestedItemTooltip.addEventListener("pointerleave", () => {
+      requestedItemTooltip.hidden = true;
+      if (activeItemInfo) activeItemInfo.setAttribute("aria-expanded", "false");
+      activeItemInfo = null;
+    });
     document.body.appendChild(requestedItemTooltip);
     return requestedItemTooltip;
+  };
+  const bindItemTooltip = (info, fullDescription, unit) => {
+    info.setAttribute("aria-controls", "requested-item-tooltip");
+    const detail = getRequestedItemTooltip();
+    const placeDetail = (x, y) => {
+      const viewportWidth = window.innerWidth || document.documentElement?.clientWidth || 1024;
+      const viewportHeight = window.innerHeight || document.documentElement?.clientHeight || 768;
+      const width = detail.offsetWidth || 320;
+      const height = detail.offsetHeight || 160;
+      detail.style.left = `${Math.max(8, Math.min(x + 14, viewportWidth - width - 8))}px`;
+      detail.style.top = `${Math.max(8, Math.min(y + 14, viewportHeight - height - 8))}px`;
+    };
+    const showDetail = (x, y) => {
+      clearTimeout(tooltipHideTimer);
+      if (activeItemInfo && activeItemInfo !== info) activeItemInfo.setAttribute("aria-expanded", "false");
+      activeItemInfo = info;
+      detail.replaceChildren();
+      const detailText = document.createElement("p");
+      detailText.textContent = typeof fullDescription === "function" ? fullDescription() : fullDescription;
+      detail.appendChild(detailText);
+      if (unit) {
+        const detailUnit = document.createElement("span");
+        detailUnit.className = "requested-item-unit";
+        detailUnit.textContent = unit;
+        detail.appendChild(detailUnit);
+      }
+      detail.hidden = false;
+      info.setAttribute("aria-expanded", "true");
+      placeDetail(x, y);
+    };
+    const hideDetail = () => {
+      clearTimeout(tooltipHideTimer);
+      if (activeItemInfo !== info) return;
+      detail.hidden = true;
+      info.setAttribute("aria-expanded", "false");
+      activeItemInfo = null;
+    };
+    const followPointer = (event) => showDetail(event.clientX, event.clientY);
+    info.addEventListener("pointerenter", followPointer);
+    info.addEventListener("pointermove", followPointer);
+    info.addEventListener("pointerleave", () => { tooltipHideTimer = setTimeout(hideDetail, 200); });
+    info.addEventListener("focus", () => {
+      const bounds = info.getBoundingClientRect();
+      showDetail(bounds.left, bounds.bottom);
+    });
+    info.addEventListener("blur", hideDetail);
   };
   const addCatalogItemRow = (item) => {
     const tender = isBulkTenderOrder();
@@ -116,59 +170,21 @@
     const row = document.createElement("tr");
     row.dataset.canceled = "0";
     row.innerHTML = `
-      <td class="requested-index-cell"><input class="item-lot" aria-label="Lote" maxlength="80" value="${escapeHtml(candidate?.lot ?? item.lote ?? "")}" ${tender ? "disabled" : ""}></td>
-      <td class="requested-index-cell"><input class="item-number" aria-label="Item" maxlength="80" value="${escapeHtml(candidate?.number ?? item.numero ?? "")}" ${tender ? "disabled" : ""}></td>
-      <td class="requested-description-cell">
+      <td class="requested-index-cell" data-label="Lote"><input class="item-lot" aria-label="Lote" maxlength="80" value="${escapeHtml(candidate?.lot ?? item.lote ?? "")}" ${tender ? "disabled" : ""}></td>
+      <td class="requested-index-cell" data-label="Item"><input class="item-number" aria-label="Item" maxlength="80" value="${escapeHtml(candidate?.number ?? item.numero ?? "")}" ${tender ? "disabled" : ""}></td>
+      <td class="requested-description-cell" data-label="Descrição resumida">
         <div class="requested-item-summary"><span>${escapeHtml(description)}</span><button type="button" class="item-info" aria-label="Descrição completa de ${escapeHtml(description)}" aria-expanded="false" aria-controls="requested-item-tooltip">i</button></div>
         <input type="hidden" class="item-description" value="${escapeHtml(description)}">
         <input type="hidden" class="item-brand" value="${escapeHtml(candidate?.brand || "")}" readonly>
       </td>
-      ${tender ? `<td class="requested-item-balance"><input class="requested-balance" type="text" aria-label="Saldo atual" value="${escapeHtml(balance)}" disabled></td>` : ""}
-      <td class="requested-quantity-cell"><input class="item-quantity" aria-label="Quantidade a pedir" type="number" min="${tender ? 0 : 1}" step="1" inputmode="numeric" ${tender ? `max="${escapeHtml(balance)}"` : "required"} value="${escapeHtml(quantity)}"></td>
-      <td class="requested-price-cell"><span class="requested-price-field${tender ? " requested-field-locked" : ""}"><span class="requested-price-prefix" aria-hidden="true">R$</span><input class="item-price" aria-label="Preço unitário" type="number" min="0" step="0.01" value="${escapeHtml(price)}" ${tender ? "disabled" : "required"}></span></td>
-      <td class="line-total requested-total-cell">${money(Number(quantity || 0) * Number(price || 0))}</td>
-      <td class="requested-item-reset"><input type="hidden" class="item-delivered" value="0"><input type="hidden" class="item-catalog" value="${escapeHtml(itemId)}"><span class="line-delivered" hidden></span><span class="line-open" hidden></span><button type="button" class="remove-item" aria-label="${tender ? "Limpar quantidade" : "Remover item"}" title="${tender ? "Limpar quantidade" : "Remover item"}">×</button></td>`;
+      ${tender ? `<td class="requested-item-balance" data-label="Saldo atual"><input class="requested-balance" type="text" aria-label="Saldo atual" value="${escapeHtml(balance)}" disabled></td>` : ""}
+      <td class="requested-quantity-cell" data-label="Qtd. pedido"><input class="item-quantity" aria-label="Quantidade a pedir" type="number" min="${tender ? 0 : 1}" step="1" inputmode="numeric" ${tender ? `max="${escapeHtml(balance)}"` : "required"} value="${escapeHtml(quantity)}"></td>
+      <td class="requested-price-cell" data-label="Preço unitário"><span class="requested-price-field${tender ? " requested-field-locked" : ""}"><span class="requested-price-prefix" aria-hidden="true">R$</span><input class="item-price" aria-label="Preço unitário" type="number" min="0" step="0.01" value="${escapeHtml(price)}" ${tender ? "disabled" : "required"}></span></td>
+      <td class="line-total requested-total-cell" data-label="Preço total">${money(Number(quantity || 0) * Number(price || 0))}</td>
+      <td class="requested-item-reset" data-label="Redefinir"><input type="hidden" class="item-delivered" value="0"><input type="hidden" class="item-catalog" value="${escapeHtml(itemId)}"><span class="line-delivered" hidden></span><span class="line-open" hidden></span><button type="button" class="remove-item" aria-label="${tender ? "Limpar quantidade" : "Remover item"}" title="${tender ? "Limpar quantidade" : "Remover item"}">×</button></td>`;
     $("itemsBody").appendChild(row);
     row.querySelectorAll("input").forEach((input) => input.addEventListener("input", updateTotal));
-    const info = row.querySelector(".item-info");
-    info.setAttribute("aria-controls", "requested-item-tooltip");
-    const detail = getRequestedItemTooltip();
-    const placeDetail = (x, y) => {
-      const viewportWidth = window.innerWidth || document.documentElement?.clientWidth || 1024;
-      const viewportHeight = window.innerHeight || document.documentElement?.clientHeight || 768;
-      const width = detail.offsetWidth || 320;
-      const height = detail.offsetHeight || 160;
-      detail.style.left = `${Math.max(8, Math.min(x + 14, viewportWidth - width - 8))}px`;
-      detail.style.top = `${Math.max(8, Math.min(y + 14, viewportHeight - height - 8))}px`;
-    };
-    const showDetail = (x, y) => {
-      detail.replaceChildren();
-      const detailText = document.createElement("p");
-      detailText.textContent = fullDescription;
-      detail.appendChild(detailText);
-      if (unit) {
-        const detailUnit = document.createElement("span");
-        detailUnit.className = "requested-item-unit";
-        detailUnit.textContent = unit;
-        detail.appendChild(detailUnit);
-      }
-      detail.hidden = false;
-      info.setAttribute("aria-expanded", "true");
-      placeDetail(x, y);
-    };
-    const hideDetail = () => {
-      detail.hidden = true;
-      info.setAttribute("aria-expanded", "false");
-    };
-    const followPointer = (event) => showDetail(event.clientX, event.clientY);
-    info.addEventListener("pointerenter", followPointer);
-    info.addEventListener("pointermove", followPointer);
-    info.addEventListener("pointerleave", hideDetail);
-    info.addEventListener("focus", () => {
-      const bounds = info.getBoundingClientRect();
-      showDetail(bounds.left, bounds.bottom);
-    });
-    info.addEventListener("blur", hideDetail);
+    bindItemTooltip(row.querySelector(".item-info"), fullDescription, unit);
     const quantityInput = row.querySelector(".item-quantity");
     if (tender) {
       quantityInput.addEventListener("keydown", (event) => {
@@ -211,16 +227,24 @@
     const price = Number(item.valor_unitario) || 0;
     const row = document.createElement("tr");
     row.dataset.canceled = String(item.quantidade_cancelada || 0);
-    row.innerHTML = `${editingOrder ? `<td class="requested-index-cell"><input class="item-lot" aria-label="Lote" value="${escapeHtml(lot)}" disabled></td>
-      <td class="requested-index-cell"><input class="item-number" aria-label="Item" value="${escapeHtml(number)}" disabled></td>` : ""}<td><input class="item-description" aria-label="Descrição do item" placeholder="Descrição do item" maxlength="200" value="${escapeHtml(item.descricao || "")}" required></td>
-      <td class="item-brand-cell" hidden><input class="item-brand" aria-label="Marca" placeholder="Não informada" readonly></td>
-      <td><input class="item-quantity" aria-label="Quantidade total" type="number" min="1" step="1" inputmode="numeric" value="${quantity}" required></td>
-      <td><input class="item-delivered" aria-label="Quantidade entregue" type="number" min="0" max="${quantity}" step="1" inputmode="numeric" value="${deliveredQuantity}" required></td>
-      <td><span class="requested-price-field${linkedOrder || itemLocked ? " requested-field-locked" : ""}"><span class="requested-price-prefix" aria-hidden="true">R$</span><input class="item-price" aria-label="Valor unitário" type="number" min="0" step="0.01" value="${price}" required></span></td>
-      <td class="line-total">${money(item.valor_total ?? quantity * price)}</td>
-      <td class="line-delivered">${money(item.valor_entregue ?? deliveredQuantity * price)}</td>
-      <td class="line-open">${money(item.valor_aberto ?? Math.max(0, quantity - deliveredQuantity) * price)}</td>
-      <td><div class="item-actions"><button type="button" class="complete-item" aria-label="Marcar item como entregue" title="Marcar entrega completa">✓</button><button type="button" class="remove-item" aria-label="Remover item" title="Remover item">×</button></div></td>`;
+    row.innerHTML = `${editingOrder ? `<td class="requested-index-cell" data-label="Lote"><input class="item-lot" aria-label="Lote" value="${escapeHtml(lot)}" disabled></td>
+      <td class="requested-index-cell" data-label="Item"><input class="item-number" aria-label="Item" value="${escapeHtml(number)}" disabled></td>` : ""}<td class="edit-description-cell" data-label="Descrição do item"><div class="edit-item-description"><input class="item-description" aria-label="Descrição do item" placeholder="Descrição do item" maxlength="200" value="${escapeHtml(item.descricao || "")}" required>${editingOrder ? `<button type="button" class="item-info" aria-label="Descrição completa de ${escapeHtml(item.descricao || "item")}" aria-expanded="false" aria-controls="requested-item-tooltip">i</button>` : ""}</div></td>
+      <td class="item-brand-cell" data-label="Marca" hidden><input class="item-brand" aria-label="Marca" placeholder="Não informada" readonly></td>
+      <td data-label="Qtd. total"><input class="item-quantity" aria-label="Quantidade total" type="number" min="1" step="1" inputmode="numeric" value="${quantity}" required></td>
+      <td data-label="Qtd. entregue"><input class="item-delivered" aria-label="Quantidade entregue" type="number" min="0" max="${quantity}" step="1" inputmode="numeric" value="${deliveredQuantity}" required></td>
+      <td class="edit-price-cell" data-label="Valor unitário"><span class="requested-price-field${linkedOrder || itemLocked ? " requested-field-locked" : ""}"><span class="requested-price-prefix" aria-hidden="true">R$</span><input class="item-price" aria-label="Valor unitário" type="number" min="0" step="0.01" value="${price}" required></span></td>
+      <td class="line-total" data-label="Valor total">${money(item.valor_total ?? quantity * price)}</td>
+      <td class="line-delivered" data-label="Valor entregue">${money(item.valor_entregue ?? deliveredQuantity * price)}</td>
+      <td class="line-open" data-label="Valor em aberto">${money(item.valor_aberto ?? Math.max(0, quantity - deliveredQuantity) * price)}</td>
+      <td data-label="Ações"><div class="item-actions"><button type="button" class="complete-item" aria-label="Marcar item como entregue" title="Marcar entrega completa">✓</button><button type="button" class="remove-item" aria-label="Remover item" title="Remover item">×</button></div></td>`;
+    if (editingOrder) {
+      const fullDescription = linkedOrder ? candidate?.fullDescription : candidate?.description;
+      bindItemTooltip(
+        row.querySelector(".item-info"),
+        () => String(fullDescription || row.querySelector(".item-description").value || "Descrição completa não cadastrada."),
+        String(candidate?.unit || "")
+      );
+    }
     if (linkedOrder || exemption) {
       const description = row.querySelector(".item-description");
       description.readOnly = true;
@@ -618,6 +642,15 @@
         else {
           $("tenderField").hidden = true;
           $("orderDepartmentField").hidden = true;
+          if (order.itens.some((item) => item.catalogItemId)) {
+            try {
+              const items = await request("/api/catalog-items", { auth: true });
+              if (!Array.isArray(items)) throw new Error("A API retornou uma lista de itens inválida.");
+              availableItems = items;
+            } catch (error) {
+              $("availabilityStatus").textContent = `Não foi possível carregar as descrições completas: ${error.message}`;
+            }
+          }
           setFormOrder(order);
         }
         if ($("addItemBtn").disabled) {

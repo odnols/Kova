@@ -46,6 +46,11 @@
     if (className) element.className = className;
     return element;
   };
+  const makeItemCell = (text, className = "") => {
+    const cell = makeElement("td", undefined, className);
+    cell.appendChild(makeElement("span", text, "tender-item-value"));
+    return cell;
+  };
   const searchKey = (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
   const showItems = async (tender) => {
     const current = ++itemsSequence;
@@ -71,9 +76,9 @@
         const table = makeElement("table", undefined, "items-table");
         const head = document.createElement("thead");
         const headRow = document.createElement("tr");
-        ["Lote / item", "Descrição", "", "Unidade", "Quantidade licitada", "Valor unitário", "Valor total"].forEach((label, index) => {
-          const heading = makeElement("th", label, index === 2 ? "tender-info-column" : "");
-          if (index === 2) heading.setAttribute("aria-label", "Descrição completa");
+        ["Lote", "Item", "Descrição", "", "Unidade", "Quantidade licitada", "Valor unitário", "Valor total"].forEach((label, index) => {
+          const heading = makeElement("th", label, index === 3 ? "tender-info-column" : "");
+          if (index === 3) heading.setAttribute("aria-label", "Descrição completa");
           headRow.appendChild(heading);
         });
         head.appendChild(headRow);
@@ -82,12 +87,13 @@
           const row = makeElement("tr", undefined, supplierId ? "" : "tender-desert");
           const price = typeof item.price === "number" && Number.isFinite(item.price) ? item.price : null;
           const quantity = typeof item.total === "number" && Number.isFinite(item.total) ? item.total : null;
-          const values = [`${item.lot ?? "—"} / ${item.number ?? "—"}`, item.unit || "—",
+          const values = [item.unit || "—",
             quantity === null ? "—" : quantity.toLocaleString("pt-BR", { maximumFractionDigits: 3 }),
             price === null ? "—" : window.OrderData.money(price),
             price === null || quantity === null ? "—" : window.OrderData.money(price * quantity)];
-          row.appendChild(makeElement("td", values[0]));
-          row.appendChild(makeElement("td", item.description || "—"));
+          row.appendChild(makeItemCell(String(item.lot ?? "—"), "tender-numeric-cell"));
+          row.appendChild(makeItemCell(String(item.number ?? "—"), "tender-numeric-cell"));
+          row.appendChild(makeItemCell(item.description || "—"));
           const infoCell = makeElement("td", undefined, "tender-info-column");
           const info = makeElement("button", undefined, "tender-description-info");
           info.type = "button";
@@ -96,7 +102,7 @@
           info.setAttribute("aria-label", `Descrição completa: ${info.title}`);
           infoCell.appendChild(info);
           row.appendChild(infoCell);
-          values.slice(1).forEach((value) => row.appendChild(makeElement("td", value)));
+          values.forEach((value, index) => row.appendChild(makeItemCell(value, index > 0 ? "tender-numeric-cell" : "")));
           body.appendChild(row);
         });
         table.append(head, body);

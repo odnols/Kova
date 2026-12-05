@@ -139,7 +139,7 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
   const sessionStorage = { getItem: () => "token", setItem() {} };
   elements.set("orderOrigin", Object.assign(new Element(), { value: "licitacao" }));
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "create.js"), "utf8"), {
-    document, window, location: { search: order ? `?id=${order.id}${search ? `&${search}` : ""}` : search ? `?${search}` : "" }, URLSearchParams, Option, FormData, sessionStorage, Event: class {}, navigator: {}
+    document, window, location: { search: order ? `?id=${order.id}${search ? `&${search}` : ""}` : search ? `?${search}` : "" }, URLSearchParams, Option, FormData, sessionStorage, setTimeout, clearTimeout, Event: class {}, navigator: {}
   });
   await new Promise((resolve) => setImmediate(resolve));
   return { elements, calls, events, data, toastMessages, window, document };
@@ -187,6 +187,49 @@ test("edição mostra lote e item e destaca campos bloqueados com preços padron
   assert.match(styles, /#orderForm\.editing-order \.order-form-footer[\s\S]*border-top: 2px dotted/);
   assert.match(styles, /#orderForm\.editing-order \.order-form-footer \.btn-primary/);
   assert.match(styles, /#orderForm\.editing-order \.order-form-footer \.btn-danger/);
+});
+
+test("edição exibe descrição completa do catálogo no aviso do item", async () => {
+  const order = {
+    id: "PED-000001", data: "2026-12-04", descricao: "Pedido",
+    fornecedor: "Fornecedor A", codigo_fornecedor: "a".repeat(16), tenderId: "t1", departmentId: "d1",
+    deliveryLocationId: "l1", comentarios: [], itens: [{
+      tenderItemId: "i1", descricao: "Papel A4", quantidade: 2, quantidade_entregue: 0, valor_unitario: 5
+    }]
+  };
+  const { elements, document } = await setup(order);
+  const info = elements.get("itemsBody").rows[0].querySelector(".item-info");
+  const detail = document.body.children.find((element) => element.id === "requested-item-tooltip");
+  info.listeners.pointerenter({ clientX: 40, clientY: 50 });
+  assert.equal(detail.children[0].textContent, "Papel sulfite branco de alta qualidade");
+  assert.equal(detail.children[1].textContent, "PACOTE");
+  info.listeners.pointerleave();
+  detail.listeners.pointerenter();
+  await new Promise((resolve) => setTimeout(resolve, 220));
+  assert.equal(detail.hidden, false);
+  detail.listeners.pointerleave();
+  assert.equal(detail.hidden, true);
+  info.listeners.focus();
+  assert.equal(detail.hidden, false);
+  info.listeners.blur();
+  assert.equal(detail.hidden, true);
+});
+
+test("edição de dispensa consulta descrição completa e preserva o texto salvo se o cadastro faltar", async () => {
+  const order = {
+    id: "PED-000002", data: "2026-12-04", descricao: "Dispensa", origem: "dispensa",
+    comentarios: [], itens: [
+      { catalogItemId: "c1", descricao: "Lápis", quantidade: 1, valor_unitario: 3 },
+      { catalogItemId: "antigo", descricao: "Item antigo", quantidade: 1, valor_unitario: 2 }
+    ]
+  };
+  const { elements, document } = await setup(order);
+  const detail = document.body.children.find((element) => element.id === "requested-item-tooltip");
+  const rows = elements.get("itemsBody").rows;
+  rows[0].querySelector(".item-info").listeners.focus();
+  assert.equal(detail.children[0].textContent, "Lápis preto");
+  rows[1].querySelector(".item-info").listeners.focus();
+  assert.equal(detail.children[0].textContent, "Item antigo");
 });
 
 test("novo pedido seleciona pregão recebido no link apenas quando disponível", async () => {
@@ -435,7 +478,7 @@ test("descrição completa e unidade ficam acessíveis no pregão e na pesquisa 
   info.listeners.pointermove({ clientX: 60, clientY: 70 });
   assert.equal(detail.style.left, "74px");
   assert.equal(detail.style.top, "84px");
-  info.listeners.pointerleave();
+  detail.listeners.pointerleave();
   assert.equal(detail.hidden, true);
   info.listeners.focus();
   assert.equal(detail.hidden, false);

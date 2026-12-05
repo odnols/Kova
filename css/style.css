@@ -1014,6 +1014,28 @@ input {
     min-width: 700px
 }
 
+.tender-items-group .items-table th,
+.tender-items-group .tender-numeric-cell {
+    text-align: center
+}
+
+.tender-item-value {
+    display: block;
+    min-height: 35px;
+    padding: 8px;
+    border: 1px solid #d6dde7;
+    border-radius: 6px;
+    background: #edf1f6;
+    color: #647187;
+    overflow-wrap: anywhere
+}
+
+[data-theme="dark"] .tender-item-value {
+    border-color: #40506a;
+    background: #26354a;
+    color: #c4cfdf
+}
+
 .tender-items-group .tender-info-column {
     width: 42px;
     text-align: center
@@ -1215,7 +1237,8 @@ input {
 }
 
 .items-table-wrap {
-    overflow-x: auto
+    min-width: 0;
+    container-type: inline-size
 }
 
 .items-table {
@@ -1225,13 +1248,26 @@ input {
 }
 
 .items-table.requested-items-table {
-    min-width: 1000px;
+    min-width: 0;
     table-layout: fixed
 }
 
 .items-table.edit-items-table {
-    min-width: 1108px;
+    min-width: 0;
     table-layout: fixed
+}
+
+.edit-item-description {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0
+}
+
+.edit-item-description .item-info {
+    flex: none;
+    width: 25px;
+    height: 25px
 }
 
 .requested-description-cell {
@@ -1276,8 +1312,7 @@ input {
     color: #46546a;
     font-size: 12px;
     text-align: left;
-    overflow-wrap: anywhere;
-    pointer-events: none
+    overflow-wrap: anywhere
 }
 
 .requested-item-detail p {
@@ -1331,7 +1366,7 @@ input {
 
 .requested-price-column,
 .requested-price-cell {
-    width: 150px
+    width: 135px
 }
 
 .requested-total-column,
@@ -1384,8 +1419,8 @@ input {
 }
 
 .requested-price-prefix {
-    position: absolute;
-    left: 8px;
+    flex: none;
+    margin-left: 6px;
     color: #778397;
     font-size: 13px;
     white-space: nowrap;
@@ -1397,13 +1432,24 @@ input {
     width: 100%;
     min-width: 0;
     height: 33px;
-    padding: 0 28px;
+    padding: 0 3px;
     border: 0;
     border-radius: 0;
     background: transparent;
     font-size: 13px;
     font-variant-numeric: tabular-nums;
     text-align: center
+}
+
+.requested-price-field .item-price::-webkit-inner-spin-button,
+.requested-price-field .item-price::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0
+}
+
+.requested-price-field .item-price {
+    appearance: textfield;
+    -moz-appearance: textfield
 }
 
 .requested-items-table input:disabled {
@@ -1427,6 +1473,10 @@ input {
     text-transform: uppercase;
     letter-spacing: .5px;
     padding: 10px 8px
+}
+
+.items-table.edit-items-table th {
+    text-align: center
 }
 
 .items-table td {
@@ -1480,7 +1530,7 @@ input {
 }
 
 .items-table .price-col {
-    width: 145px
+    width: 135px
 }
 
 .items-table .total-col {
@@ -1505,6 +1555,84 @@ input {
 
 .items-table .line-total {
     font-weight: 700
+}
+
+.requested-items-table .line-total,
+.edit-items-table .line-total,
+.edit-items-table .line-delivered,
+.edit-items-table .line-open {
+    white-space: normal;
+    overflow-wrap: anywhere
+}
+
+@container (max-width: 1050px) {
+    .items-table.requested-items-table,
+    .items-table.edit-items-table,
+    .requested-items-table tbody,
+    .edit-items-table tbody {
+        display: block;
+        width: 100%
+    }
+
+    .requested-items-table thead,
+    .edit-items-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%)
+    }
+
+    .requested-items-table tbody tr:not([hidden]),
+    .edit-items-table tbody tr:not([hidden]) {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px 12px;
+        margin-bottom: 12px;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px
+    }
+
+    .requested-items-table td:not([hidden]),
+    .edit-items-table td:not([hidden]) {
+        display: block;
+        width: auto;
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        text-align: left;
+        white-space: normal;
+        overflow-wrap: anywhere
+    }
+
+    .requested-items-table td::before,
+    .edit-items-table td::before {
+        content: attr(data-label);
+        display: block;
+        margin-bottom: 5px;
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase
+    }
+
+    .requested-items-table .requested-description-cell,
+    .edit-items-table .edit-description-cell {
+        grid-column: span 2
+    }
+
+    @container (max-width: 600px) {
+        .requested-items-table tbody tr:not([hidden]),
+        .edit-items-table tbody tr:not([hidden]) {
+            grid-template-columns: repeat(2, minmax(0, 1fr))
+        }
+    }
+
+    .requested-items-table .requested-price-field,
+    .edit-items-table .requested-price-field {
+        max-width: 125px
+    }
 }
 
 .remove-item {
@@ -1553,7 +1681,7 @@ input {
 
 #orderForm.editing-order .order-form-footer {
     justify-content: space-between;
-    border-top: 2px dotted #d4c16d;
+    border-top: 2px dotted #b6b9bf;
     padding-top: 14px;
     margin-top: 18px
 }
@@ -1563,7 +1691,7 @@ input {
     align-items: center;
     gap: 10px;
     min-width: 0;
-    color: #947313
+    color: #5f6368
 }
 
 .order-creator-icon {
@@ -1598,7 +1726,7 @@ input {
 
 .order-creator-department {
     overflow-wrap: anywhere;
-    color: #806817;
+    color: #74787d;
     font-size: 12px
 }
 
@@ -2109,15 +2237,15 @@ input {
 }
 
 [data-theme="dark"] #orderForm.editing-order .order-form-footer {
-    border-top-color: #796a38
+    border-top-color: #71757c
 }
 
 [data-theme="dark"] .order-creator {
-    color: #e4c64e
+    color: #c0c3c8
 }
 
 [data-theme="dark"] .order-creator-department {
-    color: #d3bb69
+    color: #aeb2b8
 }
 
 [data-theme="dark"] #orderForm.editing-order .order-form-footer .btn-primary {
@@ -2683,6 +2811,11 @@ input {
 @media (max-width: 760px) {
   .tender-item-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .requested-items-table .requested-price-cell,
+  .edit-items-table .edit-price-cell {
+    grid-column: span 2
   }
 
   .tender-item-fields > .field:nth-child(3),

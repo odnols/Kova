@@ -127,10 +127,16 @@ test("detalhes agrupam todos os itens por fornecedor e destacam desertos", async
   const table = groups[0].children[1].children[0];
   const row = table.children[1].children[0];
   assert.deepEqual(table.children[0].children[0].children.map((cell) => cell.textContent),
-    ["Lote / item", "Descrição", "", "Unidade", "Quantidade licitada", "Valor unitário", "Valor total"]);
-  assert.equal(table.children[0].children[0].children[2]["aria-label"], "Descrição completa");
-  assert.deepEqual(row.children.map((cell) => cell.textContent), ["1 / 2", "Papel", "", "UN", "2,5", "R$ 4.00", "R$ 10.00"]);
-  const info = row.children[2].children[0];
+    ["Lote", "Item", "Descrição", "", "Unidade", "Quantidade licitada", "Valor unitário", "Valor total"]);
+  assert.equal(table.children[0].children[0].children[3]["aria-label"], "Descrição completa");
+  assert.deepEqual(row.children.map((cell) => cell.children[0]?.textContent || cell.textContent),
+    ["1", "2", "Papel", "", "UN", "2,5", "R$ 4.00", "R$ 10.00"]);
+  for (const index of [0, 1, 2, 4, 5, 6, 7]) assert.equal(row.children[index].children[0].className, "tender-item-value");
+  assert.equal(row.children[0].className, "tender-numeric-cell");
+  assert.equal(row.children[1].className, "tender-numeric-cell");
+  assert.equal(row.children[6].className, "tender-numeric-cell");
+  assert.equal(row.children[7].className, "tender-numeric-cell");
+  const info = row.children[3].children[0];
   assert.match(info.innerHTML, /<svg/);
   assert.equal(info.title, "Papel sulfite branco A4");
   assert.equal(info["aria-label"], "Descrição completa: Papel sulfite branco A4");
@@ -138,8 +144,8 @@ test("detalhes agrupam todos os itens por fornecedor e destacam desertos", async
   assert.equal(groups[1].children[0].textContent, "Itens desertos (sem fornecedor)");
   const desert = groups[1].children[1].children[0].children[1].children[0];
   assert.equal(desert.className, "tender-desert");
-  assert.equal(desert.children[2].children[0].title, "Caneta");
-  assert.equal(desert.children[5].textContent, "—");
+  assert.equal(desert.children[3].children[0].title, "Caneta");
+  assert.equal(desert.children[6].children[0].textContent, "—");
   elements.get("tenderItemsDialog").close();
   data.error = "Não foi possível consultar.";
   await button.listeners.click();
