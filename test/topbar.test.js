@@ -6,19 +6,26 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function setup(reducedMotion = false, withImport = false) {
+function setup(reducedMotion = false) {
   const events = {};
   const classes = new Set();
-  const importClasses = new Set(["nav-link", "nav-import-action", "theme-toggle", "hidden"]);
-  const importButton = withImport ? {
-    classList: {
-      add(name) { importClasses.add(name); },
-      remove(name) { importClasses.delete(name); },
-      contains(name) { return importClasses.has(name); }
-    },
-    tabIndex: 0
-  } : null;
-  const nav = { querySelector(selector) { return selector === ".nav-import-action" ? importButton : null; } };
+  const nav = {};
+  const timers = [];
+  let toast;
+  const makeElement = () => {
+    const elementClasses = new Set();
+    return {
+      id: "", className: "", style: {}, children: [], events: {}, textContent: "",
+      classList: {
+        add(name) { elementClasses.add(name); },
+        remove(name) { elementClasses.delete(name); },
+        contains(name) { return elementClasses.has(name); }
+      },
+      setAttribute(name, value) { this[name] = value; },
+      appendChild(element) { this.children.push(element); },
+      addEventListener(type, handler) { this.events[type] = handler; }
+    };
+  };
   const bar = {
     offsetHeight: 70,
     children: [],
@@ -28,24 +35,22 @@ function setup(reducedMotion = false, withImport = false) {
     },
     before(element) { this.spacer = element; },
     appendChild(element) { this.children.push(element); },
+    getBoundingClientRect() { return { bottom: classes.has("topbar-fixed") ? 54 : this.offsetHeight }; },
     querySelector(selector) { return selector === ".main-nav" ? nav : null; }
   };
   const document = {
+    body: { appendChild(element) { toast = element; } },
     querySelector() { return bar; },
-    createElement() {
-      return {
-        style: {}, children: [], events: {},
-        setAttribute() {},
-        appendChild(element) { this.children.push(element); },
-        addEventListener(type, handler) { this.events[type] = handler; }
-      };
-    }
+    getElementById() { return null; },
+    createElement() { return makeElement(); }
   };
   const window = {
     scrollY: 0,
     addEventListener(type, handler) { events[type] = handler; },
     matchMedia() { return { matches: reducedMotion }; },
-    scrollTo(options) { this.scrollOptions = options; }
+    scrollTo(options) { this.scrollOptions = options; },
+    setTimeout(callback, delay) { timers.push({ callback, delay }); return timers.length - 1; },
+    clearTimeout(id) { if (timers[id]) timers[id].cancelled = true; }
   };
   let observer;
   class MutationObserver {
@@ -54,8 +59,7 @@ function setup(reducedMotion = false, withImport = false) {
   }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "topbar.js"), "utf8"),
     { document, window, MutationObserver });
-  return { bar, button: bar.children[0].children[bar.children[0].children.length - 1], importButton, importClasses,
-    classes, events, window, mutate: () => observer() };
+  return { bar, button: bar.children[0].children[0], toast, classes, events, timers, window, mutate: () => observer() };
 }
 
 test("fixa perto do fim da barra, preserva o espaço e retorna ao estado inicial", () => {
@@ -101,26 +105,38 @@ test("volta ao topo respeitando movimento reduzido", () => {
   }
 });
 
-test("importações acompanha o botão de topo no menu fixo", () => {
-  const { bar, importButton, importClasses, events, window } = setup(false, true);
-  const tab = bar.children[0];
-  assert.equal(tab.children[0], importButton);
-  assert.equal(importClasses.has("nav-link"), false);
-  assert.equal(importClasses.has("topbar-import-action"), true);
-  assert.equal(importButton.tabIndex, -1);
+test("avisos temporários aparecem abaixo da barra e saem após alguns segundos", () => {
+  const { events, classes, toast, timers, window } = setup();
+  assert.equal(toast.style.top, "82px");
+  window.showSystemToast("API em inicialização.", "error");
+  assert.equal(toast.textContent, "API em inicialização.");
+  assert.equal(toast.role, "alert");
+  assert.equal(toast["aria-live"], "assertive");
+  assert.equal(toast.style.top, "82px");
+  assert.equal(toast.classList.contains("toast-error"), true);
+  assert.equal(toast.classList.contains("show"), true);
+  assert.equal(timers[0].delay, 3600);
+
   window.scrollY = 58;
   events.scroll();
-  assert.equal(importButton.tabIndex, 0);
+  assert.equal(toast.style.top, "66px");
+  timers[0].callback();
+  assert.equal(toast.classList.contains("show"), false);
+
+  const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
+  assert.match(css, /\.toast\s*\{[\s\S]*transform:\s*translate\(-50%, -8px\)/);
+  assert.match(css, /\.toast\.show\s*\{[\s\S]*transform:\s*translate\(-50%, 0\)/);
+  assert.match(css, /prefers-reduced-motion:\s*reduce[\s\S]*\.toast\s*\{[\s\S]*transition:\s*none/);
 });
 
-test("todas as páginas mantêm o símbolo azul como link para o início e o PNG como ícone", () => {
+test("todas as páginas mantêm o símbolo como link para o início e o favicon azul", () => {
   const pages = [
-    ["index.html", "index.html", "img/logo.png"],
-    ["pages/adm/cadastros.html", "../../index.html", "../../img/logo.png"],
-    ["pages/pedidos/criar.html", "../../index.html", "../../img/logo.png"],
-    ["pages/pedidos/pedido.html", "../../index.html", "../../img/logo.png"],
-    ["pages/pedidos/pedidos.html", "../../index.html", "../../img/logo.png"],
-    ["pages/redefinir-senha.html", "../index.html", "../img/logo.png"]
+    ["index.html", "index.html", "img/favicon.svg"],
+    ["pages/adm/cadastros.html", "../../index.html", "../../img/favicon.svg"],
+    ["pages/pedidos/criar.html", "../../index.html", "../../img/favicon.svg"],
+    ["pages/pedidos/pedido.html", "../../index.html", "../../img/favicon.svg"],
+    ["pages/pedidos/pedidos.html", "../../index.html", "../../img/favicon.svg"],
+    ["pages/redefinir-senha.html", "../index.html", "../img/favicon.svg"]
   ];
   pages.forEach(([file, home, icon]) => {
     const html = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
@@ -129,6 +145,31 @@ test("todas as páginas mantêm o símbolo azul como link para o início e o PNG
     assert.ok(brand.includes(`href="${home}"`), file);
     assert.ok(brand.includes('aria-label="Kovarex - Início"'), file);
     assert.match(brand, /<span class="brand-mark" aria-hidden="true">K<\/span><\/a>$/);
-    assert.ok(html.includes(`rel="icon" type="image/png" href="${icon}"`), file);
+    assert.ok(html.includes(`rel="icon" type="image/svg+xml" href="${icon}"`), file);
+  });
+  const favicon = fs.readFileSync(path.join(__dirname, "..", "img", "favicon.svg"), "utf8");
+  assert.match(favicon, /<rect[^>]*fill="#4169f5"/);
+  assert.match(favicon, /fill="#fff"[^>]*>K<\/text>/);
+});
+
+test("cabeçalhos removem o link Início e apresentam Novo pedido antes de pedidos", () => {
+  const pages = [
+    ["index.html", "pages/pedidos/criar.html", "pages/pedidos/pedidos.html"],
+    ["pages/adm/cadastros.html", "../pedidos/criar.html", "../pedidos/pedidos.html"],
+    ["pages/pedidos/criar.html", "criar.html", "pedidos.html"],
+    ["pages/pedidos/pedido.html", "criar.html", "pedidos.html"],
+    ["pages/pedidos/pedidos.html", "criar.html", "pedidos.html"]
+  ];
+  pages.forEach(([file, createHref, ordersHref]) => {
+    const html = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
+    const nav = html.match(/<nav class="main-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+    assert.ok(nav, file);
+    const createPosition = nav.indexOf(`href="${createHref}"`);
+    const ordersPosition = nav.indexOf(`href="${ordersHref}"`);
+    assert.ok(createPosition >= 0, file);
+    assert.ok(ordersPosition > createPosition, file);
+    assert.match(nav.slice(createPosition), /Novo pedido<\/a>/);
+    assert.match(nav.slice(ordersPosition), /Pedidos<\/a>/);
+    assert.doesNotMatch(nav, />Início<\/a>|Consultar pedidos|Criar pedido/);
   });
 });

@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" type="image/png" href="../../img/logo.png">
+  <link rel="icon" type="image/svg+xml" href="../../img/favicon.svg">
   <meta name="theme-color" content="#101827">
   <title>Kovarex - Novo pedido</title>
   <script src="../../js/theme.js"></script>
@@ -17,9 +17,8 @@
   <header class="topbar">
     <a class="brand" href="../../index.html" aria-label="Kovarex - Início"><span class="brand-mark" aria-hidden="true">K</span></a>
     <nav class="main-nav" aria-label="Navegação principal">
-      <a class="nav-link" href="../../index.html">Início</a>
-      <a class="nav-link" href="pedidos.html">Consultar pedidos</a>
-      <a class="nav-link active create-link" href="criar.html" aria-current="page">Criar pedido</a>
+      <a class="nav-link active create-link" href="criar.html" aria-current="page">Novo pedido</a>
+      <a class="nav-link" href="pedidos.html">Pedidos</a>
       <a id="authButton" class="nav-link" href="#login">Entrar</a>
     </nav>
   </header>
@@ -139,8 +138,22 @@
           </dialog>
         </div>
         <p id="formError" class="error" role="alert"></p>
-        <div class="dialog-actions"><button id="deleteOrder" class="btn btn-danger" type="button" hidden>Excluir pedido</button><button id="submitOrder" class="btn btn-primary" type="submit">Salvar
-            pedido</button></div>
+        <div class="order-form-footer">
+          <div id="orderCreator" class="order-creator hidden">
+            <span class="order-creator-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" focusable="false">
+                <circle cx="12" cy="8" r="3.25"></circle>
+                <path d="M5 20c.7-3.1 3.2-5 7-5s6.3 1.9 7 5"></path>
+              </svg>
+            </span>
+            <span class="order-creator-copy">
+              <strong id="orderCreatorName" class="order-creator-name"></strong>
+              <span id="orderCreatorDepartment" class="order-creator-department"></span>
+            </span>
+          </div>
+          <div class="dialog-actions"><button id="deleteOrder" class="btn btn-danger" type="button" hidden>Excluir pedido</button><button id="submitOrder" class="btn btn-primary" type="submit">Salvar
+              pedido</button></div>
+        </div>
       </form>
     </section>
     <dialog id="catalogItemDialog" class="dialog" aria-labelledby="catalogItemTitle">

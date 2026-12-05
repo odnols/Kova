@@ -38,8 +38,9 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
     get rows() { return this.children; }
     reportValidity() { return true; }
   }
+  const importButton = new Element();
   const document = { currentScript: { src: "https://example.test/js/import-ui.js" },
-    createElement: () => new Element(), getElementById: () => new Element(), body: new Element() };
+    createElement: () => new Element(), getElementById: (id) => id === "openImport" ? importButton : new Element(), body: new Element() };
   document.body.dataset.page = "cadastros";
   const calls = [];
   const record = { lot: 1, number: 1, description: `Papel\n${"A".repeat(1500)}`, unit: "un", quantity: 5, price: null,
@@ -56,6 +57,7 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "import-ui.js"), "utf8"), {
     document, window, URL, FormData, Event: class {}, sessionStorage: { getItem: () => "comprador" }
   });
+  assert.equal(importButton.classList.hidden, false);
   const loading = elements.get("previewImport").listeners.click();
   assert.equal(elements.get("importProgress").classList.hidden, false);
   assert.equal(elements.get("importProgressLabel").textContent, "Gerando prévia...");
@@ -99,4 +101,12 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
 test("importações não são inicializadas fora da página de cadastros", () => {
   const document = { body: { dataset: { page: "pedidos" } } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "import-ui.js"), "utf8"), { document });
+});
+
+test("botão de importações fica junto às guias e não no menu principal", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "pages", "adm", "cadastros.html"), "utf8");
+  const tabs = html.match(/<nav class="admin-tabs"[\s\S]*?<\/nav>/)?.[0];
+  assert.ok(tabs);
+  assert.match(tabs, /id="openImport"[^>]*>Importações<\/button>/);
+  assert.doesNotMatch(html.match(/<nav class="main-nav"[\s\S]*?<\/nav>/)?.[0] || "", /Importações/);
 });

@@ -201,16 +201,22 @@
       addCatalogItemRow(item);
       return;
     }
+    const itemId = item.tenderItemId || item.catalogItemId || "";
+    const candidate = availableItems.find((entry) => entry.id === itemId);
+    const lot = candidate?.lot ?? item.lote ?? item.lot ?? "—";
+    const number = candidate?.number ?? item.numero ?? item.number ?? "—";
+    const itemLocked = Boolean(editingOrder?.cancelamentos?.some((entry) => ["pendente", "aprovado"].includes(entry.status)));
     const quantity = Number(item.quantidade) || 1;
     const deliveredQuantity = Number(item.quantidade_entregue) || 0;
     const price = Number(item.valor_unitario) || 0;
     const row = document.createElement("tr");
     row.dataset.canceled = String(item.quantidade_cancelada || 0);
-    row.innerHTML = `<td><input class="item-description" aria-label="Descrição do item" placeholder="Descrição do item" maxlength="200" value="${String(item.descricao || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))}" required></td>
+    row.innerHTML = `${editingOrder ? `<td class="requested-index-cell"><input class="item-lot" aria-label="Lote" value="${escapeHtml(lot)}" disabled></td>
+      <td class="requested-index-cell"><input class="item-number" aria-label="Item" value="${escapeHtml(number)}" disabled></td>` : ""}<td><input class="item-description" aria-label="Descrição do item" placeholder="Descrição do item" maxlength="200" value="${escapeHtml(item.descricao || "")}" required></td>
       <td class="item-brand-cell" hidden><input class="item-brand" aria-label="Marca" placeholder="Não informada" readonly></td>
       <td><input class="item-quantity" aria-label="Quantidade total" type="number" min="1" step="1" inputmode="numeric" value="${quantity}" required></td>
       <td><input class="item-delivered" aria-label="Quantidade entregue" type="number" min="0" max="${quantity}" step="1" inputmode="numeric" value="${deliveredQuantity}" required></td>
-      <td><input class="item-price" aria-label="Valor unitário" type="number" min="0" step="0.01" value="${price}" required></td>
+      <td><span class="requested-price-field${linkedOrder || itemLocked ? " requested-field-locked" : ""}"><span class="requested-price-prefix" aria-hidden="true">R$</span><input class="item-price" aria-label="Valor unitário" type="number" min="0" step="0.01" value="${price}" required></span></td>
       <td class="line-total">${money(item.valor_total ?? quantity * price)}</td>
       <td class="line-delivered">${money(item.valor_entregue ?? deliveredQuantity * price)}</td>
       <td class="line-open">${money(item.valor_aberto ?? Math.max(0, quantity - deliveredQuantity) * price)}</td>
@@ -218,12 +224,10 @@
     if (linkedOrder || exemption) {
       const description = row.querySelector(".item-description");
       description.readOnly = true;
-      const selectedId = item.tenderItemId || item.catalogItemId || "";
-      const candidate = availableItems.find((entry) => entry.id === selectedId);
       const selectedInput = document.createElement("input");
       selectedInput.type = "hidden";
       selectedInput.className = "item-catalog";
-      selectedInput.value = selectedId;
+      selectedInput.value = itemId;
       description.before(selectedInput);
       row.querySelector(".item-brand-cell").hidden = !linkedOrder;
       row.querySelector(".item-brand").value = candidate?.brand || "";
@@ -385,9 +389,13 @@
     $("itemSearchLabel").textContent = isBulkTenderOrder() ? "Filtrar itens do pregão" : "Pesquisar item";
     $("itemSearch").placeholder = isBulkTenderOrder() ? "Filtrar itens listados do pregão" : "Digite para pesquisar itens";
     $("addItemBtn").hidden = catalogMode;
+    $("orderForm").classList.toggle("editing-order", Boolean(editingOrder));
     $("itemsTable").classList.toggle("requested-items-table", newCatalogMode);
+    $("itemsTable").classList.toggle("edit-items-table", Boolean(editingOrder));
     $("itemsHeader").innerHTML = newCatalogMode
       ? `<th class="requested-index-column">Lote</th><th class="requested-index-column">Item</th><th class="requested-description-column">Descrição resumida</th>${linkedOrder ? "<th class=\"requested-balance-column\">Saldo atual</th>" : ""}<th class="requested-quantity-column">Qtd. pedido</th><th class="requested-price-column">Preço unitário</th><th class="requested-total-column">Preço total</th><th class="requested-reset-column">Redefinir</th>`
+      : editingOrder
+        ? `<th class="requested-index-column">Lote</th><th class="requested-index-column">Item</th><th>Descrição do item</th><th ${linkedOrder ? "" : "hidden"}>Marca</th><th class="quantity-col">Qtd. total</th><th class="quantity-col">Qtd. entregue</th><th class="price-col">Valor unitário</th><th class="total-col">Valor total</th><th class="total-col">Valor entregue</th><th class="total-col">Valor em aberto</th><th>Ações</th>`
       : `<th>Descrição do item</th><th ${linkedOrder ? "" : "hidden"}>Marca</th><th class="quantity-col">Qtd. total</th><th class="quantity-col">Qtd. entregue</th><th class="price-col">Valor unitário</th><th class="total-col">Valor total</th><th class="total-col">Valor entregue</th><th class="total-col">Valor em aberto</th><th>Ações</th>`;
     $("itemSearch").value = "";
     $("itemSearchResults").replaceChildren();
@@ -416,6 +424,9 @@
     $("copySupplierCode").disabled = !order.codigo_fornecedor;
     $("afNumber").value = order.AF;
     $("documentType").value = order.tipo_documento;
+    $("orderCreatorName").textContent = order.creatorName || "Criador não informado";
+    $("orderCreatorDepartment").textContent = order.departmentName || "Departamento não informado";
+    $("orderCreator").classList.remove("hidden");
     $("itemsBody").innerHTML = "";
     order.itens.forEach(addItemRow);
     renderComments(order.comentarios);
@@ -491,6 +502,8 @@
   };
   const tenderLabel = (tender) => [tender?.number, tender?.name].filter(Boolean).join(" - ");
   const tenderOption = (id) => knownTenders.find((tender) => tender.id === id);
+  const tenderExpired = (tender) => Boolean(tender?.expiresOn && /^\d{4}-\d{2}-\d{2}$/.test(tender.expiresOn) &&
+    tender.expiresOn <= localDate());
   const setCatalogOptions = (select, placeholder, entries) => {
     const selected = select.value;
     const unavailable = Boolean(selected && !entries.some((entry) => entry.id === selected));
@@ -504,7 +517,7 @@
   const tenderAllowsDepartment = (tender, departmentId) =>
     !departmentId || !tender.departmentIds?.length || tender.departmentIds.includes(departmentId);
   const tenderOptions = (tenders, order, departmentId) => tenders.filter((tender) =>
-    (order || tender.canCreateOrders) && (order || tenderAllowsDepartment(tender, departmentId))
+    (order || (tender.canCreateOrders && !tenderExpired(tender))) && (order || tenderAllowsDepartment(tender, departmentId))
   ).map((tender) => ({ ...tender, name: tenderLabel(tender) }));
   const updateCatalogOptions = (user, order, tenders, departments, locations) => {
     deliveryLocations = locations;
@@ -521,7 +534,8 @@
     const departmentId = $("orderDepartment").value;
     const selectedId = $("orderTender").value;
     const selected = tenderOption(selectedId);
-    const disallowed = !editingOrder && selected && !tenderAllowsDepartment(selected, departmentId);
+    const expired = !editingOrder && selected && tenderExpired(selected);
+    const disallowed = !editingOrder && selected && (expired || !tenderAllowsDepartment(selected, departmentId));
     if (disallowed) $("orderTender").value = "";
     setCatalogOptions($("orderTender"), "Selecione uma licitação",
       tenderOptions(knownTenders, editingOrder, departmentId));
@@ -529,7 +543,9 @@
     availableItems = [];
     $("itemsBody").replaceChildren();
     updateTotal();
-    $("availabilityStatus").textContent = "O pregão selecionado não está autorizado para este departamento.";
+    $("availabilityStatus").textContent = expired
+      ? "Pregões expirados não estão disponíveis para novos pedidos."
+      : "O pregão selecionado não está autorizado para este departamento.";
     return false;
   };
   const initializeCatalog = async (user, order) => {
@@ -538,7 +554,7 @@
     ]);
     updateCatalogOptions(user, order, tenders, departments, locations);
     const initialTenderUnavailable = !order && initialTenderId && !tenders.some((tender) =>
-      tender.id === initialTenderId && tender.canCreateOrders &&
+      tender.id === initialTenderId && tender.canCreateOrders && !tenderExpired(tender) &&
       (!$("orderDepartment").value || !tender.departmentIds?.length || tender.departmentIds.includes($("orderDepartment").value)));
     if (!order && initialTenderId && !initialTenderUnavailable) $("orderTender").value = initialTenderId;
     $("orderTender").required = true;
@@ -655,7 +671,11 @@
       }
       if (unavailable) $("availabilityStatus").textContent = "Um cadastro selecionado não está mais disponível. Revise as seleções antes de salvar.";
     } catch (error) {
-      if (sequence === catalogRefreshSequence) $("formError").textContent = `Não foi possível atualizar os cadastros: ${error.message}`;
+      if (sequence === catalogRefreshSequence) {
+        const message = `Não foi possível atualizar os cadastros: ${error.message}`;
+        if (typeof window.showSystemToast === "function") window.showSystemToast(message, "error");
+        else $("formError").textContent = message;
+      }
     }
   };
   window.addEventListener("focus", refreshCatalog);
@@ -774,6 +794,9 @@
     $("deleteOrder").disabled = true;
     try {
       addComment();
+      if (linkedOrder && !editingOrder && tenderExpired(tenderOption($("orderTender").value))) {
+        throw new Error("Não é possível criar pedidos para um pregão expirado.");
+      }
       const allRows = [...$("itemsBody").rows];
       let selectedRows = allRows;
       if (isBulkTenderOrder()) {

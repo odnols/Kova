@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-async function setup() {
+async function setup(summaryError = "") {
   const elements = new Map();
   class Element {
     constructor(tag = "div") { this.tag = tag; this.children = []; this.dataset = {}; this.hidden = false; this.textContent = ""; this.value = ""; this.listeners = {}; }
@@ -25,10 +25,11 @@ async function setup() {
   const values = { kova_token: "token", kova_role: "solicitador" };
   const events = {};
   const data = {
+    summaryError,
     tenders: [
       { id: "a", name: "Próximo", number: "12/2026", expiresOn: "2026-12-05", canCreateOrders: true },
       { id: "b", name: "Futuro", expiresOn: "2027-02-04" },
-      { id: "c", name: "Vence hoje", expiresOn: "2026-12-04" },
+      { id: "c", name: "Vence hoje", expiresOn: "2026-12-04", canCreateOrders: true },
       { id: "d", name: "Antigo" },
       { id: "e", name: "Prazo longo", expiresOn: "2027-04-04" },
       { id: "f", name: "Um mês", expiresOn: "2027-01-04" },
@@ -39,12 +40,17 @@ async function setup() {
       { description: "Caneta", unit: "UN", lot: 1, number: 3, total: 3, supplierId: "", price: null }
     ]
   };
+  const toastMessages = [];
   const window = {
     addEventListener(type, callback) { events[type] = callback; },
+    showSystemToast(message, type) { toastMessages.push([message, type]); },
     OrderData: {
       money: (value) => `R$ ${value.toFixed(2)}`,
       request: async (url) => {
-        if (url === "/api/tenders/summary") return { today: "2026-12-04", tenders: data.tenders };
+        if (url === "/api/tenders/summary") {
+          if (data.summaryError) throw new Error(data.summaryError);
+          return { today: "2026-12-04", tenders: data.tenders };
+        }
         if (url === "/api/tenders/a/items") {
           if (data.error) throw new Error(data.error);
           return { items: data.items };
@@ -57,8 +63,14 @@ async function setup() {
     document, window, location: { search: "" }, URLSearchParams, sessionStorage: { getItem: (key) => values[key] || null }
   });
   await new Promise((resolve) => setImmediate(resolve));
-  return { elements, values, events, data };
+  return { elements, values, events, data, toastMessages };
 }
+
+test("falha ao carregar pregões aparece como aviso temporário fora do painel", async () => {
+  const { elements, toastMessages } = await setup("API em inicialização.");
+  assert.equal(elements.get("homeTendersStatus").textContent, "");
+  assert.deepEqual(toastMessages, [["API em inicialização.", "error"]]);
+});
 
 test("início lista pregões, filtra nome e número e restringe o início do pedido", async () => {
   const { elements, values, events } = await setup();
@@ -77,7 +89,11 @@ test("início lista pregões, filtra nome e número e restringe o início do ped
   assert.equal(expirationClass("Prazo longo"), "deadline-pill on-time");
   assert.equal(expirationClass("Um mês"), "deadline-pill warning");
   assert.equal(expirationClass("Três meses"), "deadline-pill warning");
+  const expiredActions = list.children.find((row) => row.children[0].textContent === "Vence hoje").children.at(-1);
+  assert.ok(!expiredActions.children.some((child) => child.tag === "a"));
+  assert.equal(expiredActions.children.at(-1).textContent, "Indisponível para novo pedido");
   const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
+  assert.match(css.match(/\.btn\s*\{([^}]+)\}/)[1], /text-decoration:\s*none/);
   const expiredStyle = css.match(/\.deadline-pill\.expired\s*\{([^}]+)\}/);
   assert.ok(expiredStyle);
   assert.match(expiredStyle[1], /background:\s*#000/);

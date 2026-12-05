@@ -55,6 +55,10 @@ async function setup(orderOverrides = {}, role = "comprador") {
     OrderData: {
       loadOrders: async () => [order], orderLabel: (value) => value.id, orderIdentifier: (value) => value.id,
       matchesOrderIdentifier: (value, id) => value.id === id, formatDate: (value) => value, money: String,
+      setStatus: async (target, status, document) => {
+        calls.push({ status, document });
+        return { ...target, status, ...document };
+      },
       supplierKey: (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase(),
       request: async (url, options) => {
         if (url === "/api/suppliers") return [...suppliers];
@@ -77,6 +81,19 @@ async function setup(orderOverrides = {}, role = "comprador") {
   await new Promise((resolve) => setImmediate(resolve));
   return { elements, events, calls, suppliers };
 }
+
+test("comprador pode indeferir pedido de pregão sem exigir número de AF ou OS", async () => {
+  const { elements, calls } = await setup({ origem: "pregao", tenderId: "t1", status: "em aberto" });
+  const page = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
+  assert.match(page, /<option value="indeferido">Indeferido<\/option>/);
+  elements.get("orderStatus").value = "indeferido";
+  elements.get("orderStatus").listeners.change();
+  assert.equal(elements.get("statusDocumentType").required, false);
+  assert.equal(elements.get("statusDocumentNumber").required, false);
+  const form = elements.get("statusForm");
+  await form.listeners.submit({ preventDefault() {}, currentTarget: form });
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [{ status: "indeferido", document: {} }]);
+});
 
 test("entrega e cancelamento usam quantidades inteiras sem enviar o campo de cancelamento como entrega", async () => {
   const { elements, calls } = await setup({ status: "em aberto", itens: [

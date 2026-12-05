@@ -331,7 +331,6 @@
     const role = sessionStorage.getItem("kova_role");
     document.querySelectorAll(".main-nav .nav-link").forEach((link) => {
       if (!link.classList.contains("nav-admin-action") &&
-          !link.classList.contains("nav-import-action") &&
           !link.classList.contains("nav-utility") &&
           !link.classList.contains("nav-auth-action")) {
         link.classList.add("nav-primary");

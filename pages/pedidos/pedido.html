@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" type="image/png" href="../../img/logo.png">
+  <link rel="icon" type="image/svg+xml" href="../../img/favicon.svg">
   <title>Kovarex -Detalhes do pedido</title>
   <script src="../../js/theme.js"></script>
   <script src="../../js/motion.js" defer></script>
@@ -20,9 +20,8 @@
   <header class="topbar">
     <a class="brand" href="../../index.html" aria-label="Kovarex - Início"><span class="brand-mark" aria-hidden="true">K</span></a>
     <nav class="main-nav" aria-label="Navegação principal">
-      <a class="nav-link" href="../../index.html">Início</a>
-      <a class="nav-link" href="pedidos.html">Consultar pedidos</a>
-      <a class="nav-link create-link" href="criar.html">Criar pedido</a>
+      <a class="nav-link create-link" href="criar.html">Novo pedido</a>
+      <a class="nav-link" href="pedidos.html">Pedidos</a>
       <a id="authButton" class="nav-link" href="#login">Entrar</a>
     </nav>
   </header>
@@ -75,6 +74,7 @@
               <option value="pendente" disabled>Pendente</option>
               <option value="em aberto">Em aberto</option>
               <option value="concluido">Concluído</option>
+              <option value="indeferido">Indeferido</option>
             </select></div>
           <div id="statusDocumentFields" class="hidden">
             <div class="field"><label for="statusDocumentType">Tipo de documento</label><select id="statusDocumentType">

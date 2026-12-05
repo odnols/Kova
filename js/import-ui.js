@@ -3,11 +3,7 @@
   if (document.body.dataset.page !== "cadastros") return;
 
   const templateBase = new URL("../modelos/", document.currentScript.src);
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "nav-link nav-import-action theme-toggle hidden";
-  button.textContent = "Importações";
-  document.getElementById("authButton").before(button);
+  const button = document.getElementById("openImport");
 
   const dialog = document.createElement("dialog");
   dialog.className = "dialog import-dialog";

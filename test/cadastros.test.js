@@ -58,6 +58,7 @@ async function setup(endpoint, entry, extra = {}) {
   const html = fs.readFileSync(path.join(__dirname, "..", "pages", "adm", "cadastros.html"), "utf8");
   for (const match of html.matchAll(/\bid="([^"]+)"/g)) document.getElementById(match[1]);
   const calls = [];
+  const alerts = [];
   const events = {};
   const sessionValues = new Map([["kova_token", "token"], ["kova_role", extra.role === undefined ? "administrador" : extra.role]]);
   const sessionStorage = {
@@ -107,6 +108,7 @@ async function setup(endpoint, entry, extra = {}) {
     }
   };
   window.confirm = () => true;
+  window.alert = (message) => alerts.push(message);
   Object.assign(window, extra.window);
   class Option extends Element {
     constructor(label, value) { super(); this.textContent = label; this.value = value; }
@@ -118,7 +120,7 @@ async function setup(endpoint, entry, extra = {}) {
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "cadastros.js"), "utf8"), context);
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "usuarios.js"), "utf8"), context);
   await new Promise((resolve) => setImmediate(resolve));
-  return { elements, calls, tabs, document, window, events, sessionStorage };
+  return { elements, calls, alerts, tabs, document, window, events, sessionStorage };
 }
 
 const submit = async (form) => form.listeners.submit({ preventDefault() {}, target: form });
@@ -205,7 +207,7 @@ test("departamentos vinculados são carregados e salvos com a licitação", asyn
 
 test("exclusão de licitação solicita confirmação e apresenta erro de pedidos vinculados", async () => {
   const entry = { id: "t1", name: "Pregão", number: "010/2026", items: [] };
-  const { elements, calls } = await setup("/api/tenders", entry, {
+  const { elements, calls, alerts } = await setup("/api/tenders", entry, {
     onDelete() { throw new Error("Não é possível excluir uma licitação que possui pedidos."); }
   });
   const row = elements.get("tenderList").children[0];
@@ -215,7 +217,8 @@ test("exclusão de licitação solicita confirmação e apresenta erro de pedido
   assert.ok(actions.children.every((button) => button.className.includes("btn-small")));
   await remove.listeners.click();
   assert.ok(calls.some((call) => call.url === "/api/tenders/t1" && call.options.method === "DELETE"));
-  assert.match(elements.get("catalogError").textContent, /possui pedidos/);
+  assert.match(alerts[0], /possui pedidos/);
+  assert.equal(elements.get("catalogError").textContent, "");
   assert.equal(remove.disabled, false);
 });
 
@@ -234,10 +237,44 @@ test("pregões mostram número, prazo e acesso aos pedidos agrupados à direita"
   assert.equal(actions.className, "registration-actions tender-registration-actions");
   assert.equal(actions.children[0].textContent, "Visão geral");
   assert.equal(actions.children[0].href, "../pedidos/pedidos.html?tender=t1");
-  assert.ok(actions.children[0].className.includes("tender-action-overview"));
-  assert.ok(actions.children.find((button) => button.textContent === "Editar").className.includes("tender-action-edit"));
-  assert.ok(actions.children.find((button) => button.textContent === "Excluir").className.includes("tender-action-delete"));
+  assert.ok(actions.children.every((button) => button.className === "btn btn-secondary btn-small"));
   assert.equal(withoutExpiration.children[0].children[2].textContent, "Sem data de expiração informada");
+});
+
+test("expiração dos pregões segue as faixas de cor da página inicial", async () => {
+  const dateAfter = (months, days = 0) => {
+    const date = new Date();
+    if (months) {
+      const currentDay = date.getDate();
+      date.setDate(1);
+      date.setMonth(date.getMonth() + months);
+      const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+      date.setDate(Math.min(currentDay, lastDay));
+    }
+    date.setDate(date.getDate() + days);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  };
+  const { elements } = await setup("", null, { data: {
+    "/api/tenders": [
+      { id: "expired", name: "Expirado", expiresOn: "2000-01-01", items: [] },
+      { id: "short", name: "Menos de um mês", expiresOn: dateAfter(0, 10), items: [] },
+      { id: "medium", name: "Até três meses", expiresOn: dateAfter(2), items: [] },
+      { id: "long", name: "Mais de três meses", expiresOn: dateAfter(4), items: [] }
+    ]
+  } });
+  const expirationClass = (name) => elements.get("tenderList").children
+    .find((row) => row.children[0].children[0].textContent.startsWith(name)).children[0].children[2].className;
+  assert.equal(expirationClass("Expirado"), "deadline-pill expired");
+  assert.equal(expirationClass("Menos"), "deadline-pill overdue");
+  assert.equal(expirationClass("Até"), "deadline-pill warning");
+  assert.equal(expirationClass("Mais"), "deadline-pill on-time");
+});
+
+test("departamentos não vinculados permanecem cinza e azul só indica alteração pendente", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
+  assert.match(css, /\.tender-department-chip\s*\{[^}]*background:\s*#edf0f4/s);
+  assert.match(css, /\.tender-department-chip\[data-pending="true"\]\s*\{/);
+  assert.doesNotMatch(css, /\.tender-department-chip\[data-saved="true"\]\[aria-pressed="false"\]/);
 });
 
 test("marca do item da licitação é preenchida, enviada e restaurada na edição", async () => {
@@ -340,21 +377,19 @@ test("seleção de departamentos e resumo de limites acompanham as alterações 
   ] });
   const item = elements.get("tenderItems").children[0];
   const allocations = item.querySelector(".tender-allocations");
-  const search = allocations.children[2].children[0].children[0];
-  const results = allocations.children[2].children[1];
-  const empty = allocations.children[3];
-  const summary = allocations.children[5];
+  const empty = allocations.children[2];
+  const allocationList = allocations.children[3];
+  const summary = allocations.children[4];
   const total = item.querySelector(".tender-total");
-  assert.equal(empty.hidden, false);
-  assert.match(summary.textContent, /Informe a quantidade/);
-  search.listeners.focus();
-  assert.equal(results.children.length, 2);
-  results.children[0].listeners.click();
-  assert.equal(search.value, "");
+  assert.equal(allocations.children.length, 5);
+  assert.deepEqual([...allocationList.children].map((row) => row.dataset.departmentId), ["d2", "d1"]);
+  const choices = elements.get("tenderDepartments").children;
+  choices.find((choice) => choice.dataset.departmentId === "d1").listeners.click();
+  assert.deepEqual([...allocationList.children].map((row) => row.dataset.departmentId), ["d1"]);
   assert.equal(empty.hidden, true);
-  search.listeners.focus();
-  assert.deepEqual(results.children.map((button) => button.textContent), ["Educação"]);
+  assert.match(summary.textContent, /Informe a quantidade/);
   const limit = item.querySelector(".tender-allocation");
+  assert.equal(limit.dataset.departmentId, "d1");
   assert.equal(total.step, "1");
   assert.equal(limit.step, "1");
   assert.equal(total.min, "1");
@@ -363,14 +398,16 @@ test("seleção de departamentos e resumo de limites acompanham as alterações 
   limit.value = "0.5";
   limit.listeners.input();
   assert.equal(summary.textContent, "Distribuído: 0,5. Ainda não distribuído: 0,75.");
+  choices.find((choice) => choice.dataset.departmentId === "d2").listeners.click();
+  assert.deepEqual([...allocationList.children].map((row) => row.dataset.departmentId), ["d2", "d1"]);
+  assert.equal([...allocationList.children].find((row) => row.dataset.departmentId === "d1").querySelector(".tender-allocation").value, "0.5");
+  choices.find((choice) => choice.dataset.departmentId === "d1").listeners.click();
+  choices.find((choice) => choice.dataset.departmentId === "d2").listeners.click();
+  assert.deepEqual([...allocationList.children].map((row) => row.dataset.departmentId), ["d2", "d1"]);
+  assert.equal([...allocationList.children].find((row) => row.dataset.departmentId === "d1").querySelector(".tender-allocation").value, "0.5");
   total.value = "0.25";
   total.listeners.input();
   assert.match(summary.textContent, /excedem a quantidade em 0,25/);
-  allocations.children[4].children[0].children[1].listeners.click();
-  assert.equal(empty.hidden, false);
-  assert.equal(summary.textContent, "Distribuído: 0. Ainda não distribuído: 0,25.");
-  search.listeners.focus();
-  assert.equal(results.children.length, 2);
 });
 
 test("salvar em uso geral não envia os limites ocultos", async () => {
@@ -444,16 +481,16 @@ test("cadastros recém-salvos são pesquisáveis na licitação sem perder o for
   elements.get("tenderLimitsByDepartment").checked = true;
   elements.get("tenderLimitsByDepartment").listeners.change();
   const fields = section.children[0];
-  const choices = [fields.children[2], fields.children[6], section.querySelector(".tender-allocations").children[2]];
-  for (const [container, query, id] of [[choices[0], "papel", "i1"], [choices[1], "fornecedor", "s1"], [choices[2], "departamento", "d1"]]) {
+  const choices = [fields.children[2], fields.children[6]];
+  for (const [container, query, id] of [[choices[0], "papel", "i1"], [choices[1], "fornecedor", "s1"]]) {
     const input = container.children[0].children[0];
     input.value = query;
     input.listeners.input();
     assert.match(container.children[1].children[0].textContent.toLowerCase(), new RegExp(query));
     container.children[1].children[0].listeners.click();
-    if (container === choices[2]) assert.equal(section.querySelector(".tender-allocation").dataset.departmentId, id);
-    else assert.equal(input.dataset.id, id);
+    assert.equal(input.dataset.id, id);
   }
+  assert.equal(section.querySelector(".tender-allocation").dataset.departmentId, "d1");
 });
 
 test("guia de usuários exibe contas aprovadas e abre um único formulário para editá-las", async () => {

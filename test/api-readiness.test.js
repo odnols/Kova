@@ -72,7 +72,7 @@ test("barra superior separa ação de sair e marca botões administrativos", () 
   const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
   assert.match(css, /\.main-nav \.nav-auth-action \{/);
   assert.match(css, /\.main-nav \.nav-auth-action\.is-danger \{/);
-  assert.match(css, /\.main-nav \.nav-import-action \{/);
+  assert.match(css, /\.admin-tabs \.admin-import-action \{/);
 });
 
 test("consulta considera quantidades canceladas nos valores do pedido", () => {

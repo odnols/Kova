@@ -26,6 +26,10 @@
   const deadlineClass = (order) => isOverdue(order) ? " overdue" :
     order.data_entrega >= localDate() ? " on-time" : "";
   const toast = (message) => {
+    if (typeof window.showSystemToast === "function") {
+      window.showSystemToast(message, "success");
+      return;
+    }
     const element = $("toast");
     element.textContent = message;
     element.classList.add("show");
@@ -153,8 +157,8 @@
     if (!authenticated && !/^(?:[0-9a-f]{16}|[0-9a-f]{32})$/.test(urlCode.trim().toLowerCase())) {
       updateStats([]);
       $("ordersList").innerHTML = urlCode.trim()
-        ? '<div class="empty-state"><strong>Código do fornecedor inválido.</strong><p>Verifique o link recebido ou <a href="#login" data-login data-login-next="pedidos.html">entre no sistema</a>.</p></div>'
-        : '<div class="empty-state"><strong>Entre no sistema para consultar seus pedidos.</strong><p><a href="#login" data-login>Efetuar login</a> ou utilize o link com o código do fornecedor.</p></div>';
+        ? '<div class="empty-state"><strong>Código inválido.</strong><p>Verifique o link recebido ou <a href="#login" data-login data-login-next="pedidos.html">entre no sistema</a>.</p></div>'
+        : '<div class="empty-state"><strong>Entre no sistema para consultar seus pedidos.</strong><p><a href="#login" data-login>Efetue o login</a> ou utilize um link de código.</p></div>';
       return;
     }
     const result = getFilteredOrders();

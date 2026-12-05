@@ -39,7 +39,7 @@
     }
   });
   const updateStatusFields = () => {
-    const needed = $("orderStatus").value !== order.status;
+    const needed = $("orderStatus").value === "em aberto" && order.status !== "em aberto";
     $("statusDocumentFields").classList.toggle("hidden", !needed);
     $("statusDocumentType").required = needed;
     $("statusDocumentNumber").required = needed;
@@ -64,7 +64,8 @@
     ].filter(Boolean).join(" · ");
     $("deadline").value = order.data_entrega;
     $("orderStatus").value = order.status;
-    $("orderStatus").querySelector('option[value="concluido"]').disabled = order.status === "pendente";
+    $("orderStatus").querySelector('option[value="concluido"]').disabled = ["pendente", "indeferido"].includes(order.status);
+    $("orderStatus").querySelector('option[value="indeferido"]').disabled = !["pendente", "em aberto", "indeferido"].includes(order.status);
     $("statusDocumentType").value = order.tipo_documento;
     $("statusDocumentNumber").value = order.AF;
     updateStatusFields();
@@ -471,7 +472,9 @@
   submit("statusForm", async () => {
     const status = $("orderStatus").value;
     if (status === order.status) throw new Error("Selecione um status diferente.");
-    const document = { tipo_documento: $("statusDocumentType").value, AF: $("statusDocumentNumber").value.trim() };
+    const document = status === "em aberto"
+      ? { tipo_documento: $("statusDocumentType").value, AF: $("statusDocumentNumber").value.trim() }
+      : {};
     order = await setStatus(order, status, document);
     render();
     $("detailsStatus").textContent = "Status atualizado.";

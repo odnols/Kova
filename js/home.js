@@ -134,7 +134,7 @@
       itemsButton.type = "button";
       itemsButton.addEventListener("click", () => showItems(tender));
       actions.appendChild(itemsButton);
-      if (tender.canCreateOrders) {
+      if (tender.canCreateOrders && expiration.tone !== "expired") {
         const link = makeElement("a", "Iniciar pedido", "btn btn-primary btn-small");
         link.href = `pages/pedidos/criar.html?tender=${encodeURIComponent(tender.id)}`;
         actions.appendChild(link);
@@ -176,7 +176,9 @@
         tenders = [];
         loading = false;
         loadError = error.message || "Não foi possível carregar os pregões.";
-        status.textContent = loadError;
+        status.textContent = "";
+        if (typeof window.showSystemToast === "function") window.showSystemToast(loadError, "error");
+        else status.textContent = loadError;
       }
     }
   };

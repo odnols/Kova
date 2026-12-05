@@ -81,8 +81,14 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
   ];
   const calls = [];
   const events = {};
+  const toastMessages = [];
   const data = {
-    tenders: [{ id: "t1", name: "Pregão", canCreateOrders: true }],
+    tenderRequests: 0,
+    refreshError: "",
+    tenders: [
+      { id: "t1", name: "Pregão", canCreateOrders: true },
+      { id: "old", name: "Pregão expirado", expiresOn: "2000-01-01", canCreateOrders: true }
+    ],
     departments: [{ id: "d1", name: "Saúde" }],
     locations: [{ id: "l1", name: "Local" }],
     candidates,
@@ -94,6 +100,7 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
     location: { href: "" },
     addEventListener(type, callback) { (events[type] ||= []).push(callback); }, dispatchEvent() {}, alert() {},
     confirm: () => deleteOptions.confirm !== false,
+    showSystemToast(message, type) { toastMessages.push([message, type]); },
     CommentUI: { render() {} },
     DepartmentData: { load: async () => data.departments },
     OrderData: {
@@ -103,7 +110,11 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
       orderLabel: (order) => order.id,
       request: async (url, options) => {
         if (url === "/api/me") return { username: "teste", displayName: "Teste", role, departmentIds: ["d1"] };
-        if (url === "/api/tenders") return data.tenders;
+        if (url === "/api/tenders") {
+          data.tenderRequests++;
+          if (data.refreshError && data.tenderRequests > 1) throw new Error(data.refreshError);
+          return data.tenders;
+        }
         if (url === "/api/delivery-locations") return data.locations;
         if (url.startsWith("/api/tenders/t1/availability")) return data.candidates;
         if (url === "/api/catalog-items") return data.catalog;
@@ -131,16 +142,72 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
     document, window, location: { search: order ? `?id=${order.id}${search ? `&${search}` : ""}` : search ? `?${search}` : "" }, URLSearchParams, Option, FormData, sessionStorage, Event: class {}, navigator: {}
   });
   await new Promise((resolve) => setImmediate(resolve));
-  return { elements, calls, events, data, window, document };
+  return { elements, calls, events, data, toastMessages, window, document };
 }
+
+test("falha ao atualizar cadastros aparece como aviso temporário", async () => {
+  const { events, data, toastMessages, elements } = await setup();
+  data.refreshError = "API em inicialização.";
+  await events.focus.at(-1)();
+  assert.deepEqual(toastMessages, [["Não foi possível atualizar os cadastros: API em inicialização.", "error"]]);
+  assert.equal(elements.get("formError").textContent, "");
+});
+
+test("edição mostra lote e item e destaca campos bloqueados com preços padronizados", async () => {
+  const order = {
+    id: "PED-000001", versao: 1, data: "2026-12-04", data_entrega: "2026-12-15", descricao: "Pedido",
+    fornecedor: "Fornecedor A", codigo_fornecedor: "a".repeat(16), tenderId: "t1", departmentId: "d1",
+    creatorName: "Ana Exemplo", departmentName: "Saúde",
+    deliveryLocationId: "l1", comentarios: [], itens: [{
+      codigo: 1, tenderItemId: "i1", descricao: "Papel A4", quantidade: 2, quantidade_entregue: 0, valor_unitario: 5
+    }]
+  };
+  const { elements } = await setup(order);
+  const row = elements.get("itemsBody").rows[0];
+  assert.match(elements.get("itemsHeader").innerHTML, /Lote<\/th><th[^>]*>Item/);
+  assert.equal(row.querySelector(".item-lot").value, "1");
+  assert.equal(row.querySelector(".item-number").value, "1");
+  assert.equal(row.querySelector(".item-lot").disabled, true);
+  assert.equal(row.querySelector(".item-description").readOnly, true);
+  assert.equal(row.querySelector(".item-price").readOnly, true);
+  assert.equal(elements.get("orderTender").disabled, true);
+  assert.equal(elements.get("orderCreatorName").textContent, "Ana Exemplo");
+  assert.equal(elements.get("orderCreatorDepartment").textContent, "Saúde");
+  assert.match(row.innerHTML, /class="requested-price-prefix" aria-hidden="true">R\$/);
+  const formMarkup = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "criar.html"), "utf8");
+  assert.match(formMarkup, /id="orderCreator" class="order-creator hidden"/);
+  assert.match(formMarkup, /id="orderCreatorName"/);
+  assert.match(formMarkup, /id="orderCreatorDepartment"/);
+  const styles = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
+  assert.match(styles, /\.items-table input:read-only,[\s\S]*background: #edf1f6/);
+  assert.match(styles, /#orderForm\.editing-order[\s\S]*select:disabled[\s\S]*background: #edf1f6/);
+  assert.match(styles, /\.items-table input\[type="number"\][\s\S]*text-align: center/);
+  assert.match(styles, /\.items-table \.item-price,[\s\S]*\.items-table \.line-open \{[\s\S]*font-size: 13px/);
+  assert.match(styles, /\.requested-price-prefix \{[\s\S]*font-size: 13px/);
+  assert.match(styles, /#orderForm\.editing-order \.order-form-footer[\s\S]*border-top: 2px dotted/);
+  assert.match(styles, /#orderForm\.editing-order \.order-form-footer \.btn-primary/);
+  assert.match(styles, /#orderForm\.editing-order \.order-form-footer \.btn-danger/);
+});
 
 test("novo pedido seleciona pregão recebido no link apenas quando disponível", async () => {
   const selected = await setup(null, "solicitador", {}, "tender=t1");
   assert.equal(selected.elements.get("orderTender").value, "t1");
   assert.equal(selected.elements.get("orderTender").disabled, undefined);
+  assert.ok(!selected.elements.get("orderTender").children.some((entry) => entry.value === "old"));
   const unavailable = await setup(null, "solicitador", {}, "tender=outro");
   assert.equal(unavailable.elements.get("orderTender").value, "");
   assert.match(unavailable.elements.get("availabilityStatus").textContent, /não está disponível/);
+  const expired = await setup(null, "solicitador", {}, "tender=old");
+  assert.equal(expired.elements.get("orderTender").value, "");
+  assert.match(expired.elements.get("availabilityStatus").textContent, /não está disponível/);
+});
+
+test("bloqueia a criação se um pregão expirado for selecionado fora do formulário", async () => {
+  const { elements, calls } = await setup();
+  elements.get("orderTender").value = "old";
+  await elements.get("orderForm").listeners.submit({ preventDefault() {} });
+  assert.match(elements.get("formError").textContent, /pregão expirado/);
+  assert.equal(calls.length, 0);
 });
 
 test("lista pregões permitidos para o departamento selecionado", async () => {

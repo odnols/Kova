@@ -11,6 +11,7 @@
   let locationSaving = false;
   let loadSequence = 0;
   let activeTab = "tenders";
+  const tenderAllocationSyncers = new WeakMap();
   const option = (value, label) => new Option(label, value);
   const showError = (error) => { $("catalogError").textContent = error.message; };
   const showUserError = (error) => { $("userError").textContent = error.message; };
@@ -19,17 +20,19 @@
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   };
-  const tenderExpirationLabel = (today, expiresOn) => {
-    if (!expiresOn) return "Sem data de expiração informada";
-    if (expiresOn <= today) return "Expirado";
+  const tenderExpirationInfo = (today, expiresOn) => {
+    if (!expiresOn) return { label: "Sem data de expiração informada", tone: "" };
+    if (expiresOn <= today) return { label: "Expirado", tone: "expired" };
     const start = new Date(`${today}T00:00:00Z`);
     const end = new Date(`${expiresOn}T00:00:00Z`);
     const days = Math.round((end - start) / 86400000);
-    if (!Number.isFinite(days)) return "Data de expiração inválida";
+    if (!Number.isFinite(days)) return { label: "Data de expiração inválida", tone: "" };
     let months = (end.getUTCFullYear() - start.getUTCFullYear()) * 12 + end.getUTCMonth() - start.getUTCMonth();
     if (end.getUTCDate() < start.getUTCDate()) months--;
-    return months > 0 ? `Expirando em ${months} ${months === 1 ? "mês" : "meses"}`
+    const label = months > 0 ? `Expirando em ${months} ${months === 1 ? "mês" : "meses"}`
       : `Expirando em ${days} ${days === 1 ? "dia" : "dias"}`;
+    const tone = months < 1 ? "overdue" : months <= 3 ? "warning" : "on-time";
+    return { label, tone };
   };
 
   const showTab = (name) => {
@@ -224,15 +227,17 @@
     allocationHeading.textContent = "Limites por departamento";
     const allocationHint = document.createElement("p");
     allocationHint.className = "field-hint";
-    allocationHint.textContent = "Selecione os departamentos e informe o limite de cada um. Limites em branco não serão salvos.";
+    allocationHint.textContent = "Os limites são exibidos para os departamentos vinculados ao pregão. Se nenhum estiver vinculado, são exibidos para todos. Limites em branco não serão salvos.";
     const allocationList = document.createElement("div");
     allocationList.className = "tender-allocation-list";
     const allocationEmpty = document.createElement("p");
     allocationEmpty.className = "field-hint";
-    allocationEmpty.textContent = "Nenhum departamento adicionado.";
+    allocationEmpty.textContent = "Nenhum departamento disponível.";
     const allocationSummary = document.createElement("p");
     allocationSummary.className = "tender-allocation-summary";
     allocationSummary.setAttribute("aria-live", "polite");
+    const allocationAmounts = new Map((entry?.allocations || []).map((allocation) =>
+      [allocation.departmentId, String(allocation.limit)]));
     const formatQuantity = (value) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 }).format(value / 1000);
     const updateAllocationSummary = () => {
       allocationEmpty.hidden = allocationList.children.length > 0;
@@ -262,32 +267,32 @@
       input.disabled = !$("tenderLimitsByDepartment").checked;
       input.dataset.departmentId = department.id;
       if (amount != null) input.value = String(amount);
-      input.addEventListener("input", updateAllocationSummary);
-      const removeDepartment = document.createElement("button");
-      removeDepartment.type = "button";
-      removeDepartment.className = "btn btn-secondary btn-small";
-      removeDepartment.textContent = "Remover";
-      removeDepartment.setAttribute("aria-label", `Remover ${department.name}`);
-      removeDepartment.addEventListener("click", () => { row.remove(); updateAllocationSummary(); });
+      input.addEventListener("input", () => {
+        allocationAmounts.set(department.id, input.value);
+        updateAllocationSummary();
+      });
       label.appendChild(input);
-      row.append(label, removeDepartment);
+      row.appendChild(label);
       allocationList.appendChild(row);
+    };
+    const renderAllocationRows = () => {
+      [...allocationList.children].forEach((row) =>
+        allocationAmounts.set(row.dataset.departmentId, row.querySelector(".tender-allocation").value));
+      allocationList.replaceChildren();
+      const linkedDepartments = tenderLimitDepartments();
+      allocationEmpty.textContent = departments.length ? "Nenhum departamento vinculado a este pregão." : "Nenhum departamento cadastrado.";
+      linkedDepartments.forEach((department) => {
+        addAllocation(department, allocationAmounts.get(department.id));
+      });
       updateAllocationSummary();
     };
-    (entry?.allocations || []).forEach((allocation) => {
-      const department = departments.find((candidate) => candidate.id === allocation.departmentId);
-      if (department) addAllocation(department, allocation.limit);
-    });
-    const departmentSearch = searchChoice("Adicionar departamento", () => departments.filter((department) =>
-      ![...allocationList.children].some((child) => child.dataset.departmentId === department.id)),
-    null, (department) => addAllocation(department), { showOnFocus: true, clearOnSelect: true });
-    departmentSearch.input.placeholder = "Selecione ou pesquise um departamento";
+    tenderAllocationSyncers.set(section, renderAllocationRows);
+    renderAllocationRows();
     total.addEventListener("input", updateAllocationSummary);
-    updateAllocationSummary();
     const allocations = document.createElement("div");
     allocations.className = "tender-allocations";
     allocations.hidden = !$("tenderLimitsByDepartment").checked;
-    allocations.append(allocationHeading, allocationHint, departmentSearch.container, allocationEmpty, allocationList, allocationSummary);
+    allocations.append(allocationHeading, allocationHint, allocationEmpty, allocationList, allocationSummary);
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "btn btn-secondary btn-small";
@@ -326,6 +331,7 @@
         button.dataset.selected = String(button.dataset.selected !== "true");
         button.dataset.pending = String(button.dataset.selected !== button.dataset.originalSelected);
         button.setAttribute("aria-pressed", button.dataset.selected);
+        syncTenderAllocations();
       });
       return button;
     }));
@@ -334,6 +340,17 @@
   const selectedTenderDepartments = () => [...$("tenderDepartments").children]
     .filter((button) => button.dataset.selected === "true")
     .map((button) => button.dataset.departmentId);
+  const tenderLimitDepartments = () => {
+    const selectedIds = selectedTenderDepartments();
+    const available = selectedIds.length
+      ? selectedIds.map((id) => departments.find((department) => department.id === id)).filter(Boolean)
+      : [...departments].sort((first, second) =>
+        first.name.localeCompare(second.name, "pt-BR", { sensitivity: "base" }) || first.id.localeCompare(second.id));
+    return available;
+  };
+  const syncTenderAllocations = () => {
+    [...$("tenderItems").children].forEach((section) => tenderAllocationSyncers.get(section)?.());
+  };
 
   const resetTender = () => {
     editingTender = "";
@@ -570,20 +587,20 @@
       const number = document.createElement("span");
       number.className = "muted small";
       number.textContent = `Número: ${tender.number || "Não informado"}`;
-      const expirationLabel = tenderExpirationLabel(today, tender.expiresOn);
+      const expirationInfo = tenderExpirationInfo(today, tender.expiresOn);
       const expiration = document.createElement("span");
-      expiration.className = `deadline-pill${expirationLabel === "Expirado" ? " overdue" : expirationLabel.startsWith("Expirando em") ? " on-time" : ""}`;
-      expiration.textContent = expirationLabel;
+      expiration.className = `deadline-pill${expirationInfo.tone ? ` ${expirationInfo.tone}` : ""}`;
+      expiration.textContent = expirationInfo.label;
       content.append(title, number, expiration);
       const actions = document.createElement("div");
       actions.className = "registration-actions tender-registration-actions";
       const viewOrders = document.createElement("a");
       viewOrders.href = `../pedidos/pedidos.html?tender=${encodeURIComponent(tender.id)}`;
-      viewOrders.className = "btn btn-small tender-action-button tender-action-overview";
+      viewOrders.className = "btn btn-secondary btn-small";
       viewOrders.textContent = "Visão geral";
       const edit = document.createElement("button");
       edit.type = "button";
-      edit.className = "btn btn-small tender-action-button tender-action-edit";
+      edit.className = "btn btn-secondary btn-small";
       edit.textContent = "Editar";
       edit.addEventListener("click", () => {
         editingTender = tender.id;
@@ -599,7 +616,7 @@
       });
       const remove = document.createElement("button");
       remove.type = "button";
-      remove.className = "btn btn-small tender-action-button tender-action-delete";
+      remove.className = "btn btn-secondary btn-small";
       remove.textContent = "Excluir";
       remove.addEventListener("click", async () => {
         if (!confirm(`Excluir a licitação ${tender.name}?`)) return;
@@ -610,7 +627,7 @@
           if (editingTender === tender.id) resetTender();
           await load();
         } catch (error) {
-          showError(error);
+          window.alert(error.message);
           edit.disabled = remove.disabled = false;
         }
       });
@@ -708,6 +725,7 @@
     [units, items, departments, tenders, locations, registrations, suppliers] = data;
     render();
     renderTenderDepartments(selectedTenderDepartments(), Boolean(editingTender), true);
+    syncTenderAllocations();
     if ($("searchCatalog").value.trim()) updateSearch();
   };
 

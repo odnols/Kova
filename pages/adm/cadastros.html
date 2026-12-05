@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" type="image/png" href="../../img/logo.png">
+  <link rel="icon" type="image/svg+xml" href="../../img/favicon.svg">
   <meta name="theme-color" content="#101827">
   <title>Kovarex - Cadastros</title>
   <script src="../../js/theme.js"></script>
@@ -21,9 +21,8 @@
   <header class="topbar">
     <a class="brand" href="../../index.html" aria-label="Kovarex - Início"><span class="brand-mark" aria-hidden="true">K</span></a>
     <nav class="main-nav" aria-label="Navegação principal">
-      <a class="nav-link" href="../../index.html">Início</a>
-      <a class="nav-link" href="../pedidos/pedidos.html">Consultar pedidos</a>
-      <a class="nav-link create-link" href="../pedidos/criar.html">Criar pedido</a>
+      <a class="nav-link create-link" href="../pedidos/criar.html">Novo pedido</a>
+      <a class="nav-link" href="../pedidos/pedidos.html">Pedidos</a>
       <a id="authButton" class="nav-link" href="#login">Entrar</a>
     </nav>
   </header>
@@ -49,6 +48,7 @@
         <button type="button" class="btn btn-secondary" data-tab="suppliers">Fornecedores</button>
         <button type="button" class="btn btn-secondary" data-tab="departments">Departamentos</button>
         <button type="button" class="btn btn-secondary" data-tab="users">Usuários</button>
+        <button id="openImport" type="button" class="btn btn-secondary hidden admin-import-action">Importações</button>
       </nav>
       <p id="catalogError" class="error" role="alert"></p>
       <div id="catalogSearchResults" aria-live="polite" hidden></div>
