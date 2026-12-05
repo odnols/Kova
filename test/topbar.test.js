@@ -191,6 +191,16 @@ test("todas as páginas mantêm o símbolo como link para o início e o favicon 
 });
 
 test("cabeçalhos removem o link Início e apresentam Novo pedido antes de pedidos", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
+  const primaryRule = css.match(/\.main-nav\s+\.nav-primary\s*\{([^}]*)\}/);
+  assert.ok(primaryRule);
+  const primaryOrder = Number(primaryRule[1].match(/\border:\s*(\d+)/)?.[1]);
+  assert.ok(Number.isFinite(primaryOrder));
+  const createRules = [...css.matchAll(/\.main-nav\s+\.nav-primary\.create-link\s*\{([^}]*)\}/g)];
+  for (const rule of createRules) {
+    const order = rule[1].match(/\border:\s*(\d+)/);
+    if (order) assert.ok(Number(order[1]) <= primaryOrder);
+  }
   const pages = [
     ["index.html", "pages/pedidos/criar.html", "pages/pedidos/pedidos.html"],
     ["pages/adm/cadastros.html", "../pedidos/criar.html", "../pedidos/pedidos.html"],

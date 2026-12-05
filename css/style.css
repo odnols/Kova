@@ -118,10 +118,6 @@ body {
     order: 20
 }
 
-.main-nav .nav-primary.create-link {
-    order: 30
-}
-
 .main-nav .nav-admin-action {
     order: 40
 }
