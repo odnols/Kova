@@ -432,14 +432,16 @@ body {
 }
 
 .supplier-filter {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 220px;
-    align-items: end;
+    display: flex;
+    align-items: flex-end;
     gap: 16px;
     margin-bottom: 18px
 }
 
-.supplier-search-field label,
+.supplier-search-field {
+    flex: 1 1 auto;
+    min-width: 0
+}
 .supplier-status-field label {
     font-size: 12px;
     font-weight: 600;
@@ -476,10 +478,13 @@ body {
 }
 
 .supplier-pill-buttons {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: 10px;
-    align-items: flex-end
+    align-items: flex-end;
+    justify-content: flex-end;
+    flex-shrink: 0;
+    min-width: 0
 }
 
 .pill-btn {
@@ -2783,7 +2788,8 @@ input {
     }
 
     .supplier-filter {
-        grid-template-columns: 1fr;
+        flex-direction: column;
+        align-items: stretch;
         gap: 12px
     }
 
