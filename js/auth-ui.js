@@ -352,6 +352,9 @@
       openLogin();
       return;
     }
+    if (!window.confirm("Tem certeza que deseja sair?")) {
+      return;
+    }
     try {
       await window.OrderData.request("/api/logout", { method: "POST", auth: true });
       sessionStorage.removeItem("kova_token");

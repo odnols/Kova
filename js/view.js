@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const { money, formatDate, loadOrders, setStatus, orderLabel, orderIdentifier } = window.OrderData;
+  const { money, formatDate, loadOrders, setStatus, orderLabel, orderIdentifier, formatTaxDocument } = window.OrderData;
   let orders = [];
   let currentOrder = null;
   let pendingStatus = null;
@@ -11,6 +11,7 @@
   const urlCode = new URLSearchParams(location.search).get("code") || "";
   const urlTenderId = new URLSearchParams(location.search).get("tender") || "";
   let loadSequence = 0;
+  let currentStatusFilter = "";
 
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   const statusName = (status) => ({ concluido: "Finalizado", pendente: "Pendente", aprovado: "Aprovado",
@@ -35,17 +36,56 @@
     element.classList.add("show");
     setTimeout(() => element.classList.remove("show"), 3200);
   };
+  
+  const initializeFilterUI = () => {
+    const isRequesterOrBuyer = ["solicitador", "comprador"].includes(role);
+    const isSupplier = role === "fornecedor";
+    
+    $("supplierCodeField").hidden = !isRequesterOrBuyer;
+    $("supplierPillButtons").hidden = !isSupplier;
+    
+    if (isSupplier) {
+      const statusSelect = $("statusFilter");
+      statusSelect.hidden = true;
+      
+      $("supplierPillButtons").querySelectorAll(".pill-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          currentStatusFilter = btn.dataset.status;
+          updatePillButtons();
+          renderOrders();
+        });
+      });
+      
+      updatePillButtons();
+    }
+  };
+  
+  const updatePillButtons = () => {
+    $("supplierPillButtons").querySelectorAll(".pill-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.status === currentStatusFilter);
+    });
+  };
+  
   const getFilteredOrders = () => {
     const code = $("supplierCodeSearch").value.trim().toLowerCase();
     const query = $("searchInput").value.trim().toLocaleLowerCase("pt-BR");
-    const status = $("statusFilter").value;
+    const status = role === "fornecedor" ? currentStatusFilter : $("statusFilter").value;
     let filtered = orders;
     if (urlTenderId) filtered = filtered.filter((order) => order.tenderId === urlTenderId);
     if (code) {
-      if (!/^(?:[0-9a-f]{16}|[0-9a-f]{32})$/.test(code)) return { orders: [], code, invalidCode: true };
-      filtered = filtered.filter((order) => authenticated
-        ? order.codigo_fornecedor === code || order.codigo_publico === code
-        : (order.codigo_publico || order.codigo_fornecedor) === code);
+      const isHexCode = /^(?:[0-9a-f]{16}|[0-9a-f]{32})$/.test(code);
+      const isTaxDoc = /^(?:\d{11}|[0-9a-z]{14})$/.test(code);
+      
+      if (!isHexCode && !isTaxDoc) return { orders: [], code, invalidCode: true };
+      
+      filtered = filtered.filter((order) => {
+        if (isHexCode) {
+          return authenticated
+            ? order.codigo_fornecedor === code || order.codigo_publico === code
+            : (order.codigo_publico || order.codigo_fornecedor) === code;
+        }
+        return String(order.fornecedor || "").toLocaleLowerCase("pt-BR").includes(code);
+      });
     }
     if (status) filtered = status === "atrasado"
       ? filtered.filter(isOverdue)
@@ -113,17 +153,23 @@
     }
     const supplier = filtered[0].fornecedor || "Fornecedor não informado";
     const closedCount = filtered.filter((order) => order.status === "concluido").length;
+    const supplierTaxId = filtered[0].cnpj_fornecedor ? formatTaxDocument(filtered[0].cnpj_fornecedor) : "";
     $("ordersList").innerHTML = `
       <section class="supplier-group">
         <div class="supplier-summary">
           <div class="supplier-summary-heading">
-            <div><p class="eyebrow">FORNECEDOR</p><h2>${escapeHtml(supplier)}</h2></div>
-            <div class="supplier-code"><span>Código</span><strong>${escapeHtml(code)}</strong></div>
+            <div>
+              <p class="eyebrow">FORNECEDOR</p>
+              <h2>${escapeHtml(supplier)}</h2>
+              ${supplierTaxId ? `<p class="muted small">${escapeHtml(supplierTaxId)}</p>` : ""}
+            </div>
             <span>${filtered.length} pedido(s) · ${closedCount} finalizado(s)</span>
           </div>
         </div>
         <div class="supplier-cards">${filtered.map((order) => {
       const overdue = isOverdue(order);
+      const displayItems = order.itens.slice(0, 3);
+      const hasMoreItems = order.itens.length > 3;
       return `
             <article class="supplier-card${overdue ? " overdue" : ""}">
               <div class="supplier-card-head">
@@ -137,7 +183,7 @@
               <div class="table-scroll">
                 <table class="items-table supplier-items">
                   <thead><tr><th>Item</th><th>Qtd. total</th><th>Qtd. entregue</th><th>Valor total</th><th>Entregue</th><th>Em aberto</th></tr></thead>
-                  <tbody>${order.itens.map((item) => `<tr>
+                  <tbody>${displayItems.map((item) => `<tr>
                     <td>${escapeHtml(item.descricao)}</td>
                     <td>${item.quantidade}${item.quantidade_cancelada ? ` (cancelado: ${item.quantidade_cancelada})` : ""}</td>
                     <td>${item.quantidade_entregue}</td>
@@ -147,18 +193,23 @@
                   </tr>`).join("")}</tbody>
                 </table>
               </div>
-              <div class="supplier-card-totals"><span>Total <strong>${money(order.total)}</strong></span><span>Entregue <strong>${money(order.valor_entregue)}</strong></span><span>Em aberto <strong>${money(order.valor_aberto)}</strong></span></div>
+              <div class="supplier-card-bottom">
+                <div class="supplier-card-totals"><span>Total <strong>${money(order.total)}</strong></span><span>Entregue <strong>${money(order.valor_entregue)}</strong></span><span>Em aberto <strong>${money(order.valor_aberto)}</strong></span></div>
+                ${hasMoreItems ? `<div class="items-count">+${order.itens.length - 3} item(ns)</div>` : ""}
+              </div>
               ${orderActions(order)}
             </article>`;
     }).join("")}</div>
       </section>`;
   };
   const renderOrders = () => {
-    if (!authenticated && !/^(?:[0-9a-f]{16}|[0-9a-f]{32})$/.test(urlCode.trim().toLowerCase())) {
+    const urlCodeLower = urlCode.trim().toLowerCase();
+    const isHexCode = /^(?:[0-9a-f]{16}|[0-9a-f]{32})$/.test(urlCodeLower);
+    const isTaxDoc = /^(?:\d{11}|[0-9a-z]{14})$/.test(urlCodeLower);
+    
+    if (!authenticated && urlCodeLower && !isHexCode && !isTaxDoc) {
       updateStats([]);
-      $("ordersList").innerHTML = urlCode.trim()
-        ? '<div class="empty-state"><strong>Código inválido.</strong><p>Verifique o link recebido ou <a href="#login" data-login data-login-next="pedidos.html">entre no sistema</a>.</p></div>'
-        : '<div class="empty-state"><strong>Entre no sistema para consultar seus pedidos.</strong><p><a href="#login" data-login>Efetue o login</a> ou utilize um link de código.</p></div>';
+      $("ordersList").innerHTML = '<div class="empty-state"><strong>Código inválido.</strong><p>Verifique o link recebido ou <a href="#login" data-login data-login-next="pedidos.html">entre no sistema</a>.</p></div>';
       return;
     }
     const result = getFilteredOrders();
@@ -176,7 +227,10 @@
   const load = async () => {
     const sequence = ++loadSequence;
     const code = $("supplierCodeSearch").value.trim().toLowerCase();
-    if (!authenticated && !/^(?:[0-9a-f]{16}|[0-9a-f]{32})$/.test(code)) {
+    const isHexCode = /^(?:[0-9a-f]{16}|[0-9a-f]{32})$/.test(code);
+    const isTaxDoc = /^(?:\d{11}|[0-9a-z]{14})$/.test(code);
+    
+    if (!authenticated && code && !isHexCode && !isTaxDoc) {
       orders = [];
       renderOrders();
       return;
@@ -226,6 +280,7 @@
   $("searchInput").addEventListener("input", renderOrders);
   $("supplierCodeSearch").addEventListener("input", renderOrders);
   $("statusFilter").addEventListener("change", renderOrders);
+  initializeFilterUI();
   $("ordersList").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");
     if (!button) return;

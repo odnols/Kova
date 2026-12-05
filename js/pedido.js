@@ -52,15 +52,38 @@
         window.DeliveryMap.render($("deliveryMap"), order.deliveryLocation);
       }
     }
-    $("orderTitle").textContent = orderLabel(order);
+    $("orderTitle").textContent = (() => {
+      if (order.identificado && order.tipo_documento && order.AF) {
+        const year = order.data.slice(2, 4);
+        const number = order.AF.replace(/^0+(?=\d)/, "");
+        return `${year} ${order.tipo_documento} ${number}`;
+      }
+      return orderLabel(order);
+    })();
+    
+    if (order.codigo_compartilhamento) {
+      const codeElement = document.createElement("span");
+      codeElement.className = "share-code";
+      codeElement.textContent = `🔗 ${order.codigo_compartilhamento}`;
+      $("orderTitle").parentElement.insertBefore(codeElement, $("orderTitle").nextSibling);
+    }
+    
     const url = new URL(location.href);
     url.searchParams.set("id", orderIdentifier(order));
     history.replaceState(null, "", url);
-    $("orderDescription").textContent = [
-      order.descricao,
-      order.origem === "dispensa" ? `Dispensa · Departamento: ${order.departmentName}` : order.fornecedor,
-      `Prazo de entrega: ${formatDate(order.data_entrega)}`,
-      order.tenderName ? `Licitação: ${order.tenderName} · Departamento: ${order.departmentName}` : ""
+    
+    const localDate = () => {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    };
+    const isOverdue = order.status === "em aberto" && order.data_entrega && order.data_entrega < localDate();
+    
+    $("orderDescription").innerHTML = [
+      `<span>${order.descricao}</span>`,
+      `<span>${order.origem === "dispensa" ? "Dispensa de licitação" : order.fornecedor}</span>`,
+      `<span class="deadline-pill ${isOverdue ? "overdue" : ""}">${formatDate(order.data_entrega)}</span>`,
+      order.tenderName ? `<span>Licitação: ${order.tenderName}</span>` : "",
+      order.departmentName ? `<span>Departamento: ${order.departmentName}</span>` : ""
     ].filter(Boolean).join(" · ");
     $("deadline").value = order.data_entrega;
     $("orderStatus").value = order.status;

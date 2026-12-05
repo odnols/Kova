@@ -448,6 +448,21 @@ body {
     margin-bottom: 7px
 }
 
+#supplierPillButtons {
+    display: flex
+}
+
+#supplierPillButtons::before {
+    content: "Status dos pedidos";
+    font-size: 12px;
+    font-weight: 600;
+    color: #46546a;
+    display: block;
+    width: 100%;
+    margin-bottom: 7px;
+    order: -1
+}
+
 .supplier-search-field input,
 .supplier-status-field select {
     width: 100%;
@@ -458,6 +473,53 @@ body {
     background: #fff;
     font: 13px Arial, sans-serif;
     color: #263448
+}
+
+.supplier-pill-buttons {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: flex-end
+}
+
+.pill-btn {
+    padding: 8px 16px;
+    border: 1px solid #dfe5ed;
+    border-radius: 20px;
+    background: #fff;
+    font: 13px Arial, sans-serif;
+    color: #263448;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    white-space: nowrap
+}
+
+.pill-btn:hover {
+    border-color: #b3bec9;
+    background: #f5f8fb
+}
+
+.pill-btn.active {
+    background: #2d3e50;
+    color: #fff;
+    border-color: #2d3e50
+}
+
+[data-theme="dark"] .pill-btn {
+    background: #1a2332;
+    color: #c8d4e0;
+    border-color: #374555
+}
+
+[data-theme="dark"] .pill-btn:hover {
+    background: #263f5a;
+    border-color: #546d8d
+}
+
+[data-theme="dark"] .pill-btn.active {
+    background: #d9e3ec;
+    color: #1a2332;
+    border-color: #d9e3ec
 }
 
 .supplier-content {
@@ -608,6 +670,19 @@ body {
 .supplier-card-totals strong {
     margin-left: 5px;
     color: #253247
+}
+
+.supplier-card-bottom {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    margin-top: 12px
+}
+
+.items-count {
+    font-size: 12px;
+    color: #778397;
+    text-align: right
 }
 
 .supplier-card.overdue {
@@ -1018,7 +1093,7 @@ input {
 .tender-item-value {
     display: flex;
     align-items: center;
-    height: 70px;
+    height: 35px;
     padding: 8px;
     border: 1px solid #d6dde7;
     border-radius: 6px;
@@ -1040,6 +1115,13 @@ input {
 
 .tender-items-group .tender-description-cell {
     min-width: 280px
+}
+
+.tender-items-group .tender-description-cell .tender-item-value {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap
 }
 
 [data-theme="dark"] .tender-item-value {
@@ -1478,7 +1560,7 @@ input {
 }
 
 .items-table th {
-    text-align: left;
+    text-align: center;
     background: #f6f8fb;
     color: #758197;
     font-size: 10px;
@@ -1487,13 +1569,22 @@ input {
     padding: 10px 8px
 }
 
+.items-table th:first-child {
+    text-align: left
+}
+
 .items-table.edit-items-table th {
     text-align: center
 }
 
 .items-table td {
     padding: 7px 5px;
-    border-bottom: 1px solid #edf0f4
+    border-bottom: 1px solid #edf0f4;
+    text-align: center
+}
+
+.items-table td:first-child {
+    text-align: left
 }
 
 .items-table input {
@@ -1931,6 +2022,81 @@ input {
     margin-top: 0
 }
 
+.detail-layout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin-top: 20px
+}
+
+.detail-left,
+.detail-right {
+    display: flex;
+    flex-direction: column;
+    gap: 20px
+}
+
+.detail-left .panel,
+.detail-right .panel {
+    margin: 0
+}
+
+.detail-attachments {
+    display: flex;
+    flex-direction: column
+}
+
+.attachments-tabs {
+    display: flex;
+    flex-direction: column;
+    gap: 16px
+}
+
+.attachment-group {
+    border-top: 1px solid var(--line);
+    padding-top: 16px
+}
+
+.attachment-group:first-child {
+    border-top: none;
+    padding-top: 0
+}
+
+.attachment-group h3 {
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 12px
+}
+
+.share-code {
+    display: inline-block;
+    margin-left: 16px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #0969da;
+    text-decoration: none;
+    cursor: pointer
+}
+
+.share-code:hover {
+    text-decoration: underline
+}
+
+.deadline-pill {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    background-color: #c3fccf;
+    color: #0a3622
+}
+
+.deadline-pill.overdue {
+    background-color: #ffecec;
+    color: #82071e
+}
+
 .delivery-map-canvas {
     height: 220px;
     margin-top: 8px;
@@ -2114,6 +2280,7 @@ input {
 [data-theme="dark"] .items-heading h3,
 [data-theme="dark"] .supplier-search-field label,
 [data-theme="dark"] .supplier-status-field label,
+[data-theme="dark"] #supplierPillButtons::before,
 [data-theme="dark"] .department-field legend {
     color: #c4cfdf
 }
@@ -2565,25 +2732,70 @@ input {
     }
 
     .order-row {
-        grid-template-columns: 1fr auto;
-        gap: 7px 12px;
-        padding: 14px 0 14px 12px
+        grid-template-columns: 1fr;
+        gap: 10px;
+        padding: 14px 12px;
+        grid-auto-flow: row
+    }
+
+    .order-row > div {
+        min-width: 0
+    }
+
+    .order-row .order-number {
+        font-size: 14px;
+        font-weight: 600
+    }
+
+    .order-row .order-description {
+        font-size: 13px;
+        margin-top: 4px
     }
 
     .order-row .order-actions {
-        grid-column: 1/-1;
+        grid-column: 1;
         grid-row: auto;
-        justify-content: flex-start
+        justify-content: flex-start;
+        margin-top: 8px
     }
 
     .order-financial {
-        grid-column: 1/-1;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        margin: 5px 0
+        grid-column: 1;
+        grid-template-columns: 1fr;
+        gap: 6px;
+        margin: 8px 0;
+        display: flex;
+        flex-direction: column;
+        font-size: 12px
+    }
+
+    .order-financial span {
+        display: flex;
+        justify-content: space-between
     }
 
     .supplier-filter {
-        grid-template-columns: 1fr
+        grid-template-columns: 1fr;
+        gap: 12px
+    }
+
+    .detail-layout {
+        grid-template-columns: 1fr;
+        gap: 16px
+    }
+
+    .attachment-group {
+        padding-top: 12px
+    }
+    }
+
+    .supplier-pill-buttons {
+        gap: 8px
+    }
+
+    .pill-btn {
+        padding: 7px 12px;
+        font-size: 12px
     }
 
     .supplier-summary,

@@ -37,33 +37,79 @@
     <p id="detailsStatus" class="muted small" role="status"></p>
     <div id="detailsContent" class="hidden">
       <button id="followOrder" class="btn btn-secondary btn-small" type="button" disabled>Acompanhamento</button>
-      <section id="deliveryMap" class="panel delivery-map"></section>
-      <section id="exemptionSection" class="panel hidden">
-        <h2>Dispensa de licitação</h2>
-        <p id="exemptionStatus"></p>
-        <h3>Documentos</h3>
-        <div id="exemptionFiles"></div>
-        <h3>Itens solicitados</h3>
-        <div id="exemptionItems"></div>
-        <div id="exemptionDecision" class="hidden">
-          <button id="approveExemption" class="btn btn-primary" type="button">Aprovar</button>
-          <button id="rejectExemption" class="btn btn-secondary" type="button">Indeferir</button>
+      <div class="detail-layout">
+        <div class="detail-left">
+          <section id="deliverySection" class="panel hidden">
+            <h2>Quantidades entregues</h2>
+            <p class="muted small">Informe o total já entregue em cada item. As alterações ficam registradas nos comentários.</p>
+            <form id="deliveryForm">
+              <div class="table-scroll">
+                <table class="items-table">
+                  <thead><tr><th>Item</th><th>Quantidade total</th><th>Quantidade entregue</th><th>Solicitar cancelamento</th></tr></thead>
+                  <tbody id="deliveryItems"></tbody>
+                </table>
+              </div>
+              <div class="dialog-actions"><button class="btn btn-primary" type="submit">Atualizar entregas</button></div>
+            </form>
+          </section>
+          <section id="exemptionSection" class="panel hidden">
+            <h2>Dispensa de licitação</h2>
+            <p id="exemptionStatus"></p>
+            <h3>Documentos</h3>
+            <div id="exemptionFiles"></div>
+            <h3>Itens solicitados</h3>
+            <div id="exemptionItems"></div>
+            <div id="exemptionDecision" class="hidden">
+              <button id="approveExemption" class="btn btn-primary" type="button">Aprovar</button>
+              <button id="rejectExemption" class="btn btn-secondary" type="button">Indeferir</button>
+            </div>
+            <form id="formalizationForm" class="hidden">
+              <h3>Formalizar itens selecionados</h3>
+              <p class="muted small">Selecione os itens acima, informe o fornecedor e o preço final para liberar a AF/OS como em aberto.</p>
+              <div class="field">
+                <label for="formalizationSupplier">Pesquisar fornecedor</label>
+                <input id="formalizationSupplier" type="search" placeholder="Digite o nome do fornecedor" autocomplete="off" required>
+                <div id="formalizationSupplierResults" class="department-options" aria-live="polite"></div>
+              </div>
+              <div class="field"><label for="formalizationType">Tipo de documento</label><select id="formalizationType" required>
+                <option value="">Selecione AF ou OS</option><option value="AF">AF</option><option value="OS">OS</option>
+              </select></div>
+              <div class="field"><label for="formalizationNumber">Número da AF/OS</label><input id="formalizationNumber" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80" required></div>
+              <div class="dialog-actions"><button class="btn btn-primary" type="submit">Liberar AF/OS em aberto</button></div>
+            </form>
+          </section>
         </div>
-        <form id="formalizationForm" class="hidden">
-          <h3>Formalizar itens selecionados</h3>
-          <p class="muted small">Selecione os itens acima, informe o fornecedor e o preço final para liberar a AF/OS como em aberto.</p>
-          <div class="field">
-            <label for="formalizationSupplier">Pesquisar fornecedor</label>
-            <input id="formalizationSupplier" type="search" placeholder="Digite o nome do fornecedor" autocomplete="off" required>
-            <div id="formalizationSupplierResults" class="department-options" aria-live="polite"></div>
-          </div>
-          <div class="field"><label for="formalizationType">Tipo de documento</label><select id="formalizationType" required>
-            <option value="">Selecione AF ou OS</option><option value="AF">AF</option><option value="OS">OS</option>
-          </select></div>
-          <div class="field"><label for="formalizationNumber">Número da AF/OS</label><input id="formalizationNumber" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80" required></div>
-          <div class="dialog-actions"><button class="btn btn-primary" type="submit">Liberar AF/OS em aberto</button></div>
-        </form>
-      </section>
+        <div class="detail-right">
+          <section id="deadlineSection" class="panel hidden">
+            <h2>Prazo de entrega</h2>
+            <form id="deadlineForm">
+              <div class="field"><label for="deadline">Novo prazo</label><input id="deadline" type="date" required></div>
+              <div class="dialog-actions"><button class="btn btn-primary" type="submit">Atualizar prazo</button></div>
+            </form>
+          </section>
+          <section id="deliveryMap" class="panel delivery-map"></section>
+          <section class="panel detail-attachments">
+            <h2>Anexos</h2>
+            <div class="attachments-tabs">
+              <div id="invoicesSection" class="attachment-group">
+                <h3>Notas fiscais</h3>
+                <ul id="invoicesList"></ul>
+                <form id="invoiceForm" class="hidden">
+                  <div class="field"><label for="invoiceNumber">Número da nota fiscal</label><input id="invoiceNumber"
+                      type="text" maxlength="50" required></div>
+                  <label for="invoice">Adicionar nota fiscal (PDF ou XML, até 5 MB)</label><input id="invoice" type="file"
+                    accept=".pdf,.xml" required>
+                  <div class="dialog-actions"><button class="btn btn-primary" type="submit">Enviar nota</button></div>
+                </form>
+              </div>
+              <div id="cancellationSection" class="attachment-group">
+                <h3>Cancelamento</h3>
+                <div id="cancellationsList" aria-live="polite"></div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
       <section id="publicLinkSection" class="panel hidden">
         <h2>Link público da AF/OS</h2><a id="publicOrderLink"></a>
       </section>
@@ -89,31 +135,6 @@
           <div class="dialog-actions"><button class="btn btn-primary" type="submit">Atualizar status</button></div>
         </form>
       </section>
-      <section id="deadlineSection" class="panel hidden">
-        <h2>Prazo de entrega</h2>
-        <form id="deadlineForm">
-          <div class="field"><label for="deadline">Novo prazo</label><input id="deadline" type="date" required></div>
-          <div class="dialog-actions"><button class="btn btn-primary" type="submit">Atualizar prazo</button></div>
-        </form>
-      </section>
-      <section id="deliverySection" class="panel hidden">
-        <h2>Quantidades entregues</h2>
-        <p class="muted small">Informe o total já entregue em cada item. As alterações ficam registradas nos comentários.</p>
-        <form id="deliveryForm">
-          <div class="table-scroll">
-            <table class="items-table">
-              <thead><tr><th>Item</th><th>Quantidade total</th><th>Quantidade entregue</th><th>Solicitar cancelamento</th></tr></thead>
-              <tbody id="deliveryItems"></tbody>
-            </table>
-          </div>
-          <div class="dialog-actions"><button class="btn btn-primary" type="submit">Atualizar entregas</button></div>
-        </form>
-      </section>
-      <section id="cancellationSection" class="panel detail-section">
-        <h2>Solicitações de cancelamento</h2>
-        <p class="muted small">O ofício em PDF pode ser anexado após a solicitação.</p>
-        <div id="cancellationsList" aria-live="polite"></div>
-      </section>
       <button id="openComments" type="button" class="btn btn-primary comments-trigger" aria-controls="commentsDrawer"
         aria-expanded="false">Comentários</button>
       <dialog id="commentsDrawer" class="dialog comments-drawer" aria-labelledby="commentsTitle" data-backdrop-close="closeComments">
@@ -130,19 +151,6 @@
           <div class="dialog-actions"><button class="btn btn-primary" type="submit">Enviar mensagem</button></div>
         </form>
       </dialog>
-      <section id="invoicesSection" class="panel detail-section">
-        <h2>Notas fiscais</h2>
-        <ul id="invoicesList"></ul>
-        <form id="invoiceForm" class="hidden">
-          <div class="field"><label for="invoiceNumber">Número da nota fiscal</label><input id="invoiceNumber"
-              type="text" maxlength="50" required></div>
-          <label for="invoice">Adicionar nota fiscal (PDF ou XML, até 5 MB)</label><input id="invoice" type="file"
-            accept=".pdf,.xml" required>
-          <div class="dialog-actions"><button class="btn btn-primary" type="submit">Enviar nota</button></div>
-        </form>
-      </section>
-    </div>
-  </main>
   <script src="../../config/config.js"></script>
   <script src="../../js/order-data.js"></script>
   <script src="../../js/department-data.js"></script>

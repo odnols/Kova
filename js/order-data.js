@@ -85,6 +85,10 @@
       order.codigos_documento.some((code) => typeof code !== "string"))) {
       throw new Error(`O pedido ${order.id} tem códigos de documento inválidos.`);
     }
+    const shareCode = String(order.codigo_compartilhamento || "");
+    if (shareCode && !/^[A-F0-9]{8}$/.test(shareCode)) {
+      throw new Error(`O pedido ${order.id} tem um código de compartilhamento inválido.`);
+    }
     const comments = order.comentarios === undefined ? [] : order.comentarios;
     if (!Array.isArray(comments) || comments.some((comment) =>
       !comment || typeof comment !== "object" || typeof comment.texto !== "string" ||
@@ -118,6 +122,7 @@
     });
     const total = roundMoney(items.reduce((sum, item) => sum + item.valor_total, 0));
     const delivered = roundMoney(items.reduce((sum, item) => sum + item.valor_entregue, 0));
+    const supplierTaxId = String(order.cnpj_fornecedor || order.cpf_fornecedor || order.supplier_tax || "");
     return {
       ...order,
       id: String(order.id),
@@ -126,9 +131,11 @@
       descricao: String(order.descricao || ""),
       fornecedor: String(order.fornecedor || ""),
       codigo_fornecedor: supplierCode,
+      cnpj_fornecedor: supplierTaxId,
       AF: String(order.AF || order.af || ""),
       tipo_documento: order.tipo_documento || "",
       status,
+      codigo_compartilhamento: shareCode,
       comentarios: comments,
       itens: items,
       total,
@@ -217,8 +224,25 @@
     const legacy = match ? `${match[2].toUpperCase()}${match[3].replace(/^0+(?=\d)/, "")}.${match[1]}` : value;
     return order.codigo_documento === legacy || (order.codigos_documento || []).includes(legacy);
   };
-  const setStatus = async (order, status, document = {}) => normalizeOrder(await request(`/api/orders/${encodeURIComponent(order.id)}/status`, {
-    method: "PATCH", auth: true, body: JSON.stringify({ ...document, status, versao: order.versao })
-  }));
-  window.OrderData = Object.freeze({ money, formatDate, normalizeOrder, loadOrders, saveOrder, setStatus, orderLabel, orderIdentifier, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, supplierContactSummary });
+  const generateShareCode = async (order) => {
+    if (order.codigo_compartilhamento) return order.codigo_compartilhamento;
+    if (!globalThis.crypto?.subtle) throw new Error("Este navegador não oferece suporte à geração segura do código.");
+    const timestamp = Date.now();
+    const random = Math.random().toString(36).substring(2, 10);
+    const input = new TextEncoder().encode(`${order.id}:${timestamp}:${random}`);
+    const hash = await globalThis.crypto.subtle.digest("SHA-256", input);
+    const hex = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const code = hex.substring(0, 8).toUpperCase();
+    return code;
+  };
+  const setStatus = async (order, status, document = {}) => {
+    const updateData = { ...document, status, versao: order.versao };
+    if (status === "em aberto" && !order.codigo_compartilhamento) {
+      updateData.codigo_compartilhamento = await generateShareCode(order);
+    }
+    return normalizeOrder(await request(`/api/orders/${encodeURIComponent(order.id)}/status`, {
+      method: "PATCH", auth: true, body: JSON.stringify(updateData)
+    }));
+  };
+  window.OrderData = Object.freeze({ money, formatDate, normalizeOrder, loadOrders, saveOrder, setStatus, orderLabel, orderIdentifier, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, supplierContactSummary, generateShareCode });
 })();

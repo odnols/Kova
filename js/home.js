@@ -53,7 +53,7 @@
   };
   const shortItemDescription = (description) => {
     const characters = Array.from(String(description || "").replace(/\s+/g, " ").trim());
-    return characters.length > 50 ? `${characters.slice(0, 50).join("")}...` : characters.join("") || "—";
+    return characters.length > 30 ? `${characters.slice(0, 30).join("")}...` : characters.join("") || "—";
   };
   const searchKey = (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
   const showItems = async (tender) => {
