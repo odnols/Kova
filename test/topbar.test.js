@@ -8,6 +8,7 @@ const vm = require("node:vm");
 
 function setup(reducedMotion = false) {
   const events = {};
+  const documentEvents = {};
   const classes = new Set();
   const nav = {};
   const timers = [];
@@ -42,6 +43,7 @@ function setup(reducedMotion = false) {
     body: { appendChild(element) { toast = element; } },
     querySelector() { return bar; },
     getElementById() { return null; },
+    addEventListener(type, handler) { documentEvents[type] = handler; },
     createElement() { return makeElement(); }
   };
   const window = {
@@ -59,7 +61,7 @@ function setup(reducedMotion = false) {
   }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "topbar.js"), "utf8"),
     { document, window, MutationObserver });
-  return { bar, button: bar.children[0].children[0], toast, classes, events, timers, window, mutate: () => observer() };
+  return { bar, button: bar.children[0].children[0], toast, classes, events, documentEvents, timers, window, mutate: () => observer() };
 }
 
 test("fixa perto do fim da barra, preserva o espaço e retorna ao estado inicial", () => {
@@ -127,6 +129,42 @@ test("avisos temporários aparecem abaixo da barra e saem após alguns segundos"
   assert.match(css, /\.toast\s*\{[\s\S]*transform:\s*translate\(-50%, -8px\)/);
   assert.match(css, /\.toast\.show\s*\{[\s\S]*transform:\s*translate\(-50%, 0\)/);
   assert.match(css, /prefers-reduced-motion:\s*reduce[\s\S]*\.toast\s*\{[\s\S]*transition:\s*none/);
+});
+
+test("clique fora fecha somente diálogos habilitados e respeita botões bloqueados", () => {
+  const { documentEvents } = setup();
+  let closed = 0;
+  const button = { disabled: false, click() { closed++; } };
+  const dialog = {
+    open: true,
+    matches(selector) { return selector === "dialog[data-backdrop-close]"; },
+    getBoundingClientRect() { return { left: 100, right: 400, top: 100, bottom: 400 }; },
+    getAttribute() { return "closeImport"; },
+    querySelector(selector) { assert.equal(selector, "#closeImport"); return button; }
+  };
+  const outside = { target: dialog, button: 0, clientX: 50, clientY: 200 };
+  const inside = { ...outside, clientX: 200 };
+  documentEvents.pointerdown(inside);
+  documentEvents.click(inside);
+  assert.equal(closed, 0);
+  documentEvents.pointerdown(inside);
+  documentEvents.click(outside);
+  assert.equal(closed, 0);
+  documentEvents.pointerdown(outside);
+  documentEvents.click(inside);
+  assert.equal(closed, 0);
+  button.disabled = true;
+  documentEvents.pointerdown(outside);
+  documentEvents.click(outside);
+  assert.equal(closed, 0);
+  button.disabled = false;
+  documentEvents.pointerdown(outside);
+  documentEvents.click(outside);
+  assert.equal(closed, 1);
+  documentEvents.pointerdown(outside);
+  documentEvents.pointercancel();
+  documentEvents.click(outside);
+  assert.equal(closed, 1);
 });
 
 test("todas as páginas mantêm o símbolo como link para o início e o favicon azul", () => {

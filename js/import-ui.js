@@ -8,6 +8,7 @@
   const dialog = document.createElement("dialog");
   dialog.className = "dialog import-dialog";
   dialog.setAttribute("aria-labelledby", "importTitle");
+  dialog.setAttribute("data-backdrop-close", "closeImport");
   dialog.innerHTML = `
     <div class="dialog-head"><h2 id="importTitle">Importações</h2><button id="closeImport" class="icon-btn" type="button" aria-label="Fechar">×</button></div>
     <form id="importForm">

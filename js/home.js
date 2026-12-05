@@ -51,6 +51,10 @@
     cell.appendChild(makeElement("span", text, "tender-item-value"));
     return cell;
   };
+  const shortItemDescription = (description) => {
+    const characters = Array.from(String(description || "").replace(/\s+/g, " ").trim());
+    return characters.length > 50 ? `${characters.slice(0, 50).join("")}...` : characters.join("") || "—";
+  };
   const searchKey = (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
   const showItems = async (tender) => {
     const current = ++itemsSequence;
@@ -93,7 +97,7 @@
             price === null || quantity === null ? "—" : window.OrderData.money(price * quantity)];
           row.appendChild(makeItemCell(String(item.lot ?? "—"), "tender-numeric-cell"));
           row.appendChild(makeItemCell(String(item.number ?? "—"), "tender-numeric-cell"));
-          row.appendChild(makeItemCell(item.description || "—"));
+          row.appendChild(makeItemCell(shortItemDescription(item.description), "tender-description-cell"));
           const infoCell = makeElement("td", undefined, "tender-info-column");
           const info = makeElement("button", undefined, "tender-description-info");
           info.type = "button";

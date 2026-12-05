@@ -1020,14 +1020,30 @@ input {
 }
 
 .tender-item-value {
-    display: block;
-    min-height: 35px;
+    display: flex;
+    align-items: center;
+    height: 70px;
     padding: 8px;
     border: 1px solid #d6dde7;
     border-radius: 6px;
     background: #edf1f6;
     color: #647187;
+    font-size: 14px;
+    line-height: 17px;
     overflow-wrap: anywhere
+}
+
+.tender-items-group .tender-numeric-cell .tender-item-value {
+    justify-content: center;
+    white-space: nowrap
+}
+
+.tender-items-group .items-table td:not(.tender-description-cell):not(.tender-info-column) .tender-item-value {
+    white-space: nowrap
+}
+
+.tender-items-group .tender-description-cell {
+    min-width: 280px
 }
 
 [data-theme="dark"] .tender-item-value {

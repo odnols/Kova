@@ -151,3 +151,21 @@ test("detalhes agrupam todos os itens por fornecedor e destacam desertos", async
   await button.listeners.click();
   assert.equal(elements.get("tenderItemsStatus").textContent, data.error);
 });
+
+test("descrições mostram até 50 caracteres sem alterar o texto completo", async () => {
+  const { elements, data } = await setup();
+  const exact = "A".repeat(50);
+  const long = `${"😀".repeat(50)} restante`;
+  data.items = [
+    { description: exact, lot: 1, number: 1, supplierId: "s1", supplierName: "Loja" },
+    { description: long, lot: 1, number: 2, supplierId: "s1", supplierName: "Loja" },
+    { description: "  curta  ", fullDescription: "Descrição completa", lot: 1, number: 3, supplierId: "s1", supplierName: "Loja" }
+  ];
+  await elements.get("homeTendersList").children[0].children.at(-1).children[0].listeners.click();
+  const rows = elements.get("tenderItemsList").children[0].children[1].children[0].children[1].children;
+  assert.equal(rows[0].children[2].children[0].textContent, exact);
+  assert.equal(rows[1].children[2].children[0].textContent, `${"😀".repeat(50)}...`);
+  assert.equal(rows[1].children[3].children[0].title, long);
+  assert.equal(rows[2].children[2].children[0].textContent, "curta");
+  assert.equal(rows[2].children[3].children[0].title, "Descrição completa");
+});

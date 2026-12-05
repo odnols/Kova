@@ -12,6 +12,7 @@
   const dialog = document.createElement("dialog");
   dialog.className = "dialog comments-drawer notification-drawer";
   dialog.setAttribute("aria-labelledby", "notificationsTitle");
+  dialog.setAttribute("data-backdrop-close", "closeNotifications");
   dialog.innerHTML = '<div class="dialog-head"><h2 id="notificationsTitle">Notificações</h2><button id="closeNotifications" class="icon-btn" type="button" aria-label="Fechar notificações">×</button></div><p class="muted small">Passe o cursor ou use o teclado para marcar uma notificação como vista.</p><p id="notificationHint" class="muted small"></p><p id="notificationError" class="error" role="alert"></p><div id="notificationList" class="comments-list" aria-live="polite"></div>';
   document.body.appendChild(dialog);
   const list = dialog.querySelector("#notificationList");

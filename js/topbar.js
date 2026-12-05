@@ -90,4 +90,24 @@
     childList: true, subtree: true, attributes: true, characterData: true
   });
   measure();
+
+  const isBackdrop = (event) => {
+    const dialog = event.target;
+    if (!dialog?.matches?.("dialog[data-backdrop-close]") || !dialog.open) return false;
+    const bounds = dialog.getBoundingClientRect();
+    return event.clientX < bounds.left || event.clientX > bounds.right ||
+      event.clientY < bounds.top || event.clientY > bounds.bottom;
+  };
+  let pressedBackdrop = null;
+  document.addEventListener("pointerdown", (event) => {
+    pressedBackdrop = event.button === 0 && isBackdrop(event) ? event.target : null;
+  }, true);
+  document.addEventListener("pointercancel", () => { pressedBackdrop = null; }, true);
+  document.addEventListener("click", (event) => {
+    const dialog = pressedBackdrop;
+    pressedBackdrop = null;
+    if (event.button !== 0 || !dialog || event.target !== dialog || !isBackdrop(event)) return;
+    const closeButton = dialog.querySelector(`#${dialog.getAttribute("data-backdrop-close")}`);
+    if (closeButton && !closeButton.disabled) closeButton.click();
+  }, true);
 })();
