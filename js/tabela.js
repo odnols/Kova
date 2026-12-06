@@ -88,17 +88,21 @@
     const identifier = orderIdentifier(order);
     const documentIdentifier = /^(\d{4})-(AF|OS)-(\d+)$/.exec(identifier);
     const label = escapeHtml(documentIdentifier
-      ? `${documentIdentifier[1].slice(2)} ${documentIdentifier[2]} ${documentIdentifier[3]}`
+      ? `${documentIdentifier[2]} ${documentIdentifier[3]}`
       : identifier);
     const document = order.AF && order.tipo_documento ? `${escapeHtml(order.tipo_documento)} ${escapeHtml(order.AF)}` : "Não informada";
-    const link = `<a href="pedido.html?id=${encodeURIComponent(identifier)}">${label}</a>`;
+    const link = documentIdentifier
+      ? `<a class="table-document-link" href="pedido.html?id=${encodeURIComponent(identifier)}" aria-label="Abrir ${label} de ${documentIdentifier[1]}"><span aria-hidden="true">🔗</span> ${label}</a>`
+      : `<a href="pedido.html?id=${encodeURIComponent(identifier)}">${label}</a>`;
     if (order.status === "pendente" && !["comprador", "administrador"].includes(role)) {
       return `<div>${document}</div>`;
     }
     if (order.status !== "pendente") {
       const deadlineClass = hasValidDeadline(order) ? (overdue(order) ? " overdue" : " on-time") : "";
+      const deadline = formatDate(order.data_entrega);
+      const deadlineLabel = `Prazo de entrega: ${deadline}${overdue(order) ? " · Atrasado" : ""}`;
       return `<div class="table-order-entry">${link}${documentIdentifier ? "" : `: ${document}`}
-        <span class="deadline-pill${deadlineClass}">Prazo de entrega: ${escapeHtml(formatDate(order.data_entrega))}${overdue(order) ? " · Atrasado" : ""}</span></div>`;
+        <span class="deadline-pill${deadlineClass}" aria-label="${escapeHtml(deadlineLabel)}">${escapeHtml(deadline)}</span></div>`;
     }
     const type = ["AF", "OS"].includes(order.tipo_documento)
       ? `<span>${escapeHtml(order.tipo_documento)}</span>`
@@ -120,8 +124,9 @@
     }
     const { departments, suppliers } = buildGroups(filtered);
     $("tableResults").innerHTML = suppliers.map((supplier) => {
-      const overdueDepartments = new Set([...supplier.orders].filter(([, entries]) =>
-        [...entries.values()].some(overdue)).map(([id]) => id));
+      const overdueDepartments = new Set(selectedMode === "editable"
+        ? [...supplier.orders].filter(([, entries]) => [...entries.values()].some(overdue)).map(([id]) => id)
+        : []);
       const departmentClass = (id) => overdueDepartments.has(id) ? ' class="table-department-overdue"' : "";
       const rows = [...supplier.items.values()].sort((a, b) =>
         String([...a.lots][0]).localeCompare(String([...b.lots][0]), "pt-BR", { numeric: selectedMode !== "condensed" }) ||

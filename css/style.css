@@ -3450,9 +3450,62 @@ input {
   white-space: nowrap;
 }
 
+.table-document-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid #aebfe8;
+  border-radius: 999px;
+  background: #e7efff;
+  color: #234583;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.table-document-link:hover {
+  background: #d3e2ff;
+  text-decoration: underline;
+}
+
+.table-document-link:focus-visible {
+  outline: 2px solid #315ee8;
+  outline-offset: 2px;
+}
+
+[data-theme="dark"] .table-document-link {
+  border-color: #637fb7;
+  background: #2b3d60;
+  color: #dce8ff;
+}
+
+[data-theme="dark"] .table-document-link:hover {
+  background: #3a527e;
+}
+
 .table-order-entry .deadline-pill {
   display: block;
   margin-top: 4px;
+}
+
+.table-order-entry .deadline-pill.overdue {
+  background: #a32d3b;
+  color: #fff;
+}
+
+.table-order-entry .deadline-pill:not(.on-time):not(.overdue) {
+  background: #edf1f5;
+  color: #46546a;
+}
+
+[data-theme="dark"] .table-order-entry .deadline-pill.overdue {
+  background: #8f343d;
+  color: #ffe0e3;
+}
+
+[data-theme="dark"] .table-order-entry .deadline-pill:not(.on-time):not(.overdue) {
+  background: #354765;
+  color: #bdcbe0;
 }
 
 .table-department-quantities {
@@ -3468,14 +3521,21 @@ input {
 }
 
 .table-desdobro {
-  padding: 2px 6px;
-  border-radius: 12px;
-  background: #e4d8ff;
-  color: #52358a;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border: 1px solid #aa8bea;
+  border-radius: 999px;
+  background: #e9ddff;
+  color: #4d278b;
   font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
 
 [data-theme="dark"] .table-desdobro {
+  border-color: #aa8bea;
   background: #514273;
   color: #f0e5ff;
 }

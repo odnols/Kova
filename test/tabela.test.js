@@ -139,15 +139,15 @@ test("modo condensado reúne fornecedores, respeita filtros e retorna ao modo ed
   assert.equal(get("tableModes").buttons[0]["aria-pressed"], "false");
   assert.equal(get("tableModes").buttons[1]["aria-pressed"], "true");
   assert.equal((html.match(/<table /g) || []).length, 1);
-  assert.doesNotMatch(html, /Fornecedor A|Fornecedor B|<form|<a\b|AF\/OS|deadline-pill/);
+  assert.doesNotMatch(html, /Fornecedor A|Fornecedor B|<form|<a\b|AF\/OS|deadline-pill|table-department-overdue/);
   assert.match(html, />23<\/span>/);
-  assert.match(html, /Total por departamento<\/th><td><div class="table-department-total">R\$ 21\.00\s*<\/div><\/td><td class="table-department-overdue"><div class="table-department-total">R\$ 100\.00/);
+  assert.match(html, /Total por departamento<\/th><td><div class="table-department-total">R\$ 21\.00\s*<\/div><\/td><td><div class="table-department-total">R\$ 100\.00/);
   await submit("PED-000001");
   assert.equal(calls.length, 0);
   click("statusFilters", { status: "atrasado" });
   html = get("tableResults").innerHTML;
   assert.match(html, /R\$ 40\.00/);
-  assert.doesNotMatch(html, /R\$ 100\.00|<form|<a\b/);
+  assert.doesNotMatch(html, /R\$ 100\.00|<form|<a\b|table-department-overdue|deadline-pill/);
   click("statusFilters", { status: "" });
   click("tenderFilters", { tender: "t2" });
   assert.match(get("tableResults").innerHTML, /R\$ 55\.00/);
@@ -337,8 +337,8 @@ test("rodapé mostra AF ou OS identificada uma única vez com o link completo", 
     { ...base, id: "PED-000003", identificado: false, tipo_documento: "AF", AF: "99" }
   ] });
   const html = get("tableResults").innerHTML;
-  assert.match(html, /href="pedido\.html\?id=2026-AF-3164">26 AF 3164<\/a>\s*<span class="deadline-pill">Prazo de entrega: Não informado<\/span><\/div>/);
-  assert.match(html, /href="pedido\.html\?id=2026-OS-42">26 OS 42<\/a>/);
+  assert.match(html, /<a class="table-document-link" href="pedido\.html\?id=2026-AF-3164" aria-label="Abrir AF 3164 de 2026"><span aria-hidden="true">🔗<\/span> AF 3164<\/a>\s*<span class="deadline-pill" aria-label="Prazo de entrega: Não informado">Não informado<\/span><\/div>/);
+  assert.match(html, /<a class="table-document-link" href="pedido\.html\?id=2026-OS-42" aria-label="Abrir OS 42 de 2026"><span aria-hidden="true">🔗<\/span> OS 42<\/a>/);
   assert.match(html, /href="pedido\.html\?id=PED-000003">PED-000003<\/a>: AF 99/);
 });
 
@@ -359,8 +359,8 @@ test("prazo destaca somente a coluna do fornecedor e departamento com pedido atr
   ] });
   const html = get("tableResults").innerHTML;
   const [supplierA, supplierB] = html.split('<section class="table-supplier">').slice(1);
-  assert.match(supplierA, /deadline-pill overdue">Prazo de entrega: 01 de janeiro de 2000 · Atrasado/);
-  assert.match(supplierA, new RegExp(`deadline-pill on-time">Prazo de entrega: ${orderDataWindow.OrderData.formatDate(today)}`));
+  assert.match(supplierA, /deadline-pill overdue" aria-label="Prazo de entrega: 01 de janeiro de 2000 · Atrasado">01 de janeiro de 2000<\/span>/);
+  assert.match(supplierA, new RegExp(`deadline-pill on-time" aria-label="Prazo de entrega: ${orderDataWindow.OrderData.formatDate(today)}">${orderDataWindow.OrderData.formatDate(today)}</span>`));
   assert.match(supplierA, /<th>Educação<\/th><th class="table-department-overdue">Saúde<\/th>/);
   assert.equal((supplierA.match(/<td class="table-department-overdue">/g) || []).length, 3);
   assert.doesNotMatch(supplierB, /table-department-overdue/);
@@ -376,7 +376,7 @@ test("prazo inválido não é apresentado como em dia nem como atrasado", async 
     itens: [{ descricao: "Produto", quantidade: 1, valor_unitario: 5 }]
   }] });
   const html = get("tableResults").innerHTML;
-  assert.match(html, /class="deadline-pill">Prazo de entrega: Data inválida/);
+  assert.match(html, /class="deadline-pill" aria-label="Prazo de entrega: Data inválida">Data inválida/);
   assert.doesNotMatch(html, /table-department-overdue|deadline-pill (?:overdue|on-time)/);
 });
 

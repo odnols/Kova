@@ -79,7 +79,7 @@ Em **Tabela**, solicitadores e compradores podem consultar pedidos pendentes ou 
 
 Na tabela, pedidos em aberto exibem o prazo de entrega sob a AF/OS. Quando há atraso, o prazo e a coluna do departamento no respectivo fornecedor são destacados em vermelho; o destaque acompanha os filtros selecionados.
 
-Em **Exibição**, o modo **Editável** separa os itens por fornecedor e permite a liberação dos pedidos. **Condensado** reúne os itens em uma única tabela, em ordem alfabética de lote e item, com os totais por departamento e sem ações ou links de AF/OS. O destaque de atraso no modo condensado considera os pedidos filtrados de todos os fornecedores.
+Em **Exibição**, o modo **Editável** separa os itens por fornecedor e permite a liberação dos pedidos. **Condensado** reúne os itens em uma única tabela, em ordem alfabética de lote e item, com os totais por departamento e sem ações, links de AF/OS ou destaques de atraso.
 
 No modo **Editável**, ao deslocar horizontalmente uma tabela, as demais acompanham até o limite de rolagem de cada uma.
 
