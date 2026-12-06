@@ -53,6 +53,25 @@
     format();
     input.addEventListener("blur", format);
   };
+  const bindDescriptionTooltip = (container, detail) => {
+    const hide = () => { detail.hidden = true; };
+    const show = (button) => {
+      const bounds = button.getBoundingClientRect();
+      detail.textContent = button.dataset.description;
+      detail.hidden = false;
+      detail.style.left = `${Math.max(8, Math.min(bounds.left, window.innerWidth - detail.offsetWidth - 8))}px`;
+      detail.style.top = `${Math.max(8, Math.min(bounds.bottom + 8, window.innerHeight - detail.offsetHeight - 8))}px`;
+    };
+    for (const [eventName, handler] of [
+      ["pointerover", show], ["pointerout", hide], ["focusin", show], ["focusout", hide]
+    ]) {
+      container.addEventListener(eventName, (event) => {
+        const button = event.target.closest("button[data-description]");
+        if (button) handler(button);
+      });
+    }
+    return hide;
+  };
   const bindDesdobroFields = (primary, additional, addButton) => {
     const inputs = () => [primary, ...additional.querySelectorAll("input")];
     const add = (value = "") => {
@@ -345,5 +364,5 @@
       method: "PATCH", auth: true, body: JSON.stringify(updateData)
     }));
   };
-  window.OrderData = Object.freeze({ money, estimateDeadline, bindUnitPriceInput, bindDesdobroFields, formatDate, normalizeOrder, loadOrders, saveOrder, setStatus, orderLabel, orderIdentifier, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, supplierContactSummary, generateShareCode });
+  window.OrderData = Object.freeze({ money, estimateDeadline, bindUnitPriceInput, bindDescriptionTooltip, bindDesdobroFields, formatDate, normalizeOrder, loadOrders, saveOrder, setStatus, orderLabel, orderIdentifier, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, supplierContactSummary, generateShareCode });
 })();

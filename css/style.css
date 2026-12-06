@@ -691,7 +691,6 @@ body {
     font-size: 11px
 }
 
-.supplier-order-meta>span.deadline-pill,
 .supplier-order-meta>span.deadline-pill strong {
     color: inherit
 }
@@ -723,7 +722,6 @@ body {
     display: block;
     flex: 1 1 0;
     min-width: 0;
-    max-width: 30ch;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap
@@ -733,14 +731,27 @@ body {
     flex: none
 }
 
-.supplier-items td:not(:first-child) .tender-item-value {
-    justify-content: center;
-    white-space: nowrap
+.items-table.supplier-items th:first-child,
+.items-table.supplier-items td:first-child {
+    text-align: center
 }
 
-.order-item-description {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere
+.supplier-items th:nth-child(3),
+.supplier-items td:nth-child(3) {
+    text-align: left
+}
+
+.supplier-items th:nth-child(3) {
+    width: 26%
+}
+
+.supplier-items th:nth-child(5) {
+    width: 90px
+}
+
+.supplier-items td:not(:nth-child(3)) .tender-item-value {
+    justify-content: center;
+    white-space: nowrap
 }
 
 .supplier-card-totals {
@@ -779,12 +790,12 @@ body {
 
 .deadline-pill {
     display: inline-block;
-    padding: 5px 9px;
-    border-radius: 99px;
-    background: #eef1f5;
-    color: #647187;
-    font-size: 11px;
-    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 12px;
+    background: #edf1f5;
+    color: #46546a;
+    font-size: 12px;
+    font-weight: 600;
     white-space: nowrap
 }
 
@@ -799,7 +810,7 @@ body {
 }
 
 .deadline-pill.overdue {
-    background: #c03939;
+    background: #a32d3b;
     color: #fff
 }
 
@@ -1389,6 +1400,10 @@ input {
 #deliveryItems input,
 #deliveryItems button {
     margin: 4px
+}
+
+#deliveryItems input[data-codigo] {
+    margin: 0
 }
 
 .department-form {
@@ -2362,21 +2377,6 @@ input {
 
 .share-code:hover {
     text-decoration: underline
-}
-
-.deadline-pill {
-    display: inline-block;
-    padding: 4px 10px;
-    border-radius: 12px;
-    font-size: 12px;
-    font-weight: 600;
-    background-color: #c3fccf;
-    color: #0a3622
-}
-
-.deadline-pill.overdue {
-    background-color: #ffecec;
-    color: #82071e
 }
 
 .delivery-map-canvas {
@@ -3463,6 +3463,12 @@ input {
   text-decoration: none;
 }
 
+.order-number .table-document-link,
+.supplier-card-head .table-document-link {
+  font-size: 13px;
+  letter-spacing: normal;
+}
+
 .table-document-link:hover {
   background: #d3e2ff;
   text-decoration: underline;
@@ -3486,26 +3492,6 @@ input {
 .table-order-entry .deadline-pill {
   display: block;
   margin-top: 4px;
-}
-
-.table-order-entry .deadline-pill.overdue {
-  background: #a32d3b;
-  color: #fff;
-}
-
-.table-order-entry .deadline-pill:not(.on-time):not(.overdue) {
-  background: #edf1f5;
-  color: #46546a;
-}
-
-[data-theme="dark"] .table-order-entry .deadline-pill.overdue {
-  background: #8f343d;
-  color: #ffe0e3;
-}
-
-[data-theme="dark"] .table-order-entry .deadline-pill:not(.on-time):not(.overdue) {
-  background: #354765;
-  color: #bdcbe0;
 }
 
 .table-department-quantities {

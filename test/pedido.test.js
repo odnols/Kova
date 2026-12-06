@@ -12,6 +12,7 @@ class Element {
     this.children = [];
     this.listeners = {};
     this.dataset = {};
+    this.style = {};
     this.value = "";
     this.textContent = "";
     this.validity = { valid: true };
@@ -37,7 +38,7 @@ class Element {
   }
 }
 
-async function setup(orderOverrides = {}, role = "comprador") {
+async function setup(orderOverrides = {}, role = "comprador", { deliveryResponse } = {}) {
   const elements = new Map();
   const events = {};
   const calls = [];
@@ -52,7 +53,7 @@ async function setup(orderOverrides = {}, role = "comprador") {
   };
   const html = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
   for (const match of html.matchAll(/\bid="([^"]+)"/g)) document.getElementById(match[1]);
-  const orderDataWindow = {};
+  const orderDataWindow = { innerWidth: 800, innerHeight: 600 };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), { window: orderDataWindow, document });
   const window = {
     addEventListener(type, callback) { (events[type] ||= []).push(callback); },
@@ -61,6 +62,7 @@ async function setup(orderOverrides = {}, role = "comprador") {
     DeliveryMap: { render() {} },
     OrderData: {
       bindUnitPriceInput: orderDataWindow.OrderData.bindUnitPriceInput,
+      bindDescriptionTooltip: orderDataWindow.OrderData.bindDescriptionTooltip,
       bindDesdobroFields: orderDataWindow.OrderData.bindDesdobroFields,
       loadOrders: async () => [order], orderLabel: (value) => value.id, orderIdentifier: (value) => value.id,
       matchesOrderIdentifier: (value, id) => value.id === id, formatDate: (value) => value, money: String,
@@ -74,7 +76,7 @@ async function setup(orderOverrides = {}, role = "comprador") {
         if (url.endsWith("/documents")) return [];
         if (url.endsWith("/cancellation-attachments") || url.endsWith("/invoices")) return [];
         if (url.endsWith("/follow")) return { following: false };
-        if (url.endsWith("/delivery")) { calls.push(JSON.parse(options.body)); return order; }
+        if (url.endsWith("/delivery")) { calls.push(JSON.parse(options.body)); return deliveryResponse || order; }
         if (url.endsWith("/formalizations")) { calls.push(JSON.parse(options.body)); return { id: "PED-000002" }; }
         throw new Error(`Rota inesperada: ${url}`);
       }
@@ -112,6 +114,19 @@ test("detalhes indicam ausência de desdobro em pedido antigo", async () => {
   assert.equal(elements.get("orderDesdobros").textContent, "Desdobro: não informado");
 });
 
+test("prazo nos detalhes distingue pedidos em dia, atrasados e sem data", async () => {
+  const scenarios = [
+    [{ status: "em aberto", data_entrega: "2099-01-01" }, "deadline-pill on-time"],
+    [{ status: "em aberto", data_entrega: "2000-01-01" }, "deadline-pill overdue"],
+    [{ status: "concluido", data_entrega: "2000-01-01" }, "deadline-pill"],
+    [{ status: "em aberto", data_entrega: "" }, "deadline-pill"]
+  ];
+  for (const [order, expected] of scenarios) {
+    const { elements } = await setup(order);
+    assert.equal(elements.get("orderDescription").children[4].className, expected);
+  }
+});
+
 test("mapa mostra o endereço cadastrado mesmo quando não é possível carregar o mapa", () => {
   const window = {};
   const document = { createElement: () => new Element() };
@@ -146,8 +161,8 @@ test("entrega e cancelamento usam quantidades inteiras sem enviar o campo de can
     { codigo: 1, descricao: "Papel", quantidade: 5, quantidade_entregue: 2, valor_unitario: 3 }
   ] }, "fornecedor");
   const row = elements.get("deliveryItems").children[0];
-  const delivered = row.children[2].children[0];
-  const [type, amount] = row.children[3].children;
+  const delivered = row.children[4].children[0];
+  const [type, amount] = row.children[5].children;
   assert.equal(delivered.step, "1");
   assert.equal(amount.step, "1");
   assert.equal(amount.disabled, true);
@@ -161,6 +176,60 @@ test("entrega e cancelamento usam quantidades inteiras sem enviar o campo de can
   type.value = "total";
   type.listeners.change();
   assert.equal(amount.disabled, true);
+});
+
+test("entregas mostram lote, item e descrição com dica acessível, inclusive após atualização", async () => {
+  const item = { codigo: 1, catalogItemId: "c1", lot: 2, number: 12, descricao: "Papel", fullDescription: "Papel completo",
+    quantidade: 5, quantidade_entregue: 2, valor_unitario: 3 };
+  const { fullDescription, ...savedItem } = item;
+  const { elements } = await setup({ status: "em aberto", itens: [item] }, "fornecedor", {
+    deliveryResponse: { id: "PED-000001", origem: "dispensa", status: "em aberto", versao: 2, data_entrega: "2099-01-01",
+      desdobros: [17], descricao: "Pedido", comentarios: [], itens: [savedItem] }
+  });
+  let row = elements.get("deliveryItems").children[0];
+  assert.equal(row.children[0].children[0].textContent, "2");
+  assert.equal(row.children[1].children[0].textContent, "12");
+  assert.equal(row.children[2].children[0].children[0].textContent, "Papel");
+  const button = row.children[2].children[0].children[1];
+  assert.equal(button["aria-describedby"], "deliveryItemDescription");
+  button.getBoundingClientRect = () => ({ left: 20, bottom: 40 });
+  button.closest = () => button;
+  const detail = elements.get("deliveryItemDescription");
+  detail.offsetWidth = 200;
+  detail.offsetHeight = 100;
+  const list = elements.get("deliveryItems");
+  list.listeners.pointerover({ target: button });
+  assert.equal(detail.hidden, false);
+  assert.equal(detail.textContent, fullDescription);
+  list.listeners.pointerout({ target: button });
+  assert.equal(detail.hidden, true);
+  list.listeners.focusin({ target: button });
+  assert.equal(detail.hidden, false);
+  list.listeners.focusout({ target: button });
+  assert.equal(detail.hidden, true);
+  const form = elements.get("deliveryForm");
+  await form.listeners.submit({ preventDefault() {}, currentTarget: form });
+  row = elements.get("deliveryItems").children[0];
+  assert.equal(row.children[2].children[0].children[1].dataset.description, fullDescription);
+
+  const page = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
+  assert.match(page, /<th>Lote<\/th><th>Item<\/th><th>Descrição do item<\/th><th>Qtd\. total<\/th><th>Qtd\. entregue<\/th>/);
+  assert.match(page, /id="deliveryItemDescription" class="requested-item-detail" role="tooltip" hidden/);
+});
+
+test("entregas aceitam lote e item antigos e indicam valores ausentes", async () => {
+  const base = { descricao: "<Produto>", quantidade: 1, quantidade_entregue: 0, valor_unitario: 1 };
+  const { elements } = await setup({ status: "em aberto", itens: [
+    { ...base, codigo: 1, lote: 3, numero: 4 },
+    { ...base, codigo: 2 }
+  ] }, "fornecedor");
+  const [legacy, missing] = elements.get("deliveryItems").children;
+  assert.equal(legacy.children[0].children[0].textContent, "3");
+  assert.equal(legacy.children[1].children[0].textContent, "4");
+  assert.equal(missing.children[0].children[0].textContent, "—");
+  assert.equal(missing.children[1].children[0].textContent, "—");
+  assert.equal(missing.children[2].children[0].children[0].textContent, "<Produto>");
+  assert.equal(missing.children[2].children[0].children[1].dataset.description, "<Produto>");
 });
 
 test("formalização pesquisa fornecedor sem acentos e exige selecionar um resultado", async () => {

@@ -39,7 +39,9 @@ Em **Cadastros**, compradores e administradores gerenciam os departamentos, cada
 
 Na página inicial, pesquise pregões por nome ou número e use **Ver itens** para consultar todos os itens por fornecedor, incluindo quantidades licitadas, preços e itens desertos. O número do pregão aparece abaixo do título quando informado. O ícone **(i)** entre descrição e unidade mostra a descrição completa ao passar o mouse; o total da ATA aparece abaixo dos itens de cada fornecedor. **Iniciar pedido** abre a criação com o pregão selecionado quando ele estiver disponível para a conta; escolha o departamento e os itens autorizados. Pregões expirados, incompletos ou sem itens autorizados não permitem iniciar pedidos. Publique a API atualizada junto com o site.
 
-Na consulta de pedidos agrupados por fornecedor, use **(i)** para abrir a descrição completa dos itens vinculados ao catálogo. Em pedidos antigos sem vínculo ou descrição completa cadastrada, é mostrado o texto salvo no pedido. Publique a API atualizada antes do site.
+Na consulta de pedidos, a pílula da AF/OS identificada abre seus detalhes, que exigem login. Na exibição agrupada por fornecedor, cada item exibe seu lote e número quando disponíveis. Passe o mouse ou foque **(i)** para ver a descrição completa dos itens vinculados ao catálogo. Em pedidos antigos sem vínculo ou descrição completa cadastrada, é mostrado o texto salvo no pedido. Publique a API atualizada antes do site.
+
+Na atualização das quantidades entregues, fornecedores também podem consultar lote, item e descrição completa pelo ícone **(i)**.
 
 A pesquisa em **Cadastros** reúne resultados em blocos, incluindo locais de entrega e solicitações de cadastro pendentes. Use **Editar** no resultado para abrir o registro correspondente; solicitações pendentes têm a ação **Analisar**.
 

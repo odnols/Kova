@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const { loadOrders, request, setStatus, orderLabel, orderIdentifier, matchesOrderIdentifier, formatDate } = window.OrderData;
+  const { loadOrders, request, setStatus, orderLabel, orderIdentifier, matchesOrderIdentifier, formatDate, bindDescriptionTooltip } = window.OrderData;
   const requestedId = new URLSearchParams(location.search).get("id");
   const role = sessionStorage.getItem("kova_role");
   let order;
@@ -12,6 +12,8 @@
   let following = false;
   let followSequence = 0;
   let deliveryMapKey = "";
+  let catalogDescriptions = new Map();
+  const hideDeliveryDescription = bindDescriptionTooltip($("deliveryItems"), $("deliveryItemDescription"));
   const desdobroFields = window.OrderData.bindDesdobroFields(
     $("formalizationDesdobro"), $("formalizationAdditionalDesdobros"), $("formalizationAddDesdobro"));
   const path = () => `/api/orders/${encodeURIComponent(order.id)}`;
@@ -47,6 +49,7 @@
     $("statusDocumentNumber").required = needed;
   };
   const render = () => {
+    hideDeliveryDescription();
     if (Object.hasOwn(order, "deliveryLocation")) {
       const mapKey = JSON.stringify(order.deliveryLocation);
       if (deliveryMapKey !== mapKey) {
@@ -78,9 +81,12 @@
       const now = new Date();
       return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     };
-    const isOverdue = order.status === "em aberto" && order.data_entrega && order.data_entrega < localDate();
+    const deadline = formatDate(order.data_entrega);
+    const hasDeadline = order.data_entrega && deadline !== "Data inválida";
+    const isOverdue = order.status === "em aberto" && hasDeadline && order.data_entrega < localDate();
+    const isOnTime = hasDeadline && order.data_entrega >= localDate();
     
-    const descriptionParts = [order.descricao, order.origem === "dispensa" ? "Dispensa de licitação" : order.fornecedor, formatDate(order.data_entrega)];
+    const descriptionParts = [order.descricao, order.origem === "dispensa" ? "Dispensa de licitação" : order.fornecedor, deadline];
     $("orderDescription").replaceChildren();
     descriptionParts.forEach((value, index) => {
       if (index) {
@@ -90,7 +96,7 @@
       }
       const part = document.createElement("span");
       part.textContent = value || "";
-      if (index === 2) part.className = `deadline-pill${isOverdue ? " overdue" : ""}`;
+      if (index === 2) part.className = `deadline-pill${isOverdue ? " overdue" : isOnTime ? " on-time" : ""}`;
       $("orderDescription").appendChild(part);
     });
     $("orderDepartment").textContent = order.departmentName ? `Departamento: ${order.departmentName}` : "";
@@ -111,10 +117,30 @@
       items.replaceChildren();
       order.itens.forEach((item) => {
         const row = document.createElement("tr");
+        const valueCell = (value) => {
+          const cell = document.createElement("td");
+          const field = document.createElement("span");
+          field.className = "tender-item-value";
+          field.textContent = value == null || value === "" ? "—" : String(value);
+          cell.appendChild(field);
+          return cell;
+        };
         const description = document.createElement("td");
-        description.textContent = item.descricao;
-        const total = document.createElement("td");
-        total.textContent = `${item.quantidade}${item.quantidade_cancelada ? ` (cancelado: ${item.quantidade_cancelada})` : ""}`;
+        const summary = document.createElement("div");
+        summary.className = "supplier-item-description";
+        const name = document.createElement("span");
+        name.className = "tender-item-value";
+        name.textContent = item.descricao;
+        const info = document.createElement("button");
+        info.type = "button";
+        info.className = "tender-description-info";
+        info.dataset.description = item.fullDescription || catalogDescriptions.get(item.catalogItemId) || item.descricao;
+        info.setAttribute("aria-label", `Descrição completa de ${item.descricao}`);
+        info.setAttribute("aria-describedby", "deliveryItemDescription");
+        info.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>';
+        summary.append(name, info);
+        description.appendChild(summary);
+        const total = valueCell(`${item.quantidade}${item.quantidade_cancelada ? ` (cancelado: ${item.quantidade_cancelada})` : ""}`);
         const quantity = document.createElement("td");
         const input = document.createElement("input");
         input.type = "number";
@@ -173,7 +199,7 @@
         } else {
           cancel.textContent = pending ? "Solicitação pendente" : "Sem quantidade disponível";
         }
-        row.append(description, total, quantity, cancel);
+        row.append(valueCell(item.lot ?? item.lote), valueCell(item.number ?? item.numero), description, total, quantity, cancel);
         items.appendChild(row);
       });
     }
@@ -447,6 +473,8 @@
     const orders = await loadOrders();
     order = orders.find((candidate) => matchesOrderIdentifier(candidate, requestedId));
     if (!order) throw new Error("Pedido não encontrado ou acesso não autorizado.");
+    catalogDescriptions = new Map(order.itens.filter((item) => item.catalogItemId && item.fullDescription)
+      .map((item) => [item.catalogItemId, item.fullDescription]));
     const isExemption = order.origem === "dispensa";
     const isGroup = Boolean(order.pedidoPai);
     $("exemptionSection").classList.toggle("hidden", !isExemption);

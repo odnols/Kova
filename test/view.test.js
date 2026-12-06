@@ -6,6 +6,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
+const orderDataWindow = { innerWidth: 800, innerHeight: 600 };
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), { window: orderDataWindow });
+
 const order = { id: "PED-1", departmentId: "d1", descricao: "Pedido", fornecedor: "Loja",
   codigo_fornecedor: "a".repeat(16), status: "em aberto", itens: [], total: 0, valor_entregue: 0, valor_aberto: 0 };
 
@@ -19,17 +22,16 @@ async function setup({ code = "", tenderId = "", error = null, orders: loadedOrd
   }));
   const document = { getElementById(id) {
     if (!elements.has(id)) elements.set(id, {
-      value: "", innerHTML: "", textContent: "", classList: { add() {}, remove() {} },
+      value: "", innerHTML: "", textContent: "", style: {}, offsetWidth: 200, offsetHeight: 100, classList: { add() {}, remove() {} },
       listeners: {},
       addEventListener(type, callback) { this.listeners[type] = callback; },
       querySelectorAll(selector) { return selector === ".pill-btn.auth-only" ? buttons.filter((button) => button.authOnly) : buttons; }
     });
     return elements.get(id);
   } };
-  document.getElementById("itemDescriptionDialog");
-  document.getElementById("itemDescriptionText");
   const window = {
-    OrderData: { money: String, formatDate: String, orderLabel: (item) => item.id, orderIdentifier: (item) => item.id,
+    OrderData: { money: String, formatDate: String, orderLabel: orderDataWindow.OrderData.orderLabel, orderIdentifier: orderDataWindow.OrderData.orderIdentifier,
+      bindDescriptionTooltip: orderDataWindow.OrderData.bindDescriptionTooltip,
       supplierKey: (name) => String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR"),
       loadOrders: async () => { if (error) throw new Error(error); return loadedOrders || [order]; } },
     DepartmentData: { load: async () => [{ id: "d1", color: "#123456" }] }
@@ -102,19 +104,52 @@ test("cartão apresenta itens com campos contornados e descrição completa aces
     quantidade_entregue: 1, valor_total: 20, valor_entregue: 10, valor_aberto: 10 };
   const elements = await setup({ code: "a".repeat(16), orders: [{ ...order, itens: [item] }] });
   const html = elements.get("ordersList").innerHTML;
-  assert.equal((html.match(/class="tender-item-value"/g) || []).length, 6);
+  assert.equal((html.match(/class="tender-item-value"/g) || []).length, 8);
   assert.match(html, /data-description="Descrição completa &lt;teste&gt;"/);
+  assert.match(html, /aria-describedby="itemDescription"/);
   assert.match(html, /Nome &quot;comprido&quot;/);
-  let opened = false;
-  elements.get("itemDescriptionDialog").showModal = () => { opened = true; };
-  elements.get("ordersList").listeners.click({ target: { closest: () => ({
-    dataset: { action: "item-description", description: item.fullDescription }
-  }) } });
-  assert.equal(opened, true);
-  assert.equal(elements.get("itemDescriptionText").textContent, item.fullDescription);
+  const button = {
+    dataset: { description: item.fullDescription },
+    getBoundingClientRect: () => ({ left: 790, bottom: 590 }),
+    closest: () => button
+  };
+  const list = elements.get("ordersList");
+  const detail = elements.get("itemDescription");
+  list.listeners.pointerover({ target: button });
+  assert.equal(detail.hidden, false);
+  assert.equal(detail.textContent, item.fullDescription);
+  assert.equal(detail.style.left, "592px");
+  assert.equal(detail.style.top, "492px");
+  list.listeners.pointerout({ target: button });
+  assert.equal(detail.hidden, true);
+  list.listeners.focusin({ target: button });
+  assert.equal(detail.hidden, false);
+  list.listeners.focusout({ target: button });
+  assert.equal(detail.hidden, true);
+  list.listeners.focusin({ target: button });
+  elements.get("searchInput").listeners.input();
+  assert.equal(detail.hidden, true);
+
+  const page = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedidos.html"), "utf8");
+  assert.match(page, /id="itemDescription" class="requested-item-detail" role="tooltip" hidden/);
+  assert.doesNotMatch(page, /itemDescriptionDialog/);
 
   const legacy = await setup({ code: "a".repeat(16), orders: [{ ...order, itens: [{ ...item, fullDescription: "" }] }] });
   assert.match(legacy.get("ordersList").innerHTML, /data-description="Nome &quot;comprido&quot;/);
+});
+
+test("cartões exibem lote e item antes da descrição, inclusive dados antigos", async () => {
+  const base = { descricao: "Produto", quantidade: 1, quantidade_entregue: 0, valor_total: 5, valor_entregue: 0, valor_aberto: 5 };
+  const elements = await setup({ code: "a".repeat(16), authenticated: false, role: "", orders: [{ ...order, itens: [
+    { ...base, lot: 2, number: 12 },
+    { ...base, lote: "3", numero: "<4>" },
+    { ...base, lot: "", number: null }
+  ] }] });
+  const html = elements.get("ordersList").innerHTML;
+  assert.match(html, /<th>Lote<\/th><th>Item<\/th><th>Descrição do item<\/th><th>Qtd\. total<\/th>/);
+  assert.match(html, /<td><span class="tender-item-value">2<\/span><\/td>\s*<td><span class="tender-item-value">12<\/span><\/td>\s*<td><div class="supplier-item-description"><span class="tender-item-value">Produto<\/span>/);
+  assert.match(html, /<span class="tender-item-value">3<\/span><\/td>\s*<td><span class="tender-item-value">&lt;4&gt;<\/span><\/td>/);
+  assert.match(html, /<span class="tender-item-value">—<\/span><\/td>\s*<td><span class="tender-item-value">—<\/span><\/td>/);
 });
 
 test("consulta oferece liberação apenas para pedidos pendentes sem botões de status redundantes", async () => {
@@ -177,21 +212,35 @@ test("filtro atrasado mostra somente pedidos em aberto vencidos e mantém o cont
 
 test("consulta formata AF, oculta relações entre pedidos e colore o prazo", async () => {
   const identified = {
-    ...order, id: "PED-8", identificado: true, tipo_documento: "AF", AF: "830", data: "2026-01-15",
+    ...order, id: "PED-8", identificado: true, tipo_documento: "AF", AF: "00830", codigo_documento: "AF830.2026", data: "2026-01-15",
     data_entrega: "2099-12-31", pedidoPaiId: "PED-000001"
   };
   const elements = await setup({ orders: [identified] });
   const html = elements.get("ordersList").innerHTML;
 
-  assert.match(html, />26 AF 830<\/div>/);
+  const link = /<a class="table-document-link" href="pedido\.html\?id=2026-AF-830" aria-label="Abrir AF 830 de 2026"><span aria-hidden="true">🔗<\/span> AF 830<\/a>/;
+  assert.match(html, link);
   assert.doesNotMatch(html, /Sub-pedido|Pedido pai/);
   assert.match(html, /class="deadline-pill on-time">Prazo de entrega:/);
 
   const supplier = await setup({ code: "a".repeat(16), orders: [identified] });
   const supplierHtml = supplier.get("ordersList").innerHTML;
-  assert.match(supplierHtml, /26 AF 830/);
+  assert.match(supplierHtml, link);
   assert.doesNotMatch(supplierHtml, /Sub-pedido|Pedido pai/);
   assert.match(supplierHtml, /class="deadline-pill on-time">Prazo de entrega:/);
+  const publicView = await setup({ code: "a".repeat(16), role: "", authenticated: false, orders: [identified] });
+  assert.match(publicView.get("ordersList").innerHTML, link);
+});
+
+test("consulta destaca OS identificada e mantém identificação comum para pedido não liberado", async () => {
+  const os = { ...order, id: "PED-9", identificado: true, tipo_documento: "OS", AF: "0042",
+    codigo_documento: "OS42.2026", data: "2026-01-15" };
+  const pending = { ...order, id: "PED-10", status: "pendente", tipo_documento: "AF", AF: "99" };
+  const elements = await setup({ orders: [os, pending] });
+  const html = elements.get("ordersList").innerHTML;
+  assert.match(html, /href="pedido\.html\?id=2026-OS-42" aria-label="Abrir OS 42 de 2026"><span aria-hidden="true">🔗<\/span> OS 42<\/a>/);
+  assert.match(html, /<div class="order-number">PED-10<\/div>/);
+  assert.doesNotMatch(html, /class="table-document-link"[^>]*>[^<]*AF 99/);
 });
 
 test("filtro de status não oferece opções de aprovação ou formalização de dispensa", () => {

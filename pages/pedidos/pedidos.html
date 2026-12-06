@@ -120,13 +120,7 @@
     <div class="dialog-actions"><button id="downloadJsonBtn" class="btn btn-primary" type="button">Exportar
         JSON</button></div>
   </dialog>
-  <dialog id="itemDescriptionDialog" class="dialog" aria-labelledby="itemDescriptionTitle">
-    <div class="dialog-head">
-      <h2 id="itemDescriptionTitle">Descrição completa do item</h2>
-      <button type="button" class="icon-btn" id="closeItemDescription" aria-label="Fechar descrição">×</button>
-    </div>
-    <p id="itemDescriptionText" class="order-item-description"></p>
-  </dialog>
+  <div id="itemDescription" class="requested-item-detail" role="tooltip" hidden></div>
   <div id="toast" class="toast" role="status"></div>
   <script src="../../config/config.js"></script>
   <script src="../../js/order-data.js"></script>

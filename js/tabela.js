@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const { loadOrders, request, setStatus, orderIdentifier, money, estimateDeadline, formatDate } = window.OrderData;
+  const { loadOrders, request, setStatus, orderIdentifier, money, estimateDeadline, formatDate, bindDescriptionTooltip } = window.OrderData;
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g,
     (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   const formatQuantity = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 }).format;
@@ -112,7 +112,7 @@
       <button type="submit" class="btn btn-secondary btn-small" aria-label="Confirmar AF/OS do pedido ${label}" title="Confirmar AF/OS">✅</button></div><span class="error table-release-error" role="alert"></span></form>`;
   };
   const renderTable = () => {
-    $("tableDescription").hidden = true;
+    hideDescription();
     renderFilters();
     $("tableTenderTitle").textContent = selectedTender ? tenderName(selectedTender) : "Nenhum pregão disponível";
     const filtered = orders.filter((order) => active(order) && order.tenderId === selectedTender && matchesStatus(order));
@@ -234,30 +234,7 @@
       if (target.scrollLeft !== previous) synchronizedScrollPositions.set(target, target.scrollLeft);
     });
   }, true);
-  const showDescription = (button) => {
-    const detail = $("tableDescription");
-    const bounds = button.getBoundingClientRect();
-    detail.textContent = button.dataset.description;
-    detail.hidden = false;
-    const width = detail.offsetWidth;
-    const height = detail.offsetHeight;
-    detail.style.left = `${Math.max(8, Math.min(bounds.left, window.innerWidth - width - 8))}px`;
-    detail.style.top = `${Math.max(8, Math.min(bounds.bottom + 8, window.innerHeight - height - 8))}px`;
-  };
-  $("tableResults").addEventListener("pointerover", (event) => {
-    const button = event.target.closest("button[data-description]");
-    if (button) showDescription(button);
-  });
-  $("tableResults").addEventListener("pointerout", (event) => {
-    if (event.target.closest("button[data-description]")) $("tableDescription").hidden = true;
-  });
-  $("tableResults").addEventListener("focusin", (event) => {
-    const button = event.target.closest("button[data-description]");
-    if (button) showDescription(button);
-  });
-  $("tableResults").addEventListener("focusout", (event) => {
-    if (event.target.closest("button[data-description]")) $("tableDescription").hidden = true;
-  });
+  const hideDescription = bindDescriptionTooltip($("tableResults"), $("tableDescription"));
   $("tableResults").addEventListener("submit", async (event) => {
     const form = event.target.closest("form.table-release");
     if (!form) return;

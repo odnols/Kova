@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const orderDataWindow = {};
+const orderDataWindow = { innerWidth: 800, innerHeight: 600 };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), { window: orderDataWindow });
 
 class Element {
@@ -69,6 +69,7 @@ async function setup({ userRole = "comprador", token = "token", error = "", rele
   const window = {
     addEventListener(name, callback) { events[name] = callback; },
     OrderData: {
+      bindDescriptionTooltip: orderDataWindow.OrderData.bindDescriptionTooltip,
       money: (value) => `R$ ${value.toFixed(2)}`,
       formatDate: orderDataWindow.OrderData.formatDate,
       orderIdentifier: (order) => order.identificado && order.tipo_documento && order.AF && order.codigo_documento

@@ -69,8 +69,8 @@
             <p class="muted small">Informe o total já entregue em cada item. As alterações ficam registradas nos comentários.</p>
             <form id="deliveryForm">
               <div class="table-scroll">
-                <table class="items-table">
-                  <thead><tr><th>Item</th><th>Quantidade total</th><th>Quantidade entregue</th><th>Solicitar cancelamento</th></tr></thead>
+                <table class="items-table supplier-items">
+                  <thead><tr><th>Lote</th><th>Item</th><th>Descrição do item</th><th>Qtd. total</th><th>Qtd. entregue</th><th>Solicitar cancelamento</th></tr></thead>
                   <tbody id="deliveryItems"></tbody>
                 </table>
               </div>
@@ -161,6 +161,7 @@
           <div class="dialog-actions"><button class="btn btn-primary" type="submit">Enviar mensagem</button></div>
         </form>
       </dialog>
+  <div id="deliveryItemDescription" class="requested-item-detail" role="tooltip" hidden></div>
   <script src="../../config/config.js"></script>
   <script src="../../js/order-data.js"></script>
   <script src="../../js/department-data.js"></script>

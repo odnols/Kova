@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const { money, formatDate, loadOrders, setStatus, orderLabel, orderIdentifier, formatTaxDocument, supplierKey } = window.OrderData;
+  const { money, formatDate, loadOrders, setStatus, orderLabel, orderIdentifier, formatTaxDocument, supplierKey, bindDescriptionTooltip } = window.OrderData;
   let orders = [];
   let currentOrder = null;
   let pendingStatus = null;
@@ -14,6 +14,7 @@
   let currentStatusFilter = "";
 
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+  const formatItemIndex = (value) => escapeHtml(value === "" ? "—" : value ?? "—");
   const statusName = (status) => ({ concluido: "Finalizado", pendente: "Pendente", aprovado: "Aprovado",
     indeferido: "Indeferido", formalizado: "Formalizado", "em aberto": "Em aberto" })[status] || status;
   const localDate = () => {
@@ -24,6 +25,13 @@
   const displayOrderLabel = (order) => order.identificado && order.tipo_documento && order.AF && /^\d{4}/.test(order.data)
     ? `${order.data.slice(2, 4)} ${order.tipo_documento} ${order.AF.replace(/^0+(?=\d)/, "")}`
     : orderLabel(order);
+  const renderOrderLabel = (order) => {
+    const identifier = orderIdentifier(order);
+    const document = /^(\d{4})-(AF|OS)-(\d+)$/.exec(identifier);
+    if (!document) return escapeHtml(displayOrderLabel(order));
+    const label = `${document[2]} ${document[3]}`;
+    return `<a class="table-document-link" href="pedido.html?id=${encodeURIComponent(identifier)}" aria-label="Abrir ${escapeHtml(label)} de ${document[1]}"><span aria-hidden="true">🔗</span> ${escapeHtml(label)}</a>`;
+  };
   const deadlineClass = (order) => isOverdue(order) ? " overdue" :
     order.data_entrega >= localDate() ? " on-time" : "";
   const toast = (message) => {
@@ -137,7 +145,7 @@
       const colorStyle = deptColor ? `style="border-left: ${overdue ? 8 : 4}px solid ${escapeHtml(deptColor)}"` : "";
       return `
       <article class="order-row${overdue ? " overdue" : ""}" ${colorStyle}>
-        <div><div class="order-number">${escapeHtml(displayOrderLabel(order))}</div><div class="order-meta">Emissão: ${escapeHtml(formatDate(order.data))}</div></div>
+        <div><div class="order-number">${renderOrderLabel(order)}</div><div class="order-meta">Emissão: ${escapeHtml(formatDate(order.data))}</div></div>
         <div>
           <div class="order-description">${escapeHtml(order.descricao)}</div>
           <div class="order-meta">${order.origem === "dispensa" ? "Dispensa de licitação · valor estimado" : `Fornecedor: ${escapeHtml(order.fornecedor)}`}${!order.identificado && order.AF ? ` · ${escapeHtml(order.tipo_documento || "AF/OS")}: ${escapeHtml(order.AF)}` : ""}</div>
@@ -177,7 +185,7 @@
       return `
             <article class="supplier-card${overdue ? " overdue" : ""}">
               <div class="supplier-card-head">
-                <div><p class="eyebrow">${escapeHtml(displayOrderLabel(order))} · Emissão: ${escapeHtml(formatDate(order.data))}</p><h3>${escapeHtml(order.descricao)}</h3></div>
+                <div><p class="eyebrow">${renderOrderLabel(order)} · Emissão: ${escapeHtml(formatDate(order.data))}</p><h3>${escapeHtml(order.descricao)}</h3></div>
                 <div class="supplier-card-badges"><span class="status-pill ${order.status === "concluido" ? "concluido" : ""}">${statusName(order.status)}</span></div>
               </div>
               <div class="supplier-order-meta">
@@ -187,9 +195,11 @@
               </div>
               <div class="table-scroll">
                 <table class="items-table supplier-items">
-                  <thead><tr><th>Item</th><th>Qtd. total</th><th>Qtd. entregue</th><th>Valor total</th><th>Entregue</th><th>Em aberto</th></tr></thead>
+                  <thead><tr><th>Lote</th><th>Item</th><th>Descrição do item</th><th>Qtd. total</th><th>Qtd. entregue</th><th>Valor total</th><th>Entregue</th><th>Em aberto</th></tr></thead>
                   <tbody>${displayItems.map((item) => `<tr>
-                    <td><div class="supplier-item-description"><span class="tender-item-value">${escapeHtml(item.descricao)}</span><button type="button" class="tender-description-info" data-action="item-description" data-description="${escapeHtml(item.fullDescription || item.descricao)}" aria-label="Ver descrição completa de ${escapeHtml(item.descricao)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg></button></div></td>
+                    <td><span class="tender-item-value">${formatItemIndex(item.lot ?? item.lote)}</span></td>
+                    <td><span class="tender-item-value">${formatItemIndex(item.number ?? item.numero)}</span></td>
+                    <td><div class="supplier-item-description"><span class="tender-item-value">${escapeHtml(item.descricao)}</span><button type="button" class="tender-description-info" data-description="${escapeHtml(item.fullDescription || item.descricao)}" aria-label="Descrição completa de ${escapeHtml(item.descricao)}" aria-describedby="itemDescription"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg></button></div></td>
                     <td><span class="tender-item-value">${item.quantidade}${item.quantidade_cancelada ? ` (cancelado: ${item.quantidade_cancelada})` : ""}</span></td>
                     <td><span class="tender-item-value">${item.quantidade_entregue}</span></td>
                     <td><span class="tender-item-value">${money(item.valor_total)}</span></td>
@@ -208,6 +218,7 @@
       </section>`;
   };
   const renderOrders = () => {
+    hideItemDescription();
     const urlCodeLower = urlCode.trim().toLowerCase();
     const isHexCode = /^(?:[0-9a-f]{16}|[0-9a-f]{32})$/.test(urlCodeLower);
     const isTaxDoc = /^(?:\d{11}|[0-9a-z]{14})$/.test(urlCodeLower);
@@ -286,14 +297,10 @@
   $("supplierNameSearch").addEventListener("input", renderOrders);
   $("supplierCodeSearch").addEventListener("input", renderOrders);
   initializeFilterUI();
+  const hideItemDescription = bindDescriptionTooltip($("ordersList"), $("itemDescription"));
   $("ordersList").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");
     if (!button) return;
-    if (button.dataset.action === "item-description") {
-      $("itemDescriptionText").textContent = button.dataset.description;
-      $("itemDescriptionDialog").showModal();
-      return;
-    }
     const order = orders.find((candidate) => candidate.id === button.dataset.id);
     if (!order) return;
     if (button.dataset.action === "json") {
@@ -334,7 +341,6 @@
   });
   $("statusDialog").addEventListener("close", () => { pendingStatus = null; });
   $("closeJson").addEventListener("click", () => $("jsonDialog").close());
-  $("closeItemDescription").addEventListener("click", () => $("itemDescriptionDialog").close());
   $("downloadJsonBtn").addEventListener("click", () => {
     if (currentOrder) downloadOrder(currentOrder);
   });
