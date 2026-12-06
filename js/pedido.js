@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const { loadOrders, request, setStatus, orderLabel, orderIdentifier, matchesOrderIdentifier, formatDate, bindDescriptionTooltip } = window.OrderData;
+  const { loadOrders, request, setStatus, orderLabel, orderIdentifier, matchesOrderIdentifier, shortItemDescription, formatDate, bindDescriptionTooltip } = window.OrderData;
   const requestedId = new URLSearchParams(location.search).get("id");
   const role = sessionStorage.getItem("kova_role");
   let order;
@@ -134,7 +134,7 @@
         summary.className = "supplier-item-description";
         const name = document.createElement("span");
         name.className = "tender-item-value";
-        name.textContent = item.descricao;
+        name.textContent = shortItemDescription(item.descricao);
         const info = document.createElement("button");
         info.type = "button";
         info.className = "tender-description-info";

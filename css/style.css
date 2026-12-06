@@ -2369,7 +2369,7 @@ input {
 
 .detail-layout {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 24px;
     margin-top: 20px
 }
@@ -2378,7 +2378,8 @@ input {
 .detail-right {
     display: flex;
     flex-direction: column;
-    gap: 20px
+    gap: 20px;
+    min-width: 0
 }
 
 .detail-left .panel,

@@ -5,6 +5,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const orderDataWindow = {};
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), { window: orderDataWindow });
 
 async function setup(orders, error = "") {
   const elements = new Map();
@@ -21,6 +23,7 @@ async function setup(orders, error = "") {
   const window = {
     addEventListener(type, handler) { events[type] = handler; },
     OrderData: {
+      shortItemDescription: orderDataWindow.OrderData.shortItemDescription,
       loadDeliveryOrders: async () => { if (error) throw new Error(error); return orders; },
       orderIdentifier: (order) => order.identifier || order.id,
       money: (value) => `R$ ${value.toFixed(2)}`,

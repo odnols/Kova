@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const { loadDeliveryOrders, orderIdentifier, money, formatDate, bindDescriptionTooltip } = window.OrderData;
+  const { loadDeliveryOrders, orderIdentifier, money, shortItemDescription, formatDate, bindDescriptionTooltip } = window.OrderData;
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g,
     (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   const results = $("deliveryResults");
@@ -10,10 +10,6 @@
   const today = () => {
     const date = new Date();
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-  };
-  const itemName = (name) => {
-    const chars = Array.from(name);
-    return chars.length > 35 ? `${chars.slice(0, 35).join("")}...` : name;
   };
   const renderOrder = (order) => {
     const identifier = orderIdentifier(order);
@@ -32,7 +28,7 @@
       </div><span class="status-pill${order.status === "concluido" ? " concluido" : ""}">${escapeHtml(order.status === "concluido" ? "Finalizado" : order.status === "em aberto" ? "Em aberto" : order.status)}</span></div>
       <div class="supplier-order-meta"><span class="deadline-pill${deadlineClass}">Prazo de entrega: <strong>${escapeHtml(date)}</strong></span></div>
       <div class="delivery-item-list">${order.itens.slice(0, 3).map((item) =>
-        `<div class="supplier-item-description"><span class="tender-item-value">${escapeHtml(itemName(item.descricao))}</span><button type="button" class="tender-description-info" data-description="${escapeHtml(item.fullDescription || item.descricao)}" aria-label="Descrição completa de ${escapeHtml(item.descricao)}" aria-describedby="deliveryDescription"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg></button><span class="muted small">Qtd.: ${escapeHtml(item.quantidade)}</span></div>`
+        `<div class="supplier-item-description"><span class="tender-item-value">${escapeHtml(shortItemDescription(item.descricao))}</span><button type="button" class="tender-description-info" data-description="${escapeHtml(item.fullDescription || item.descricao)}" aria-label="Descrição completa de ${escapeHtml(item.descricao)}" aria-describedby="deliveryDescription"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg></button><span class="muted small">Qtd.: ${escapeHtml(item.quantidade)}</span></div>`
       ).join("")}</div>
       <div class="supplier-card-bottom"><div class="supplier-card-totals"><span>Total <strong>${escapeHtml(money(order.total))}</strong></span>${order.itens.length > 3 ? `<span>${order.itens.length} itens (+${order.itens.length - 3})</span>` : ""}</div></div>
     </article>`;

@@ -2,6 +2,10 @@
   "use strict";
   const roundMoney = (value) => Number(value.toFixed(2));
   const money = (value) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value) || 0);
+  const shortItemDescription = (value) => {
+    const characters = Array.from(value);
+    return characters.length > 35 ? `${characters.slice(0, 35).join("")}...` : value;
+  };
   const nationalHolidays = (year) => {
     const a = year % 19;
     const b = Math.floor(year / 100);
@@ -366,5 +370,5 @@
       method: "PATCH", auth: true, body: JSON.stringify(updateData)
     }));
   };
-  window.OrderData = Object.freeze({ money, estimateDeadline, bindUnitPriceInput, bindDescriptionTooltip, bindDesdobroFields, formatDate, normalizeOrder, loadOrders, loadDeliveryOrders, saveOrder, setStatus, orderLabel, orderIdentifier, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, supplierContactSummary, generateShareCode });
+  window.OrderData = Object.freeze({ money, shortItemDescription, estimateDeadline, bindUnitPriceInput, bindDescriptionTooltip, bindDesdobroFields, formatDate, normalizeOrder, loadOrders, loadDeliveryOrders, saveOrder, setStatus, orderLabel, orderIdentifier, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, supplierContactSummary, generateShareCode });
 })();

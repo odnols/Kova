@@ -64,6 +64,7 @@ async function setup(orderOverrides = {}, role = "comprador", { deliveryResponse
     DeliveryMap: { render() {} },
     OrderData: {
       bindUnitPriceInput: orderDataWindow.OrderData.bindUnitPriceInput,
+      shortItemDescription: orderDataWindow.OrderData.shortItemDescription,
       bindDescriptionTooltip: orderDataWindow.OrderData.bindDescriptionTooltip,
       bindDesdobroFields: orderDataWindow.OrderData.bindDesdobroFields,
       loadOrders: async () => [order], orderLabel: (value) => value.id, orderIdentifier: (value) => value.id,
@@ -243,6 +244,17 @@ test("entregas aceitam lote e item antigos e indicam valores ausentes", async ()
   assert.equal(missing.children[1].children[0].textContent, "—");
   assert.equal(missing.children[2].children[0].children[0].textContent, "<Produto>");
   assert.equal(missing.children[2].children[0].children[1].dataset.description, "<Produto>");
+});
+
+test("entregas limitam o nome a 35 caracteres sem alterar a descrição completa", async () => {
+  const names = ["A".repeat(35), "A".repeat(34) + "📦B"];
+  const { elements } = await setup({ status: "em aberto", itens: names.map((descricao, index) => ({
+    codigo: index + 1, descricao, quantidade: 1, quantidade_entregue: 0
+  })) }, "fornecedor");
+  const rows = elements.get("deliveryItems").children;
+  assert.equal(rows[0].children[2].children[0].children[0].textContent, names[0]);
+  assert.equal(rows[1].children[2].children[0].children[0].textContent, "A".repeat(34) + "📦...");
+  assert.equal(rows[1].children[2].children[0].children[1].dataset.description, names[1]);
 });
 
 test("formalização pesquisa fornecedor sem acentos e exige selecionar um resultado", async () => {

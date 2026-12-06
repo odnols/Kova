@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const { money, formatDate, loadOrders, setStatus, orderLabel, orderIdentifier, formatTaxDocument, supplierKey, bindDescriptionTooltip } = window.OrderData;
+  const { money, shortItemDescription, formatDate, loadOrders, setStatus, orderLabel, orderIdentifier, formatTaxDocument, supplierKey, bindDescriptionTooltip } = window.OrderData;
   let orders = [];
   let currentOrder = null;
   let pendingStatus = null;
@@ -15,10 +15,6 @@
 
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   const formatItemIndex = (value) => escapeHtml(value === "" ? "—" : value ?? "—");
-  const shortItemDescription = (value) => {
-    const characters = Array.from(value);
-    return characters.length > 35 ? `${characters.slice(0, 35).join("")}...` : value;
-  };
   const statusName = (status) => ({ concluido: "Finalizado", pendente: "Pendente", aprovado: "Aprovado",
     indeferido: "Indeferido", formalizado: "Formalizado", "em aberto": "Em aberto" })[status] || status;
   const localDate = () => {
