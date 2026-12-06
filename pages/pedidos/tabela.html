@@ -52,31 +52,7 @@
       </div>
     </section>
   </main>
-  <dialog id="tableDescriptionDialog" class="dialog" aria-labelledby="tableDescriptionTitle">
-    <div class="dialog-head">
-      <h2 id="tableDescriptionTitle">Descrição completa do item</h2>
-      <button id="closeTableDescription" class="icon-btn" type="button" aria-label="Fechar descrição">×</button>
-    </div>
-    <p id="tableDescriptionText" class="order-item-description"></p>
-  </dialog>
-  <dialog id="tableStatusDialog" class="dialog status-dialog" aria-labelledby="tableStatusTitle">
-    <div class="dialog-head">
-      <h2 id="tableStatusTitle">Informar AF ou OS</h2>
-      <button id="closeTableStatus" class="icon-btn" type="button" aria-label="Fechar">×</button>
-    </div>
-    <p class="muted small">Ao confirmar, a AF/OS será vinculada somente ao pedido selecionado, que será liberado como em aberto.</p>
-    <form id="tableStatusForm">
-      <div class="field"><label for="tableStatusType">Tipo de documento</label><select id="tableStatusType" required>
-        <option value="">Selecione AF ou OS</option>
-        <option value="AF">AF - materiais</option>
-        <option value="OS">OS - serviços</option>
-      </select></div>
-      <div class="field"><label for="tableStatusNumber">Número da AF/OS</label><input id="tableStatusNumber"
-        type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80" required></div>
-      <p id="tableStatusError" class="error" role="alert"></p>
-      <div class="dialog-actions"><button class="btn btn-primary" type="submit">Liberar pedido</button></div>
-    </form>
-  </dialog>
+  <div id="tableDescription" class="requested-item-detail" role="tooltip" hidden></div>
   <div id="toast" class="toast" role="status"></div>
   <script src="../../config/config.js"></script>
   <script src="../../js/order-data.js"></script>

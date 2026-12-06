@@ -2,6 +2,45 @@
   "use strict";
   const roundMoney = (value) => Number(value.toFixed(2));
   const money = (value) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value) || 0);
+  const nationalHolidays = (year) => {
+    const a = year % 19;
+    const b = Math.floor(year / 100);
+    const c = year % 100;
+    const d = Math.floor(b / 4);
+    const e = b % 4;
+    const f = Math.floor((b + 8) / 25);
+    const g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4);
+    const k = c % 4;
+    const l = (32 + 2 * e + 2 * i - h - k + 700) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const easter = h + l - 7 * m + 114;
+    const goodFriday = new Date(0);
+    goodFriday.setFullYear(year, Math.floor(easter / 31) - 1, (easter % 31) + 1);
+    goodFriday.setDate(goodFriday.getDate() - 2);
+    return new Set([
+      "01-01", "04-21", "05-01", "09-07", "10-12", "11-02", "11-15", "11-20", "12-25",
+      `${String(goodFriday.getMonth() + 1).padStart(2, "0")}-${String(goodFriday.getDate()).padStart(2, "0")}`
+    ]);
+  };
+  const estimateDeadline = (dateValue) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) return "";
+    const [year, month, day] = dateValue.split("-").map(Number);
+    const date = new Date(0);
+    date.setHours(12, 0, 0, 0);
+    date.setFullYear(year, month - 1, day);
+    const holidays = new Map();
+    let businessDays = 0;
+    while (businessDays < 7) {
+      date.setDate(date.getDate() + 1);
+      const currentYear = date.getFullYear();
+      if (!holidays.has(currentYear)) holidays.set(currentYear, nationalHolidays(currentYear));
+      const monthDay = `${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      if (date.getDay() !== 0 && date.getDay() !== 6 && !holidays.get(currentYear).has(monthDay)) businessDays++;
+    }
+    return `${String(date.getFullYear()).padStart(4, "0")}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  };
   const bindUnitPriceInput = (input) => {
     const format = () => {
       if (!input.value || !input.validity.valid) return;
@@ -306,5 +345,5 @@
       method: "PATCH", auth: true, body: JSON.stringify(updateData)
     }));
   };
-  window.OrderData = Object.freeze({ money, bindUnitPriceInput, bindDesdobroFields, formatDate, normalizeOrder, loadOrders, saveOrder, setStatus, orderLabel, orderIdentifier, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, supplierContactSummary, generateShareCode });
+  window.OrderData = Object.freeze({ money, estimateDeadline, bindUnitPriceInput, bindDesdobroFields, formatDate, normalizeOrder, loadOrders, saveOrder, setStatus, orderLabel, orderIdentifier, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, supplierContactSummary, generateShareCode });
 })();

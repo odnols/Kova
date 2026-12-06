@@ -115,6 +115,7 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
     OrderData: {
       bindUnitPriceInput: orderDataWindow.OrderData.bindUnitPriceInput,
       bindDesdobroFields: orderDataWindow.OrderData.bindDesdobroFields,
+      estimateDeadline: orderDataWindow.OrderData.estimateDeadline,
       money: (value) => String(value), loadOrders: async () => order ? [order] : [],
       saveOrder: async (order) => { calls.push(order); return { id: "PED-000001" }; },
       supplierCodeFromDocument: async () => "", supplierKey: (value) => value, formatTaxDocumentInput() {},

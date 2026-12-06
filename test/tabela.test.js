@@ -15,6 +15,7 @@ class Element {
     this.textContent = "";
     this.hidden = false;
     this.open = false;
+    this.style = {};
     this.classList = { toggle() {} };
   }
   addEventListener(type, handler) { this.listeners[type] = handler; }
@@ -26,7 +27,7 @@ class Element {
   close() { this.open = false; if (this.listeners.close) this.listeners.close(); }
 }
 
-async function setup({ userRole = "comprador", token = "token", error = "", releaseError = "", orders: suppliedOrders } = {}) {
+async function setup({ userRole = "comprador", token = "token", error = "", releaseError = "", oldApi = false, orders: suppliedOrders } = {}) {
   const elements = new Map();
   const events = {};
   const calls = [];
@@ -63,15 +64,20 @@ async function setup({ userRole = "comprador", token = "token", error = "", rele
       money: (value) => `R$ ${value.toFixed(2)}`,
       orderIdentifier: (order) => order.id,
       loadOrders: async () => { if (error) throw new Error(error); return orders; },
+      estimateDeadline: () => "2026-12-15",
       request: async (url) => {
         if (url === "/api/me") return { role: userRole };
         if (url === "/api/tenders") return [{ id: "t1", number: "01/2026", name: "Materiais" }, { id: "t2", name: "Outro" }];
         throw new Error(`Rota inesperada: ${url}`);
       },
       setStatus: async (order, status, document) => {
-        calls.push({ id: order.id, status, ...document });
+        calls.push({ id: order.id, status, versao: order.versao, ...document });
         if (releaseError) throw new Error(releaseError);
-        orders = orders.map((entry) => entry.id === order.id ? { ...entry, status, ...document } : entry);
+        const fields = { ...document };
+        if (oldApi) delete fields.data_entrega;
+        let updated;
+        orders = orders.map((entry) => entry.id === order.id ? (updated = { ...entry, status, ...fields }) : entry);
+        return updated;
       }
     }
   };
@@ -81,14 +87,24 @@ async function setup({ userRole = "comprador", token = "token", error = "", rele
   });
   await new Promise((resolve) => setImmediate(resolve));
   const click = (id, dataset) => get(id).listeners.click({ target: { closest: () => ({ dataset }) } });
-  return { get, click, calls, state, events };
+  const submit = async (id, number = "99", type) => {
+    const form = new Element();
+    form.dataset.id = id;
+    form.elements = { number: { value: number }, ...(type === undefined ? {} : { type: { value: type } }) };
+    const button = new Element();
+    const error = new Element();
+    form.closest = () => form;
+    form.querySelector = (selector) => selector === ".table-release-error" ? error : button;
+    await get("tableResults").listeners.submit({ target: form, preventDefault() {} });
+    return error.textContent;
+  };
+  return { get, click, submit, calls, state, events };
 }
 
 test("página e navegação disponibilizam a tabela aos perfis autorizados", () => {
   const page = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "tabela.html"), "utf8");
   for (const id of ["tableStatus", "tableContent", "tenderFilters", "statusFilters", "tableTenderTitle", "tableResults",
-    "tableDescriptionDialog", "tableDescriptionText", "closeTableDescription", "tableStatusDialog", "tableStatusForm",
-    "tableStatusType", "tableStatusNumber", "tableStatusError", "closeTableStatus"]) {
+    "tableDescription"]) {
     assert.ok(page.includes(`id="${id}"`), id);
   }
   assert.match(page, /src="\.\.\/\.\.\/js\/tabela\.js"/);
@@ -116,12 +132,14 @@ test("agrupa itens por fornecedor e soma departamentos apenas de pedidos ativos"
   assert.match(html, /<th>Educação<\/th><th>Saúde<\/th>/);
   assert.match(html, /Qtd\. pedido/);
   assert.match(html, />17<\/span>/);
-  assert.match(html, />3<\/span>/);
-  assert.match(html, />14<\/span>/);
+  assert.match(html, />3 <span class="table-desdobro">\(456, 789\)/);
+  assert.match(html, />2 <span class="table-desdobro">\(123\)/);
   assert.match(html, /PED-000001: R\$ 5\.00/);
   assert.match(html, /PED-000002: R\$ 7\.00/);
-  assert.match(html, /PED-000002: 456, 789/);
+  assert.doesNotMatch(html, /<th>Desdobro<\/th>|PED-000002: 456/);
   assert.match(html, /data-description="Papel &lt;completo&gt;"/);
+  assert.match(html, /Total por departamento<\/th><td><div class="table-department-total">R\$ 21\.00[\s\S]*?PED-000002[\s\S]*?<\/td><td><div class="table-department-total">R\$ 70\.00[\s\S]*?PED-000001/);
+  assert.doesNotMatch(html, /<th>AF\/OS por pedido<\/th>/);
   assert.doesNotMatch(html, /PED-00000[6789]/);
 });
 
@@ -137,28 +155,83 @@ test("filtros selecionam pregão e status sem somar pedidos de outros filtros", 
   assert.doesNotMatch(get("tableResults").innerHTML, /PED-000001/);
 });
 
+test("descrição completa aparece ao passar o mouse ou focar o ícone", async () => {
+  const { get } = await setup();
+  const button = {
+    dataset: { description: "Descrição completa" },
+    getBoundingClientRect: () => ({ left: 20, bottom: 40 }),
+    closest: () => button
+  };
+  get("tableResults").listeners.pointerover({ target: button });
+  assert.equal(get("tableDescription").hidden, false);
+  assert.equal(get("tableDescription").textContent, "Descrição completa");
+  get("tableResults").listeners.pointerout({ target: button });
+  assert.equal(get("tableDescription").hidden, true);
+  get("tableResults").listeners.focusin({ target: button });
+  assert.equal(get("tableDescription").hidden, false);
+  get("tableResults").listeners.focusout({ target: button });
+  assert.equal(get("tableDescription").hidden, true);
+});
+
 test("comprador libera somente o pedido selecionado e mantém os demais", async () => {
-  const { get, click, calls } = await setup();
-  click("tableResults", { action: "release", id: "PED-000001" });
-  assert.equal(get("tableStatusDialog").open, true);
-  assert.equal(get("tableStatusType").value, "AF");
-  get("tableStatusNumber").value = "99";
-  await get("tableStatusForm").listeners.submit({ preventDefault() {}, currentTarget: get("tableStatusForm") });
-  assert.deepEqual(calls, [{ id: "PED-000001", status: "em aberto", tipo_documento: "AF", AF: "99" }]);
-  assert.equal(get("tableStatusDialog").open, false);
+  const { get, submit, calls } = await setup();
+  assert.match(get("tableResults").innerHTML, /<input name="number"[^>]*required/);
+  await submit("PED-000001");
+  assert.deepEqual(calls, [
+    { id: "PED-000001", status: "em aberto", versao: 1, tipo_documento: "AF", AF: "99", data_entrega: "2026-12-15" }
+  ]);
   assert.match(get("tableResults").innerHTML, /PED-000001<\/a>: AF 99/);
   assert.match(get("tableResults").innerHTML, /data-id="PED-000003"/);
 });
 
 test("erro ao liberar preserva o formulário para nova tentativa", async () => {
-  const { get, click } = await setup({ releaseError: "Pedido alterado." });
-  click("tableResults", { action: "release", id: "PED-000001" });
-  get("tableStatusNumber").value = "99";
-  await get("tableStatusForm").listeners.submit({ preventDefault() {}, currentTarget: get("tableStatusForm") });
-  assert.equal(get("tableStatusDialog").open, true);
-  assert.equal(get("tableStatusNumber").value, "99");
-  assert.equal(get("tableStatusError").textContent, "Pedido alterado.");
-  assert.match(get("tableResults").innerHTML, /data-id="PED-000001"/);
+  const { submit, calls } = await setup({ releaseError: "Pedido alterado." });
+  assert.match(await submit("PED-000001"), /Pedido alterado/);
+  await submit("PED-000001");
+  assert.equal(calls[1].versao, 1);
+});
+
+test("número inválido não faz alterações e API antiga informa prazo não atualizado", async () => {
+  const { submit, calls, get } = await setup({ oldApi: true });
+  assert.match(await submit("PED-000001", "abc"), /número de AF\/OS válido/);
+  assert.equal(calls.length, 0);
+  await submit("PED-000001");
+  assert.equal(calls.length, 1);
+  assert.match(get("tableStatus").textContent, /prazo não foi atualizado/);
+});
+
+test("pedido antigo sem tipo exige seleção de AF ou OS", async () => {
+  const order = { id: "PED-000001", status: "pendente", tenderId: "t1", departmentId: "d1",
+    fornecedor: "Fornecedor", codigo_fornecedor: "a".repeat(16), versao: 1,
+    itens: [{ descricao: "Produto", quantidade: 1, valor_unitario: 5 }] };
+  const { get, submit, calls } = await setup({ orders: [order] });
+  assert.match(get("tableResults").innerHTML, /<select name="type"/);
+  assert.match(await submit(order.id, "99", ""), /tipo e um número/);
+  assert.equal(calls.length, 0);
+  await submit(order.id, "99", "OS");
+  assert.equal(calls[0].tipo_documento, "OS");
+});
+
+test("rodapé mostra um campo por pedido e soma todos os itens do departamento", async () => {
+  const order = { id: "PED-000001", status: "pendente", tenderId: "t1", departmentId: "d1",
+    fornecedor: "Fornecedor", codigo_fornecedor: "a".repeat(16), versao: 1, tipo_documento: "AF", desdobros: [5948],
+    itens: [
+      { tenderItemId: "i1", descricao: "Produto", quantidade: 2, valor_unitario: 5 },
+      { tenderItemId: "i2", descricao: "Produto 2", quantidade: 3, valor_unitario: 7 }
+    ] };
+  const { get } = await setup({ orders: [order] });
+  const html = get("tableResults").innerHTML;
+  assert.equal((html.match(/data-id="PED-000001"/g) || []).length, 1);
+  assert.match(html, /table-department-total">R\$ 31\.00/);
+  assert.equal((html.match(/table-desdobro">\(5948\)/g) || []).length, 2);
+});
+
+test("prazo compartilhado considera finais de semana, feriados e virada de ano", () => {
+  const window = {};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), { window });
+  assert.equal(window.OrderData.estimateDeadline("2026-12-04"), "2026-12-15");
+  assert.equal(window.OrderData.estimateDeadline("2026-12-23"), "2027-01-05");
+  assert.equal(window.OrderData.estimateDeadline("2026-04-02"), "2026-04-14");
 });
 
 test("itens antigos sem identificação não são agrupados incorretamente", async () => {
@@ -167,8 +240,7 @@ test("itens antigos sem identificação não são agrupados incorretamente", asy
     fornecedor: "Fornecedor A", codigo_fornecedor: "a".repeat(16), itens: [item] };
   const { get } = await setup({ orders: [{ ...base, id: "PED-000001" }, { ...base, id: "PED-000002" }] });
   const html = get("tableResults").innerHTML;
-  assert.equal((html.match(/<tr>/g) || []).length, 3);
-  assert.equal((html.match(/>2<\/span>/g) || []).length, 4);
+  assert.equal((html.match(/<tr>/g) || []).length, 4);
 });
 
 test("itens diferentes do pregão não se misturam mesmo quando usam o mesmo produto", async () => {
@@ -178,14 +250,13 @@ test("itens diferentes do pregão não se misturam mesmo quando usam o mesmo pro
     { ...base, id: "PED-000001", itens: [{ tenderItemId: "i1", catalogItemId: "c1", lot: 1, number: 1, descricao: "Produto", quantidade: 2, valor_unitario: 5 }] },
     { ...base, id: "PED-000002", itens: [{ tenderItemId: "i2", catalogItemId: "c1", lot: 1, number: 2, descricao: "Produto", quantidade: 3, valor_unitario: 5 }] }
   ] });
-  assert.equal((get("tableResults").innerHTML.match(/<tr>/g) || []).length, 3);
+  assert.equal((get("tableResults").innerHTML.match(/<tr>/g) || []).length, 4);
 });
 
 test("solicitador não recebe ações de liberação e encerramento de sessão limpa a tabela", async () => {
-  const { get, click, state, events, calls } = await setup({ userRole: "solicitador" });
-  assert.doesNotMatch(get("tableResults").innerHTML, /data-action="release"/);
-  click("tableResults", { action: "release", id: "PED-000001" });
-  assert.equal(get("tableStatusDialog").open, false);
+  const { get, submit, state, events, calls } = await setup({ userRole: "solicitador" });
+  assert.doesNotMatch(get("tableResults").innerHTML, /class="table-release"/);
+  await submit("PED-000001");
   assert.equal(calls.length, 0);
   state.token = "";
   await events.authchange();

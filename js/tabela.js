@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const { loadOrders, request, setStatus, orderIdentifier, money } = window.OrderData;
+  const { loadOrders, request, setStatus, orderIdentifier, money, estimateDeadline } = window.OrderData;
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g,
     (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   const formatQuantity = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 }).format;
@@ -16,7 +16,6 @@
   let role = "";
   let selectedTender = "";
   let selectedStatus = "";
-  let pendingOrder = null;
   let loadSequence = 0;
   let saving = false;
 
@@ -52,21 +51,25 @@
       const departmentId = order.departmentId || "";
       departments.set(departmentId, order.departmentName || "Departamento não informado");
       const supplierId = order.codigo_fornecedor || `order:${order.id}`;
-      if (!suppliers.has(supplierId)) suppliers.set(supplierId, { name: order.fornecedor || "Fornecedor não informado", items: new Map() });
+      if (!suppliers.has(supplierId)) suppliers.set(supplierId, { name: order.fornecedor || "Fornecedor não informado", items: new Map(), totals: new Map(), orders: new Map() });
       const supplier = suppliers.get(supplierId);
+      if (!supplier.orders.has(departmentId)) supplier.orders.set(departmentId, new Map());
+      supplier.orders.get(departmentId).set(order.id, order);
       order.itens.forEach((item, index) => {
         const key = itemKey(item, order, index);
         if (!supplier.items.has(key)) supplier.items.set(key, {
           description: item.descricao, fullDescription: item.fullDescription || item.descricao, unit: item.unidade || "",
-          lots: new Set(), numbers: new Set(), prices: new Map(), total: 0, quantities: new Map(), orders: new Map()
+          lots: new Set(), numbers: new Set(), prices: new Map(), total: 0, quantities: new Map()
         });
         const group = supplier.items.get(key);
         group.lots.add(item.lot ?? item.lote ?? "—");
         group.numbers.add(item.number ?? item.numero ?? "—");
         group.prices.set(order.id, item.valor_unitario);
         group.total += item.quantidade;
-        group.quantities.set(departmentId, (group.quantities.get(departmentId) || 0) + item.quantidade);
-        group.orders.set(order.id, order);
+        if (!group.quantities.has(departmentId)) group.quantities.set(departmentId, []);
+        group.quantities.get(departmentId).push({ quantity: item.quantidade, desdobros: order.desdobros || [] });
+        const cents = Math.round(Number((item.quantidade * item.valor_unitario).toFixed(2)) * 100);
+        supplier.totals.set(departmentId, (supplier.totals.get(departmentId) || 0) + cents);
       });
     }
     return {
@@ -74,7 +77,20 @@
       suppliers: [...suppliers.values()].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
     };
   };
+  const renderOrderAction = (order) => {
+    const label = escapeHtml(orderIdentifier(order));
+    const document = order.AF && order.tipo_documento ? `${escapeHtml(order.tipo_documento)} ${escapeHtml(order.AF)}` : "Não informada";
+    const link = `<a href="pedido.html?id=${encodeURIComponent(orderIdentifier(order))}">${label}</a>`;
+    if (order.status !== "pendente" || !["comprador", "administrador"].includes(role)) return `<div>${link}: ${document}</div>`;
+    const type = ["AF", "OS"].includes(order.tipo_documento)
+      ? `<span>${escapeHtml(order.tipo_documento)}</span>`
+      : `<select name="type" aria-label="Tipo de documento do pedido ${label}" required><option value="">AF/OS</option><option value="AF">AF</option><option value="OS">OS</option></select>`;
+    return `<form class="table-release" data-id="${escapeHtml(order.id)}">${link} ${type}
+      <input name="number" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80" required aria-label="Número da AF/OS do pedido ${label}">
+      <button type="submit" class="btn btn-secondary btn-small">OK</button><span class="error table-release-error" role="alert"></span></form>`;
+  };
   const renderTable = () => {
+    $("tableDescription").hidden = true;
     renderFilters();
     $("tableTenderTitle").textContent = selectedTender ? tenderName(selectedTender) : "Nenhum pregão disponível";
     const filtered = orders.filter((order) => active(order) && order.tenderId === selectedTender && matchesStatus(order));
@@ -92,35 +108,27 @@
         a.description.localeCompare(b.description, "pt-BR"));
       return `<section class="table-supplier"><h3>${escapeHtml(supplier.name)}</h3><div class="table-scroll">
         <table class="items-table consolidated-table">
-          <thead><tr><th>Lote</th><th>Item</th><th>Descrição resumida</th><th>Qtd. pedido</th><th>Preço unitário</th><th>Desdobro</th>
-          ${departments.map(([, name]) => `<th>${escapeHtml(name)}</th>`).join("")}<th>AF/OS por pedido</th></tr></thead>
+          <thead><tr><th>Lote</th><th>Item</th><th>Descrição resumida</th><th>Qtd. pedido</th><th>Preço unitário</th>
+          ${departments.map(([, name]) => `<th>${escapeHtml(name)}</th>`).join("")}</tr></thead>
           <tbody>${rows.map((row) => {
-            const orderEntries = [...row.orders.values()];
             const distinctPrices = new Set(row.prices.values());
             const price = distinctPrices.size === 1
               ? escapeHtml(money([...distinctPrices][0]))
               : [...row.prices].map(([id, value]) => `${escapeHtml(id)}: ${escapeHtml(money(value))}`).join("<br>");
-            const desdobros = orderEntries.map((order) =>
-              `<div>${escapeHtml(order.id)}: ${order.desdobros?.length ? escapeHtml(order.desdobros.join(", ")) : "Não informado"}</div>`).join("");
-            const actions = orderEntries.map((order) => {
-              const label = escapeHtml(orderIdentifier(order));
-              const document = order.AF && order.tipo_documento ? `${escapeHtml(order.tipo_documento)} ${escapeHtml(order.AF)}` : "Não informada";
-              const link = `<a href="pedido.html?id=${encodeURIComponent(orderIdentifier(order))}">${label}</a>`;
-              return `<div>${link}: ${document}${order.status === "pendente" && ["comprador", "administrador"].includes(role)
-                ? ` <button type="button" class="btn btn-secondary btn-small" data-action="release" data-id="${escapeHtml(order.id)}">Informar AF/OS</button>`
-                : ""}</div>`;
-            }).join("");
             return `<tr>
               <td><span class="tender-item-value">${escapeHtml([...row.lots].join(" / "))}</span></td>
               <td><span class="tender-item-value">${escapeHtml([...row.numbers].join(" / "))}</span></td>
-              <td><div class="requested-item-summary"><span>${escapeHtml(row.description)}</span><button type="button" class="item-info" data-action="description" data-description="${escapeHtml(row.fullDescription)}" aria-label="Descrição completa de ${escapeHtml(row.description)}">i</button></div>${row.unit ? `<span class="requested-item-unit">${escapeHtml(row.unit)}</span>` : ""}</td>
+              <td><div class="requested-item-summary"><span>${escapeHtml(row.description)}</span><button type="button" class="item-info" data-description="${escapeHtml(row.fullDescription)}" aria-label="Descrição completa de ${escapeHtml(row.description)}" aria-describedby="tableDescription">i</button></div>${row.unit ? `<span class="requested-item-unit">${escapeHtml(row.unit)}</span>` : ""}</td>
               <td><span class="tender-item-value">${escapeHtml(formatQuantity(row.total))}</span></td>
               <td><span class="tender-item-value">${price}</span></td>
-              <td><div class="table-order-entries">${desdobros}</div></td>
-              ${departments.map(([id]) => `<td><span class="tender-item-value">${row.quantities.has(id) ? escapeHtml(formatQuantity(row.quantities.get(id))) : "—"}</span></td>`).join("")}
-              <td><div class="table-order-entries">${actions}</div></td>
+              ${departments.map(([id]) => `<td><div class="table-department-quantities">${row.quantities.has(id)
+                ? row.quantities.get(id).map((entry) => `<span class="tender-item-value">${escapeHtml(formatQuantity(entry.quantity))}${entry.desdobros.length ? ` <span class="table-desdobro">${escapeHtml(`(${entry.desdobros.join(", ")})`)}</span>` : ""}</span>`).join("")
+                : `<span class="tender-item-value">—</span>`}</div></td>`).join("")}
             </tr>`;
           }).join("")}</tbody>
+          <tfoot><tr><th colspan="5" scope="row">Total por departamento</th>${departments.map(([id]) =>
+            `<td><div class="table-department-total">${escapeHtml(money((supplier.totals.get(id) || 0) / 100))}
+              <div class="table-order-entries">${[...(supplier.orders.get(id)?.values() || [])].map(renderOrderAction).join("")}</div></div></td>`).join("")}</tr></tfoot>
         </table></div></section>`;
     }).join("");
   };
@@ -129,9 +137,8 @@
     tenders = [];
     role = "";
     selectedTender = "";
-    if ($("tableDescriptionDialog").open) $("tableDescriptionDialog").close();
-    if ($("tableStatusDialog").open) $("tableStatusDialog").close();
-    $("tableDescriptionText").textContent = "";
+    $("tableDescription").hidden = true;
+    $("tableDescription").textContent = "";
     $("tableContent").hidden = true;
     $("tableResults").replaceChildren();
     $("tenderFilters").replaceChildren();
@@ -180,45 +187,63 @@
     selectedStatus = button.dataset.status;
     renderTable();
   });
-  $("tableResults").addEventListener("click", (event) => {
-    const button = event.target.closest("button[data-action]");
-    if (!button) return;
-    if (button.dataset.action === "description") {
-      $("tableDescriptionText").textContent = button.dataset.description;
-      $("tableDescriptionDialog").showModal();
-    } else if (button.dataset.action === "release" && ["comprador", "administrador"].includes(role)) {
-      const order = orders.find((entry) => entry.id === button.dataset.id && entry.status === "pendente");
-      if (!order) return;
-      pendingOrder = order;
-      $("tableStatusType").value = order.tipo_documento;
-      $("tableStatusNumber").value = order.AF;
-      $("tableStatusError").textContent = "";
-      $("tableStatusDialog").showModal();
-    }
+  const showDescription = (button) => {
+    const detail = $("tableDescription");
+    const bounds = button.getBoundingClientRect();
+    detail.textContent = button.dataset.description;
+    detail.hidden = false;
+    const width = detail.offsetWidth;
+    const height = detail.offsetHeight;
+    detail.style.left = `${Math.max(8, Math.min(bounds.left, window.innerWidth - width - 8))}px`;
+    detail.style.top = `${Math.max(8, Math.min(bounds.bottom + 8, window.innerHeight - height - 8))}px`;
+  };
+  $("tableResults").addEventListener("pointerover", (event) => {
+    const button = event.target.closest("button[data-description]");
+    if (button) showDescription(button);
   });
-  $("closeTableDescription").addEventListener("click", () => $("tableDescriptionDialog").close());
-  $("closeTableStatus").addEventListener("click", () => { if (!saving) $("tableStatusDialog").close(); });
-  $("tableStatusDialog").addEventListener("cancel", (event) => { if (saving) event.preventDefault(); });
-  $("tableStatusDialog").addEventListener("close", () => { pendingOrder = null; });
-  $("tableStatusForm").addEventListener("submit", async (event) => {
+  $("tableResults").addEventListener("pointerout", (event) => {
+    if (event.target.closest("button[data-description]")) $("tableDescription").hidden = true;
+  });
+  $("tableResults").addEventListener("focusin", (event) => {
+    const button = event.target.closest("button[data-description]");
+    if (button) showDescription(button);
+  });
+  $("tableResults").addEventListener("focusout", (event) => {
+    if (event.target.closest("button[data-description]")) $("tableDescription").hidden = true;
+  });
+  $("tableResults").addEventListener("submit", async (event) => {
+    const form = event.target.closest("form.table-release");
+    if (!form) return;
     event.preventDefault();
-    if (!pendingOrder || saving) return;
-    const order = pendingOrder;
-    const button = event.currentTarget.querySelector('button[type="submit"]');
+    if (saving || !["comprador", "administrador"].includes(role)) return;
+    let order = orders.find((entry) => entry.id === form.dataset.id && entry.status === "pendente");
+    const error = form.querySelector(".table-release-error");
+    if (!order) {
+      error.textContent = "Pedido indisponível. Atualize a página.";
+      return;
+    }
+    const number = form.elements.number.value.trim();
+    const type = form.elements.type ? form.elements.type.value : order.tipo_documento;
+    if (!/^\d+$/.test(number) || !["AF", "OS"].includes(type)) {
+      error.textContent = "Informe o tipo e um número de AF/OS válido.";
+      return;
+    }
+    const button = form.querySelector('button[type="submit"]');
     saving = true;
     button.disabled = true;
-    $("closeTableStatus").disabled = true;
-    $("tableStatusError").textContent = "";
+    error.textContent = "";
     try {
-      await setStatus(order, "em aberto", { tipo_documento: $("tableStatusType").value, AF: $("tableStatusNumber").value.trim() });
-      $("tableStatusDialog").close();
-      await refresh(`Pedido ${order.id} liberado com AF/OS.`);
-    } catch (error) {
-      $("tableStatusError").textContent = error.message;
+      const deadline = estimateDeadline(localDate());
+      const updated = await setStatus(order, "em aberto", { tipo_documento: type, AF: number, data_entrega: deadline });
+      const message = updated.data_entrega === deadline
+        ? `Pedido ${order.id} liberado com AF/OS e prazo atualizado.`
+        : `Pedido ${order.id} liberado, mas o prazo não foi atualizado. Atualize a API e corrija o prazo na edição do pedido.`;
+      await refresh(message);
+    } catch (failure) {
+      error.textContent = failure.message;
     } finally {
       saving = false;
       button.disabled = false;
-      $("closeTableStatus").disabled = false;
     }
   });
   window.addEventListener("authchange", () => {
@@ -226,7 +251,7 @@
     refresh();
   });
   window.addEventListener("focus", () => {
-    if (!$("tableStatusDialog").open && !$("tableDescriptionDialog").open && !saving) refresh();
+    if (!saving && !document.activeElement?.closest?.("form.table-release")) refresh();
   });
   refresh();
 })();

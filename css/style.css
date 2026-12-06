@@ -3369,11 +3369,20 @@ input {
   margin-bottom: 16px;
 }
 
+#tableContent > .panel + .panel {
+  margin-top: 20px;
+}
+
 .table-filter-group {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 14px;
+}
+
+#statusFilters .pill-btn {
+  flex: 1 1 120px;
+  text-align: center;
 }
 
 .table-results {
@@ -3429,6 +3438,70 @@ input {
 
 .table-order-entries > * {
   white-space: nowrap;
+}
+
+.table-department-quantities {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.consolidated-table .table-department-quantities .tender-item-value {
+  height: auto;
+  min-height: 35px;
+  gap: 8px;
+}
+
+.table-desdobro {
+  padding: 2px 6px;
+  border-radius: 12px;
+  background: #e4d8ff;
+  color: #52358a;
+  font-size: 12px;
+}
+
+[data-theme="dark"] .table-desdobro {
+  background: #514273;
+  color: #f0e5ff;
+}
+
+.table-release {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.table-department-total {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.table-department-total .table-order-entries {
+  font-weight: normal;
+}
+
+.table-release input {
+  width: 90px;
+  min-width: 0;
+  padding: 6px;
+}
+
+.table-release select {
+  width: auto;
+  padding: 6px;
+}
+
+.table-release-error {
+  flex-basis: 100%;
+  white-space: normal;
+}
+
+.consolidated-table tfoot th,
+.consolidated-table tfoot td {
+  font-weight: 700;
 }
 
 .consolidated-table .btn-small {
