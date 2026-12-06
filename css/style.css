@@ -309,6 +309,13 @@ body {
     color: #fff
 }
 
+.btn:disabled {
+    cursor: not-allowed;
+    opacity: .5;
+    transform: none;
+    filter: none
+}
+
 .btn-ghost {
     background: transparent;
     color: #59677b
@@ -402,7 +409,14 @@ body {
 }
 
 .create-panel .form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     margin-bottom: 26px
+}
+
+@media (max-width: 540px) {
+    .create-panel .form-grid {
+        grid-template-columns: 1fr
+    }
 }
 
 .create-panel .dialog-actions {
@@ -433,9 +447,22 @@ body {
 
 .supplier-filter {
     display: flex;
-    align-items: flex-end;
+    flex-direction: column;
+    align-items: stretch;
     gap: 16px;
     margin-bottom: 18px
+}
+
+.supplier-filter-searches {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px
+}
+
+.supplier-filter[hidden],
+.supplier-filter-searches[hidden],
+#supplierPillButtons[hidden] {
+    display: none
 }
 
 .supplier-search-field {
@@ -454,15 +481,12 @@ body {
     display: flex
 }
 
-#supplierPillButtons::before {
-    content: "Status dos pedidos";
+.supplier-filter-label {
     font-size: 12px;
     font-weight: 600;
     color: #46546a;
-    display: block;
     width: 100%;
-    margin-bottom: 7px;
-    order: -1
+    margin-bottom: 7px
 }
 
 .supplier-search-field input,
@@ -482,9 +506,13 @@ body {
     flex-wrap: wrap;
     gap: 10px;
     align-items: flex-end;
-    justify-content: flex-end;
-    flex-shrink: 0;
+    justify-content: center;
     min-width: 0
+}
+
+.supplier-pill-buttons .pill-btn {
+    flex: 1 1 120px;
+    text-align: center
 }
 
 .pill-btn {
@@ -883,7 +911,8 @@ body {
     white-space: nowrap
 }
 
-.status-pill.concluido {
+.status-pill.concluido,
+.status-pill.aprovado {
     background: #e2f6ec;
     color: #24784c
 }
@@ -1018,7 +1047,111 @@ input {
 
 .registration-actions {
     display: flex;
+    gap: 8px;
+    flex-wrap: wrap
+}
+
+.supplier-registration-details {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
     gap: 8px
+}
+
+.supplier-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px
+}
+
+.supplier-document {
+    background: #edf1f6;
+    color: #46546a
+}
+
+.status-pill.supplier-warning {
+    background: #fce7e6;
+    color: #a11b13
+}
+
+[data-theme="dark"] .status-pill.supplier-document {
+    background: #354765;
+    color: #d3dded
+}
+
+[data-theme="dark"] .status-pill.supplier-warning {
+    background: #532b34;
+    color: #ffb4b1
+}
+
+.catalog-item-summary {
+    display: flex;
+    position: relative;
+    align-items: center;
+    gap: 6px;
+    min-width: 0
+}
+
+.catalog-item-row > div:first-child {
+    flex: 1 1 200px;
+    min-width: 0
+}
+
+.catalog-item-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap
+}
+
+.catalog-item-info,
+.catalog-item-unit {
+    flex: none
+}
+
+.catalog-item-detail {
+    display: none;
+    position: absolute;
+    z-index: 10;
+    top: 100%;
+    left: 0;
+    width: max-content;
+    max-width: min(380px, calc(100vw - 48px));
+    max-height: 45vh;
+    overflow: auto;
+    padding: 12px 14px;
+    border: 1px solid #d6deea;
+    border-radius: 8px;
+    background: #fff;
+    color: #46546a;
+    box-shadow: 0 12px 32px #0d192a38;
+    font-size: 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere
+}
+
+.catalog-item-info:hover .catalog-item-detail,
+.catalog-item-info:focus-within .catalog-item-detail {
+    display: block
+}
+
+[data-theme="dark"] .catalog-item-detail {
+    background: #26354a;
+    border-color: #40506a;
+    color: #e5ecf6
+}
+
+.catalog-item-unit {
+    padding: 5px 9px;
+    border-radius: 999px;
+    background: #edf1f6;
+    color: #647187;
+    font-size: 12px
+}
+
+[data-theme="dark"] .catalog-item-unit {
+    background: #26354a;
+    color: #c4cfdf
 }
 
 .tender-registration-row {
@@ -1079,6 +1212,10 @@ input {
     width: min(1100px, calc(100% - 28px))
 }
 
+.tender-items-number {
+    margin: 4px 0 0
+}
+
 .tender-limit-toggle {
     display: flex;
     align-items: center;
@@ -1120,6 +1257,14 @@ input {
 .tender-items-group .tender-numeric-cell .tender-item-value {
     justify-content: center;
     white-space: nowrap
+}
+
+.tender-items-group .tender-unit-cell .tender-item-value {
+    justify-content: center
+}
+
+.tender-items-group .tender-quantity-column {
+    width: 1%
 }
 
 .tender-items-group .items-table td:not(.tender-description-cell):not(.tender-info-column) .tender-item-value {
@@ -1653,6 +1798,35 @@ input {
     width: 105px
 }
 
+.edit-items-table .requested-index-column,
+.edit-items-table .requested-index-cell {
+    width: 48px
+}
+
+.items-table.edit-items-table .quantity-col {
+    width: 70px
+}
+
+.items-table.edit-items-table .price-col {
+    width: 105px
+}
+
+.items-table.edit-items-table .total-col {
+    width: 90px
+}
+
+.edit-items-table .edit-brand-column {
+    width: 90px
+}
+
+.edit-items-table .edit-actions-column {
+    width: 75px
+}
+
+.edit-items-table .item-actions {
+    justify-content: center
+}
+
 .line-total {
     font-size: 12px;
     font-weight: 700;
@@ -2035,6 +2209,12 @@ input {
     margin-top: 0
 }
 
+.delivery-map-address {
+    margin-top: 6px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere
+}
+
 .detail-layout {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -2293,7 +2473,7 @@ input {
 [data-theme="dark"] .items-heading h3,
 [data-theme="dark"] .supplier-search-field label,
 [data-theme="dark"] .supplier-status-field label,
-[data-theme="dark"] #supplierPillButtons::before,
+[data-theme="dark"] .supplier-filter-label,
 [data-theme="dark"] .department-field legend {
     color: #c4cfdf
 }
@@ -2385,6 +2565,7 @@ input {
 }
 
 [data-theme="dark"] .status-pill.concluido,
+[data-theme="dark"] .status-pill.aprovado,
 [data-theme="dark"] .complete-item {
     background: #204638;
     color: #a3e6ba
@@ -2791,6 +2972,10 @@ input {
         flex-direction: column;
         align-items: stretch;
         gap: 12px
+    }
+
+    .supplier-filter-searches {
+        grid-template-columns: 1fr
     }
 
     .detail-layout {

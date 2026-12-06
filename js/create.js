@@ -419,7 +419,7 @@
     $("itemsHeader").innerHTML = newCatalogMode
       ? `<th class="requested-index-column">Lote</th><th class="requested-index-column">Item</th><th class="requested-description-column">Descrição resumida</th>${linkedOrder ? "<th class=\"requested-balance-column\">Saldo atual</th>" : ""}<th class="requested-quantity-column">Qtd. pedido</th><th class="requested-price-column">Preço unitário</th><th class="requested-total-column">Preço total</th><th class="requested-reset-column">Redefinir</th>`
       : editingOrder
-        ? `<th class="requested-index-column">Lote</th><th class="requested-index-column">Item</th><th>Descrição do item</th><th ${linkedOrder ? "" : "hidden"}>Marca</th><th class="quantity-col">Qtd. total</th><th class="quantity-col">Qtd. entregue</th><th class="price-col">Valor unitário</th><th class="total-col">Valor total</th><th class="total-col">Valor entregue</th><th class="total-col">Valor em aberto</th><th>Ações</th>`
+        ? `<th class="requested-index-column">Lote</th><th class="requested-index-column">Item</th><th>Descrição do item</th><th class="edit-brand-column" ${linkedOrder ? "" : "hidden"}>Marca</th><th class="quantity-col">Qtd. total</th><th class="quantity-col">Qtd. entregue</th><th class="price-col">Valor unitário</th><th class="total-col">Valor total</th><th class="total-col">Valor entregue</th><th class="total-col">Valor em aberto</th><th class="edit-actions-column">Ações</th>`
       : `<th>Descrição do item</th><th ${linkedOrder ? "" : "hidden"}>Marca</th><th class="quantity-col">Qtd. total</th><th class="quantity-col">Qtd. entregue</th><th class="price-col">Valor unitário</th><th class="total-col">Valor total</th><th class="total-col">Valor entregue</th><th class="total-col">Valor em aberto</th><th>Ações</th>`;
     $("itemSearch").value = "";
     $("itemSearchResults").replaceChildren();
@@ -599,6 +599,7 @@
     if (initialTenderUnavailable) $("availabilityStatus").textContent = "O pregão selecionado não está disponível para novos pedidos. Escolha outra licitação.";
   };
   window.addEventListener("authchange", () => {
+    $("orderAuthNotice").hidden = Boolean(sessionStorage.getItem("kova_token"));
     if (!sessionStorage.getItem("kova_token")) {
       $("createPanel").classList.add("hidden");
       $("accessMessage").textContent = "Sua sessão terminou. Entre novamente para criar ou editar pedidos.";
@@ -606,6 +607,7 @@
     }
   });
   const initialize = async () => {
+    $("orderAuthNotice").hidden = Boolean(sessionStorage.getItem("kova_token"));
     if (!sessionStorage.getItem("kova_token")) {
       $("accessMessage").textContent = "Entre com uma conta autorizada para criar ou editar pedidos.";
       return;

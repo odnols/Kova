@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const { money, formatDate, loadOrders, setStatus, orderLabel, orderIdentifier, formatTaxDocument } = window.OrderData;
+  const { money, formatDate, loadOrders, setStatus, orderLabel, orderIdentifier, formatTaxDocument, supplierKey } = window.OrderData;
   let orders = [];
   let currentOrder = null;
   let pendingStatus = null;
@@ -38,65 +38,44 @@
   };
   
   const initializeFilterUI = () => {
-    const isRequesterOrBuyer = ["solicitador", "comprador"].includes(role);
-    const isSupplier = role === "fornecedor";
-    
-    // Ocultar notice de consulta pública se autenticado
-    const publicNotice = $("publicNotice");
-    if (publicNotice) publicNotice.hidden = authenticated;
-    
-    // Mostrar campo de pesquisa de fornecedor apenas para compradores/solicitadores
-    const supplierCodeField = $("supplierCodeField");
-    if (supplierCodeField) supplierCodeField.hidden = !isRequesterOrBuyer;
-    
-    // Mostrar pílulas apenas para fornecedores
+    const isRequesterOrBuyer = authenticated && ["solicitador", "comprador", "administrador"].includes(role);
+    const canFilterStatus = isRequesterOrBuyer || (authenticated && role === "fornecedor");
+    $("publicNotice").hidden = authenticated;
+    $("supplierSearchFields").hidden = !isRequesterOrBuyer;
+    $("supplierFilterPanel").hidden = !canFilterStatus;
     const pillButtonsContainer = $("supplierPillButtons");
-    if (pillButtonsContainer) pillButtonsContainer.hidden = !isSupplier;
-    
-    // Mostrar botões auth-only para compradores e solicitadores
-    if (pillButtonsContainer && pillButtonsContainer.querySelectorAll && isRequesterOrBuyer) {
-      try {
-        pillButtonsContainer.querySelectorAll(".pill-btn.auth-only").forEach((btn) => {
-          btn.classList.add("show");
+    pillButtonsContainer.hidden = !canFilterStatus;
+    pillButtonsContainer.querySelectorAll(".pill-btn.auth-only").forEach((btn) => {
+      btn.classList.toggle("show", isRequesterOrBuyer);
+    });
+    if (canFilterStatus) {
+      pillButtonsContainer.querySelectorAll(".pill-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          currentStatusFilter = btn.dataset.status;
+          updatePillButtons();
+          renderOrders();
         });
-      } catch (e) {
-        // Elemento não tem DOM API em testes
-      }
-    }
-    
-    if (isSupplier && pillButtonsContainer && pillButtonsContainer.querySelectorAll) {
-      const statusSelect = $("statusFilter");
-      if (statusSelect) statusSelect.hidden = true;
-      
-      try {
-        pillButtonsContainer.querySelectorAll(".pill-btn").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            currentStatusFilter = btn.dataset.status;
-            updatePillButtons();
-            renderOrders();
-          });
-        });
-      } catch (e) {
-        // Elemento não tem DOM API em testes
-      }
-      
+      });
       updatePillButtons();
     }
   };
   
   const updatePillButtons = () => {
     $("supplierPillButtons").querySelectorAll(".pill-btn").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.status === currentStatusFilter);
+      const active = btn.dataset.status === currentStatusFilter;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
     });
   };
   
   const getFilteredOrders = () => {
     const code = $("supplierCodeSearch").value.trim().toLowerCase();
+    const supplierName = supplierKey($("supplierNameSearch").value);
     const query = $("searchInput").value.trim().toLocaleLowerCase("pt-BR");
-    const statusFilter = $("statusFilter");
-    const status = role === "fornecedor" ? currentStatusFilter : (statusFilter ? statusFilter.value : "");
+    const status = currentStatusFilter;
     let filtered = orders;
     if (urlTenderId) filtered = filtered.filter((order) => order.tenderId === urlTenderId);
+    if (supplierName) filtered = filtered.filter((order) => supplierKey(order.fornecedor).includes(supplierName));
     if (code) {
       const isHexCode = /^(?:[0-9a-f]{16}|[0-9a-f]{32})$/.test(code);
       const isTaxDoc = /^(?:\d{11}|[0-9a-z]{14})$/.test(code);
@@ -138,8 +117,7 @@
       ${authenticated ? `<a class="action-btn" href="pedido.html?id=${encodeURIComponent(orderIdentifier(order))}">Detalhes</a>` : ""}
       ${authenticated ? `<button class="action-btn" data-action="json" data-id="${escapeHtml(order.id)}" type="button">JSON</button>` : ""}
       ${["comprador", "administrador"].includes(role) && order.origem !== "dispensa" && !order.pedidoPai ? `${order.dispensaId ? "" : `<a class="action-btn" href="criar.html?id=${encodeURIComponent(order.id)}">Editar</a>`}
-      <button class="action-btn status-action" data-action="status" data-status="concluido" data-id="${escapeHtml(order.id)}" type="button" ${order.status !== "em aberto" ? "disabled" : ""}>Concluído</button>
-      <button class="action-btn status-action" data-action="status" data-status="em aberto" data-id="${escapeHtml(order.id)}" type="button" ${order.status === "em aberto" ? "disabled" : ""}>${order.status === "pendente" ? "Liberar pedido" : "Em aberto"}</button>` : ""}
+      ${order.status === "pendente" ? `<button class="action-btn status-action" data-action="status" data-status="em aberto" data-id="${escapeHtml(order.id)}" type="button">Liberar pedido</button>` : ""}` : ""}
     </div>`;
   const renderRegularOrders = (filtered, invalidCode) => {
     if (!filtered.length) {
@@ -303,9 +281,8 @@
   if (urlTenderId) $("ordersHeading").textContent = "Pedidos deste pregão";
   if (!authenticated) $("supplierCodeSearch").placeholder = "Código informado no link";
   $("searchInput").addEventListener("input", renderOrders);
+  $("supplierNameSearch").addEventListener("input", renderOrders);
   $("supplierCodeSearch").addEventListener("input", renderOrders);
-  const statusFilter = $("statusFilter");
-  if (statusFilter) statusFilter.addEventListener("change", renderOrders);
   initializeFilterUI();
   $("ordersList").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");

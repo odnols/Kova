@@ -11,6 +11,7 @@
   const error = document.getElementById("departmentError");
   const status = document.getElementById("departmentStatus");
   let editingId = "";
+  let loadSequence = 0;
   const canManage = () => Boolean(sessionStorage.getItem("kova_token")) && ["comprador", "administrador"].includes(sessionStorage.getItem("kova_role"));
   const reset = () => {
     editingId = "";
@@ -18,7 +19,17 @@
     save.textContent = "Adicionar";
     cancel.classList.add("hidden");
   };
+  const editDepartment = (department) => {
+    editingId = department.id;
+    nameInput.value = department.name;
+    colorInput.value = department.color || "#000000";
+    save.textContent = "Salvar";
+    cancel.classList.remove("hidden");
+    nameInput.focus();
+  };
+  window.DepartmentAdmin = { edit: editDepartment };
   const load = async () => {
+    const sequence = ++loadSequence;
     panel.hidden = !canManage();
     if (panel.hidden) {
       list.replaceChildren();
@@ -26,9 +37,16 @@
     }
     error.textContent = "";
     status.textContent = "Carregando departamentos...";
+    list.replaceChildren();
     try {
-      const departments = await window.DepartmentData.load();
-      list.replaceChildren();
+      const [departments, blockers] = await Promise.all([
+        window.DepartmentData.load(),
+        window.OrderData.request("/api/catalog/deletion-blockers", { auth: true })
+      ]);
+      if (sequence !== loadSequence) return;
+      if (!blockers || !blockers.departments || typeof blockers.departments !== "object" || Array.isArray(blockers.departments)) {
+        throw new Error("A API retornou informações de vínculos inválidas.");
+      }
       listPanel.hidden = !departments.length;
       status.textContent = departments.length ? "" : "Nenhum departamento cadastrado.";
       departments.slice(0, 10).forEach((department) => {
@@ -43,8 +61,9 @@
           colorBox.style.height = "12px";
           colorBox.style.backgroundColor = department.color;
           colorBox.style.borderRadius = "2px";
-          colorBox.style.marginLeft = "8px";
+          colorBox.style.marginRight = "8px";
           colorBox.style.border = "1px solid #ccc";
+          colorBox.style.float = "left";
           name.appendChild(colorBox);
         }
         const actions = document.createElement("div");
@@ -53,18 +72,17 @@
         edit.type = "button";
         edit.className = "btn btn-secondary btn-small";
         edit.textContent = "Editar";
-        edit.addEventListener("click", () => {
-          editingId = department.id;
-          nameInput.value = department.name;
-          colorInput.value = department.color || "#000000";
-          save.textContent = "Salvar";
-          cancel.classList.remove("hidden");
-          nameInput.focus();
-        });
+        edit.addEventListener("click", () => editDepartment(department));
         const remove = document.createElement("button");
         remove.type = "button";
-        remove.className = "btn btn-secondary btn-small";
+        remove.className = "btn btn-secondary btn-small btn-danger";
         remove.textContent = "Excluir";
+        const reason = blockers.departments[department.id];
+        remove.disabled = Boolean(reason);
+        if (reason) {
+          remove.title = reason;
+          remove.setAttribute("aria-label", `Excluir indisponível: ${reason}`);
+        }
         remove.addEventListener("click", async () => {
           if (!window.confirm(`Excluir o departamento ${department.name}?`)) return;
           edit.disabled = true;
@@ -76,9 +94,11 @@
             await load();
             window.dispatchEvent(new Event("departmentschange"));
           } catch (failure) {
-            error.textContent = failure.message;
+            if (sequence !== loadSequence) return;
             edit.disabled = false;
             remove.disabled = false;
+            await load();
+            error.textContent = error.textContent ? `${failure.message} ${error.textContent}` : failure.message;
           }
         });
         actions.append(edit, remove);
@@ -115,5 +135,6 @@
       load();
     }
   });
+  window.addEventListener("cataloglinkschange", load);
   load();
 })();

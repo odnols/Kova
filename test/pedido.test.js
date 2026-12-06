@@ -52,6 +52,7 @@ async function setup(orderOverrides = {}, role = "comprador") {
     addEventListener(type, callback) { (events[type] ||= []).push(callback); },
     dispatchEvent() {},
     CommentUI: { render() {} },
+    DeliveryMap: { render() {} },
     OrderData: {
       loadOrders: async () => [order], orderLabel: (value) => value.id, orderIdentifier: (value) => value.id,
       matchesOrderIdentifier: (value, id) => value.id === id, formatDate: (value) => value, money: String,
@@ -63,6 +64,7 @@ async function setup(orderOverrides = {}, role = "comprador") {
       request: async (url, options) => {
         if (url === "/api/suppliers") return [...suppliers];
         if (url.endsWith("/documents")) return [];
+        if (url.endsWith("/cancellation-attachments") || url.endsWith("/invoices")) return [];
         if (url.endsWith("/follow")) return { following: false };
         if (url.endsWith("/delivery")) { calls.push(JSON.parse(options.body)); return order; }
         if (url.endsWith("/formalizations")) { calls.push(JSON.parse(options.body)); return { id: "PED-000002" }; }
@@ -81,6 +83,36 @@ async function setup(orderOverrides = {}, role = "comprador") {
   await new Promise((resolve) => setImmediate(resolve));
   return { elements, events, calls, suppliers };
 }
+
+test("cabeçalho separa departamento e omite o nome repetido da licitação", async () => {
+  const { elements } = await setup({
+    origem: "pregao", status: "em aberto", descricao: "018/2026 - Limpeza", fornecedor: "Empresa",
+    tenderName: "Limpeza", departmentName: "Turismo"
+  });
+  assert.deepEqual(elements.get("orderDescription").children.map((part) => part.textContent),
+    ["018/2026 - Limpeza", " · ", "Empresa", " · ", "2099-01-01"]);
+  assert.equal(elements.get("orderDepartment").textContent, "Departamento: Turismo");
+  assert.equal(elements.get("orderDepartment").hidden, false);
+  const page = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
+  assert.match(page, /class="detail-left">\s*<section id="statusSection"/);
+  assert.match(page, /class="detail-right">[\s\S]*id="deliveryMap"/);
+});
+
+test("mapa mostra o endereço cadastrado mesmo quando não é possível carregar o mapa", () => {
+  const window = {};
+  const document = { createElement: () => new Element() };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "delivery-map.js"), "utf8"), {
+    window, document
+  });
+  const container = new Element();
+  window.DeliveryMap.render(container, { name: "Prefeitura", description: "CEP: 12345-678, Nº 10 - Rua A, Centro, Cidade - SP" });
+  assert.equal(container.children[0].textContent, "Local de entrega: Prefeitura");
+  assert.equal(container.children[1].textContent, "CEP: 12345-678, Nº 10 - Rua A, Centro, Cidade - SP");
+  assert.equal(container.children[2].textContent, "Não foi possível carregar o mapa.");
+
+  window.DeliveryMap.render(container, null);
+  assert.equal(container.children[1].textContent, "Endereço não disponível para exibir o mapa.");
+});
 
 test("comprador pode indeferir pedido de pregão sem exigir número de AF ou OS", async () => {
   const { elements, calls } = await setup({ origem: "pregao", tenderId: "t1", status: "em aberto" });

@@ -44,6 +44,7 @@
         <button type="button" class="btn btn-secondary" data-tab="tenders">Licitações</button>
         <button type="button" class="btn btn-secondary" data-tab="items">Itens</button>
         <button type="button" class="btn btn-secondary" data-tab="units">Unidades de medida</button>
+        <button type="button" class="btn btn-secondary" data-tab="natures">Naturezas de itens</button>
         <button type="button" class="btn btn-secondary" data-tab="locations">Locais de entrega</button>
         <button type="button" class="btn btn-secondary" data-tab="suppliers">Fornecedores</button>
         <button type="button" class="btn btn-secondary" data-tab="departments">Departamentos</button>
@@ -112,6 +113,7 @@
                   maxlength="100" required></div>
               <div class="field"><label for="itemUnit">Unidade de medida</label><select id="itemUnit" required></select>
               </div>
+              <div class="field"><label for="itemNature">Natureza do item (opcional)</label><select id="itemNature"></select></div>
             </div>
             <div class="field"><label for="itemDescription">Descrição completa</label><textarea id="itemDescription"
                 maxlength="2000" rows="2"></textarea></div>
@@ -125,6 +127,23 @@
         <div id="itemListPanel" class="panel registration-panel" hidden>
           <h2>Itens cadastrados</h2>
           <div id="itemList"></div>
+        </div>
+      </section>
+      <section id="tab-natures" hidden>
+        <div class="panel">
+          <h2>Naturezas de itens</h2>
+          <form id="natureForm" class="department-form">
+            <div class="field"><label for="natureName">Nome da natureza</label><input id="natureName"
+                minlength="2" maxlength="120" required></div>
+            <div class="dialog-actions">
+              <button id="saveNature" class="btn btn-primary btn-small" type="submit">Adicionar</button>
+              <button id="cancelNature" class="btn btn-secondary btn-small" type="button" hidden>Cancelar edição</button>
+            </div>
+          </form>
+        </div>
+        <div id="natureListPanel" class="panel registration-panel" hidden>
+          <h2>Naturezas cadastradas</h2>
+          <div id="natureList"></div>
         </div>
       </section>
       <section id="tab-units" hidden>
@@ -288,6 +307,14 @@
       </div>
     </div>
   </main>
+  <dialog id="supplierRepresentativesDialog" class="dialog" aria-labelledby="supplierRepresentativesTitle" data-backdrop-close="closeSupplierRepresentatives">
+    <div class="dialog-head">
+      <h2 id="supplierRepresentativesTitle">Representantes</h2>
+      <button id="closeSupplierRepresentatives" type="button" class="icon-btn" aria-label="Fechar">×</button>
+    </div>
+    <p id="supplierRepresentativesStatus" class="muted" role="status"></p>
+    <div id="supplierRepresentativesList"></div>
+  </dialog>
   <script src="../../config/config.js"></script>
   <script src="../../js/order-data.js"></script>
   <script src="../../js/department-data.js"></script>

@@ -9,29 +9,73 @@ const vm = require("node:vm");
 const order = { id: "PED-1", departmentId: "d1", descricao: "Pedido", fornecedor: "Loja",
   codigo_fornecedor: "a".repeat(16), status: "em aberto", itens: [], total: 0, valor_entregue: 0, valor_aberto: 0 };
 
-async function setup({ code = "", tenderId = "", error = null, orders: loadedOrders, status = "" } = {}) {
+async function setup({ code = "", tenderId = "", error = null, orders: loadedOrders, status = "", role = "comprador", authenticated = true } = {}) {
   const elements = new Map();
+  const buttons = ["", "pendente", "indeferido", "em aberto", "atrasado", "concluido"].map((status, index) => ({
+    dataset: { status }, authOnly: index === 1 || index === 2, attributes: {}, listeners: {},
+    classList: { toggle() {} },
+    setAttribute(name, value) { this.attributes[name] = value; },
+    addEventListener(type, callback) { this.listeners[type] = callback; }
+  }));
   const document = { getElementById(id) {
     if (!elements.has(id)) elements.set(id, {
       value: "", innerHTML: "", textContent: "", classList: { add() {}, remove() {} },
-      addEventListener() {}
+      listeners: {},
+      addEventListener(type, callback) { this.listeners[type] = callback; },
+      querySelectorAll(selector) { return selector === ".pill-btn.auth-only" ? buttons.filter((button) => button.authOnly) : buttons; }
     });
     return elements.get(id);
   } };
-  document.getElementById("statusFilter").value = status;
   const window = {
     OrderData: { money: String, formatDate: String, orderLabel: (item) => item.id, orderIdentifier: (item) => item.id,
+      supplierKey: (name) => String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR"),
       loadOrders: async () => { if (error) throw new Error(error); return loadedOrders || [order]; } },
     DepartmentData: { load: async () => [{ id: "d1", color: "#123456" }] }
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "view.js"), "utf8"), {
-    window, document, sessionStorage: { getItem: (key) => key === "kova_role" ? "comprador" : "token" },
+    window, document, sessionStorage: { getItem: (key) => key === "kova_role" ? role : authenticated ? "token" : null },
     location: { search: `${code ? `?code=${encodeURIComponent(code)}` : ""}${tenderId ? `${code ? "&" : "?"}tender=${encodeURIComponent(tenderId)}` : ""}` },
     URLSearchParams, setTimeout
   });
   await new Promise((resolve) => setImmediate(resolve));
+  if (status) buttons.find((button) => button.dataset.status === status).listeners.click();
+  elements.buttons = buttons;
   return elements;
 }
+
+test("compradores, administradores e solicitadores pesquisam fornecedores por nome", async () => {
+  const orders = [
+    { ...order, id: "PED-A", fornecedor: "Papelaria São José", status: "em aberto", data_entrega: "2099-01-01" },
+    { ...order, id: "PED-B", fornecedor: "Papelaria São José", status: "concluido" },
+    { ...order, id: "PED-C", fornecedor: "Outra empresa" }
+  ];
+  for (const role of ["comprador", "administrador", "solicitador"]) {
+    const elements = await setup({ role, orders });
+    assert.equal(elements.get("supplierSearchFields").hidden, false);
+    const input = elements.get("supplierNameSearch");
+    input.value = "sao jose";
+    input.listeners.input();
+    assert.match(elements.get("ordersList").innerHTML, /PED-A/);
+    assert.match(elements.get("ordersList").innerHTML, /PED-B/);
+    assert.doesNotMatch(elements.get("ordersList").innerHTML, /PED-C/);
+    elements.buttons.find((button) => button.dataset.status === "concluido").listeners.click();
+    assert.doesNotMatch(elements.get("ordersList").innerHTML, /PED-A|PED-C/);
+    assert.match(elements.get("ordersList").innerHTML, /PED-B/);
+    assert.equal(elements.buttons.find((button) => button.dataset.status === "concluido").attributes["aria-pressed"], "true");
+    input.value = "";
+    input.listeners.input();
+    assert.match(elements.get("ordersList").innerHTML, /PED-B/);
+  }
+});
+
+test("pesquisa de fornecedor permanece indisponível para fornecedor e consulta pública", async () => {
+  const supplier = await setup({ role: "fornecedor" });
+  assert.equal(supplier.get("supplierSearchFields").hidden, true);
+  assert.equal(supplier.get("supplierPillButtons").hidden, false);
+  const publicView = await setup({ role: "", authenticated: false, code: "a".repeat(16) });
+  assert.equal(publicView.get("supplierFilterPanel").hidden, true);
+  assert.match(publicView.get("ordersList").innerHTML, /supplier-card/);
+});
 
 test("consulta renderiza lista e cartões sem carregar mapas", async () => {
   const regular = await setup();
@@ -40,6 +84,19 @@ test("consulta renderiza lista e cartões sem carregar mapas", async () => {
   const supplier = await setup({ code: "a".repeat(16) });
   assert.match(supplier.get("ordersList").innerHTML, /supplier-card/);
   assert.doesNotMatch(supplier.get("ordersList").innerHTML, /data-delivery-map/);
+});
+
+test("consulta oferece liberação apenas para pedidos pendentes sem botões de status redundantes", async () => {
+  const pending = { ...order, id: "PED-P", status: "pendente" };
+  const completed = { ...order, id: "PED-C", status: "concluido" };
+  const elements = await setup({ orders: [pending, order, completed] });
+  const html = elements.get("ordersList").innerHTML;
+
+  assert.match(html, /data-status="em aberto" data-id="PED-P"[^>]*>Liberar pedido<\/button>/);
+  assert.doesNotMatch(html, /data-status="concluido"/);
+  assert.doesNotMatch(html, /data-status="em aberto" data-id="PED-(?:1|C)"/);
+  assert.match(html, /class="status-pill ">Em aberto<\/span>/);
+  assert.match(html, /class="status-pill concluido">Finalizado<\/span>/);
 });
 
 test("filtro pelo pregão exibe todos os pedidos vinculados com seus status", async () => {

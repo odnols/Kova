@@ -31,7 +31,7 @@
       </div>
       <a class="btn btn-secondary" href="pedidos.html">Consultar pedidos</a>
     </div>
-    <div class="notice">
+    <div id="orderAuthNotice" class="notice" hidden>
       <strong>Alterações de pedidos</strong>
       <p>Entre com sua conta para salvar alterações. Os dados básicos dos pedidos podem ser consultados pelo código do
         fornecedor; comentários exigem login.</p>
@@ -45,12 +45,12 @@
               <div id="orderOriginField" class="field"><label for="orderOrigin">Tipo de pedido</label><select id="orderOrigin">
                   <option value="licitacao">Licitação</option><option value="dispensa">Dispensa de licitação</option>
                 </select></div>
-              <div id="tenderField" class="field"><label for="orderTender">Licitação</label><select id="orderTender">
-                  <option value="">Selecione uma licitação</option>
-                </select></div>
               <div id="orderDepartmentField" class="field"><label for="orderDepartment">Departamento</label><select
                   id="orderDepartment">
                   <option value="">Selecione um departamento</option>
+                </select></div>
+              <div id="tenderField" class="field"><label for="orderTender">Licitação</label><select id="orderTender">
+                  <option value="">Selecione uma licitação</option>
                 </select></div>
               <div id="deliveryLocationField" class="field"><label for="deliveryLocation">Local de
                   entrega</label><select id="deliveryLocation">

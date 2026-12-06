@@ -64,7 +64,7 @@ class Element {
   get rows() { return this.children; }
 }
 
-async function setup(order = null, role = "comprador", deleteOptions = {}, search = "") {
+async function setup(order = null, role = "comprador", deleteOptions = {}, search = "", token = "token") {
   const elements = new Map();
   const document = {
     body: new Element("body"),
@@ -136,14 +136,36 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
     constructor() { this.values = {}; }
     append(key, value) { this.values[key] = value; }
   }
-  const sessionStorage = { getItem: () => "token", setItem() {} };
+  const sessionValues = new Map(token ? [["kova_token", token]] : []);
+  const sessionStorage = {
+    getItem: (key) => sessionValues.get(key) || null,
+    setItem: (key, value) => sessionValues.set(key, value),
+    removeItem: (key) => sessionValues.delete(key)
+  };
   elements.set("orderOrigin", Object.assign(new Element(), { value: "licitacao" }));
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "create.js"), "utf8"), {
     document, window, location: { search: order ? `?id=${order.id}${search ? `&${search}` : ""}` : search ? `?${search}` : "" }, URLSearchParams, Option, FormData, sessionStorage, setTimeout, clearTimeout, Event: class {}, navigator: {}
   });
   await new Promise((resolve) => setImmediate(resolve));
-  return { elements, calls, events, data, toastMessages, window, document };
+  return { elements, calls, events, data, toastMessages, window, document, sessionStorage };
 }
+
+test("aviso de login aparece somente sem sessão, inclusive após sair", async () => {
+  const loggedIn = await setup();
+  assert.equal(loggedIn.elements.get("orderAuthNotice").hidden, true);
+  loggedIn.sessionStorage.removeItem("kova_token");
+  loggedIn.events.authchange[0]();
+  assert.equal(loggedIn.elements.get("orderAuthNotice").hidden, false);
+  assert.match(loggedIn.elements.get("accessMessage").textContent, /sessão terminou/);
+
+  const loggedOut = await setup(null, "comprador", {}, "", "");
+  assert.equal(loggedOut.elements.get("orderAuthNotice").hidden, false);
+  assert.match(loggedOut.elements.get("accessMessage").textContent, /Entre com uma conta/);
+
+  const supplier = await setup(null, "fornecedor");
+  assert.equal(supplier.elements.get("orderAuthNotice").hidden, true);
+  assert.match(supplier.elements.get("accessMessage").textContent, /Somente compradores e solicitadores/);
+});
 
 test("falha ao atualizar cadastros aparece como aviso temporário", async () => {
   const { events, data, toastMessages, elements } = await setup();

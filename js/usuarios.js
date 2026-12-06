@@ -144,10 +144,14 @@
         name.textContent = `${user.displayName} (${user.username})`;
         const info = document.createElement("p");
         info.className = "muted";
-        info.textContent = `Perfil: ${roleName(user.role)} · Situação: ${user.accountStatus}`;
+        info.textContent = `Perfil: ${roleName(user.role)} · Situação: `;
+        const status = document.createElement("span");
+        status.className = "status-pill aprovado";
+        status.textContent = "Aprovado";
+        info.appendChild(status);
         const email = document.createElement("p");
         email.className = "muted";
-        email.textContent = `E-mail da conta: ${user.email || "não informado"}`;
+        email.textContent = `E-mail da conta: ${user.email || "Não informado"}`;
         details.append(name, info, email);
 
         const edit = document.createElement("button");
@@ -208,6 +212,7 @@
       const username = editingUser.username;
       resetEditor();
       await loadUsers();
+      window.dispatchEvent(new Event("cataloglinksdirty"));
       if (!usersError.textContent) usersStatus.textContent = `Alterações de ${username} salvas.`;
     } catch (failure) {
       editError.textContent = failure.message;

@@ -78,13 +78,21 @@
     };
     const isOverdue = order.status === "em aberto" && order.data_entrega && order.data_entrega < localDate();
     
-    $("orderDescription").innerHTML = [
-      `<span>${order.descricao}</span>`,
-      `<span>${order.origem === "dispensa" ? "Dispensa de licitação" : order.fornecedor}</span>`,
-      `<span class="deadline-pill ${isOverdue ? "overdue" : ""}">${formatDate(order.data_entrega)}</span>`,
-      order.tenderName ? `<span>Licitação: ${order.tenderName}</span>` : "",
-      order.departmentName ? `<span>Departamento: ${order.departmentName}</span>` : ""
-    ].filter(Boolean).join(" · ");
+    const descriptionParts = [order.descricao, order.origem === "dispensa" ? "Dispensa de licitação" : order.fornecedor, formatDate(order.data_entrega)];
+    $("orderDescription").replaceChildren();
+    descriptionParts.forEach((value, index) => {
+      if (index) {
+        const separator = document.createElement("span");
+        separator.textContent = " · ";
+        $("orderDescription").appendChild(separator);
+      }
+      const part = document.createElement("span");
+      part.textContent = value || "";
+      if (index === 2) part.className = `deadline-pill${isOverdue ? " overdue" : ""}`;
+      $("orderDescription").appendChild(part);
+    });
+    $("orderDepartment").textContent = order.departmentName ? `Departamento: ${order.departmentName}` : "";
+    $("orderDepartment").hidden = !order.departmentName;
     $("deadline").value = order.data_entrega;
     $("orderStatus").value = order.status;
     $("orderStatus").querySelector('option[value="concluido"]').disabled = ["pendente", "indeferido"].includes(order.status);

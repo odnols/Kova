@@ -46,12 +46,19 @@
       <article class="stat-card summary-open"><span class="stat-label">Valor em aberto</span><strong id="openValue">R$
           0,00</strong><span class="stat-foot">Saldo a entregar</span></article>
     </div>
-    <section class="panel supplier-filter" id="supplierFilterPanel">
-      <div class="supplier-search-field" id="supplierCodeField" hidden>
-        <label for="supplierCodeSearch">Filtrar fornecedor por código, CPF ou CNPJ</label>
-        <input id="supplierCodeSearch" type="search" placeholder="Cole o código, CPF ou CNPJ do fornecedor" autocomplete="off">
+    <section class="panel supplier-filter" id="supplierFilterPanel" hidden>
+      <div class="supplier-filter-searches" id="supplierSearchFields" hidden>
+        <div class="supplier-search-field">
+          <label for="supplierNameSearch">Pesquisar fornecedor</label>
+          <input id="supplierNameSearch" type="search" placeholder="Digite o nome do fornecedor" autocomplete="off">
+        </div>
+        <div class="supplier-search-field">
+          <label for="supplierCodeSearch">Filtrar fornecedor por código, CPF ou CNPJ</label>
+          <input id="supplierCodeSearch" type="search" placeholder="Cole o código, CPF ou CNPJ do fornecedor" autocomplete="off">
+        </div>
       </div>
-      <div class="supplier-pill-buttons" id="supplierPillButtons" hidden>
+      <div class="supplier-pill-buttons" id="supplierPillButtons" role="group" aria-labelledby="orderStatusLabel" hidden>
+        <span class="supplier-filter-label" id="orderStatusLabel">Status dos pedidos</span>
         <button type="button" class="pill-btn" data-status="">Todos</button>
         <button type="button" class="pill-btn auth-only" data-status="pendente">Pendente</button>
         <button type="button" class="pill-btn auth-only" data-status="indeferido">Indeferido</button>

@@ -2,8 +2,10 @@
   "use strict";
   const $ = (id) => document.getElementById(id);
   const request = window.OrderData.request;
-  let units = [], items = [], departments = [], tenders = [], locations = [], registrations = [], suppliers = [];
-  let editingTender = "", editingUnit = "", editingItem = "", editingLocation = "", editingSupplier = "";
+  let units = [], natures = [], items = [], departments = [], tenders = [], locations = [], registrations = [], suppliers = [];
+  let editingTender = "", editingUnit = "", editingNature = "", editingItem = "", editingLocation = "", editingSupplier = "";
+  let deletionBlocks = {};
+  let representativesSequence = 0;
   let map = null;
   let mapMarker = null;
   let locationSearchId = 0;
@@ -15,6 +17,23 @@
   const option = (value, label) => new Option(label, value);
   const showError = (error) => { $("catalogError").textContent = error.message; };
   const showUserError = (error) => { $("userError").textContent = error.message; };
+  const setDeleteAvailability = (button, type, id) => {
+    const reason = deletionBlocks[type][id];
+    button.disabled = Boolean(reason);
+    if (reason) {
+      button.title = reason;
+      button.setAttribute("aria-label", `Excluir indisponível: ${reason}`);
+    }
+  };
+  const handleDeleteFailure = async (error, edit, remove) => {
+    edit.disabled = remove.disabled = false;
+    try {
+      await load();
+      showError(error);
+    } catch (refreshError) {
+      showError(new Error(`${error.message} Não foi possível atualizar os vínculos: ${refreshError.message}`));
+    }
+  };
   const recent = (entries) => entries.slice(0, 10);
   const localDate = () => {
     const now = new Date();
@@ -371,6 +390,13 @@
     $("cancelUnit").hidden = true;
   };
 
+  const resetNature = () => {
+    editingNature = "";
+    $("natureForm").reset();
+    $("saveNature").textContent = "Adicionar";
+    $("cancelNature").hidden = true;
+  };
+
   const resetItem = () => {
     editingItem = "";
     $("itemForm").reset();
@@ -388,6 +414,108 @@
     invalidateLocationSearch();
   };
 
+  const editSupplier = (supplier) => {
+    supplierMapSequence++;
+    $("supplierMapContainer").hidden = true;
+    $("supplierStatus").textContent = "";
+    editingSupplier = supplier.id;
+    $("supplierName").value = supplier.name;
+    $("supplierCnpj").value = window.OrderData.formatTaxDocument(supplier.cnpj);
+    $("supplierCnpj").readOnly = true;
+    $("supplierAddress").value = supplier.address;
+    $("supplierCep").value = supplier.cep || "";
+    $("supplierNumber").value = supplier.number || "";
+    $("supplierComplement").value = supplier.complement || "";
+    $("supplierObservation").value = supplier.observation || "";
+    $("supplierPhone").value = supplier.phone;
+    $("supplierEmail").value = supplier.email;
+    $("cancelSupplier").hidden = false;
+    $("supplierName").focus();
+  };
+
+  const editUnit = (unit) => {
+    editingUnit = unit.id;
+    $("unitName").value = unit.name;
+    $("unitAbbreviation").value = unit.abbreviation || "";
+    $("saveUnit").textContent = "Salvar";
+    $("cancelUnit").hidden = false;
+    $("unitForm").style.borderTop = "2px solid #315ee8";
+    $("unitName").focus();
+  };
+
+  const editItem = (item) => {
+    editingItem = item.id;
+    $("itemName").value = item.name;
+    $("itemDescription").value = item.description || "";
+    $("itemUnit").value = item.unitId;
+    $("itemNature").value = item.natureId || "";
+    $("saveItem").textContent = "Salvar";
+    $("cancelItem").hidden = false;
+    $("itemForm").style.borderTop = "2px solid #315ee8";
+    $("itemName").focus();
+  };
+
+  const editNature = (nature) => {
+    editingNature = nature.id;
+    $("natureName").value = nature.name;
+    $("saveNature").textContent = "Salvar";
+    $("cancelNature").hidden = false;
+    $("natureName").focus();
+  };
+
+  const editLocation = (location) => {
+    if (locationSaving) return;
+    editingLocation = location.id;
+    invalidateLocationSearch();
+    $("locationName").value = location.name;
+    const descParts = location.description.match(/CEP: ([\d-]+), Nº (\d+)(?: - (.+))?/);
+    $("locationCEP").value = descParts ? descParts[1] : "";
+    $("locationNumber").value = descParts ? descParts[2] : "";
+    $("locationComplement").value = descParts ? (descParts[3] || "") : "";
+    $("confirmLocationBtn").textContent = "Salvar alterações";
+    $("cancelLocation").hidden = false;
+    $("locationForm").style.borderTop = "2px solid #315ee8";
+    $("locationName").focus();
+  };
+
+  const editTender = (tender) => {
+    editingTender = tender.id;
+    $("tenderName").value = tender.name;
+    $("tenderExpiresOn").value = tender.expiresOn || "";
+    $("tenderLimitsByDepartment").checked = tender.limitsByDepartment === true;
+    renderTenderDepartments(tender.departmentIds || [], true);
+    $("tenderItems").replaceChildren();
+    tender.items.forEach(addTenderItem);
+    $("cancelTender").hidden = false;
+    showTenderPane("general");
+    $("tenderName").focus();
+  };
+
+  const showRepresentatives = async (supplier) => {
+    const sequence = ++representativesSequence;
+    $("supplierRepresentativesTitle").textContent = `Representantes de ${supplier.name}`;
+    $("supplierRepresentativesList").replaceChildren();
+    $("supplierRepresentativesStatus").textContent = "Carregando representantes...";
+    if (!$("supplierRepresentativesDialog").open) $("supplierRepresentativesDialog").showModal();
+    try {
+      const users = await request(`/api/suppliers/${encodeURIComponent(supplier.id)}/representatives`, { auth: true });
+      if (sequence !== representativesSequence) return;
+      if (!Array.isArray(users) || users.some((user) => !user || typeof user.username !== "string" || typeof user.displayName !== "string")) {
+        throw new Error("A API retornou uma lista de representantes inválida.");
+      }
+      $("supplierRepresentativesStatus").textContent = users.length ? "" : "Nenhum representante aprovado vinculado.";
+      users.forEach((user) => {
+        const row = document.createElement("p");
+        row.textContent = `${user.displayName} (${user.username})`;
+        $("supplierRepresentativesList").appendChild(row);
+      });
+    } catch (error) {
+      if (sequence === representativesSequence) $("supplierRepresentativesStatus").textContent = error.message;
+    }
+  };
+  $("closeSupplierRepresentatives").addEventListener("click", () => $("supplierRepresentativesDialog").close());
+  $("supplierRepresentativesDialog").addEventListener("close", () => { representativesSequence++; });
+
   const render = () => {
     $("supplierListPanel").hidden = !suppliers.length;
     $("supplierList").replaceChildren();
@@ -395,60 +523,83 @@
       const row = document.createElement("div");
       row.className = "registration-row";
       const content = document.createElement("div");
+      content.className = "supplier-registration-details";
       const name = document.createElement("strong");
-      name.textContent = `${supplier.name} — ${window.OrderData.formatTaxDocument(supplier.cnpj)}`;
-      const status = document.createElement("p");
-      status.className = supplier.representativeCount ? "muted" : "error";
-      status.textContent = supplier.representativeCount ? `${supplier.representativeCount} representante(s)` : "Sem representante vinculado";
-      content.append(name, status);
-      if (!supplier.address || !supplier.phone || !supplier.email) {
-        const incomplete = document.createElement("p");
-        incomplete.className = "error";
-        incomplete.textContent = "Cadastro incompleto: informe endereço, telefone e e-mail.";
-        content.appendChild(incomplete);
+      name.textContent = supplier.name;
+      const documentBadge = document.createElement("span");
+      documentBadge.className = "status-pill supplier-document";
+      documentBadge.textContent = window.OrderData.formatTaxDocument(supplier.cnpj);
+      const badges = document.createElement("div");
+      badges.className = "supplier-badges";
+      content.append(name, documentBadge, badges);
+      if (!supplier.representativeCount) {
+        const missing = document.createElement("span");
+        missing.className = "status-pill supplier-warning";
+        missing.textContent = "Sem representantes";
+        badges.appendChild(missing);
       }
+      if (!supplier.address || !supplier.phone || !supplier.email) {
+        const incomplete = document.createElement("span");
+        incomplete.className = "status-pill supplier-warning";
+        incomplete.textContent = "Cadastro incompleto";
+        badges.appendChild(incomplete);
+      }
+      const actions = document.createElement("div");
+      actions.className = "registration-actions";
+      const representatives = document.createElement("button");
+      representatives.type = "button";
+      representatives.className = "btn btn-secondary btn-small";
+      representatives.textContent = "Ver representantes";
+      representatives.addEventListener("click", () => showRepresentatives(supplier));
       const edit = document.createElement("button");
       edit.type = "button";
       edit.className = "btn btn-secondary btn-small";
       edit.textContent = "Editar";
-      edit.addEventListener("click", () => {
-        supplierMapSequence++;
-        $("supplierMapContainer").hidden = true;
-        $("supplierStatus").textContent = "";
-        editingSupplier = supplier.id;
-        $("supplierName").value = supplier.name;
-        $("supplierCnpj").value = window.OrderData.formatTaxDocument(supplier.cnpj);
-        $("supplierCnpj").readOnly = true;
-        $("supplierAddress").value = supplier.address;
-        $("supplierCep").value = supplier.cep || "";
-        $("supplierNumber").value = supplier.number || "";
-        $("supplierComplement").value = supplier.complement || "";
-        $("supplierObservation").value = supplier.observation || "";
-        $("supplierPhone").value = supplier.phone;
-        $("supplierEmail").value = supplier.email;
-        $("cancelSupplier").hidden = false;
-        $("supplierName").focus();
+      edit.addEventListener("click", () => editSupplier(supplier));
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "btn btn-secondary btn-small btn-danger";
+      remove.textContent = "Excluir";
+      setDeleteAvailability(remove, "suppliers", supplier.id);
+      remove.addEventListener("click", async () => {
+        if (!confirm(`Excluir o fornecedor ${supplier.name}?`)) return;
+        edit.disabled = remove.disabled = true;
+        $("catalogError").textContent = "";
+        try {
+          await request(`/api/suppliers/${encodeURIComponent(supplier.id)}`, { method: "DELETE", auth: true });
+          if (editingSupplier === supplier.id) resetSupplier();
+          await load();
+        } catch (error) {
+          await handleDeleteFailure(error, edit, remove);
+        }
       });
-      row.append(content, edit);
+      actions.append(representatives, edit, remove);
+      row.append(content, actions);
       $("supplierList").appendChild(row);
     });
     $("tenderListPanel").hidden = !tenders.length;
     $("itemListPanel").hidden = !items.length;
     $("unitListPanel").hidden = !units.length;
+    $("natureListPanel").hidden = !natures.length;
     $("locationListPanel").hidden = !locations.length;
     const selectedUnit = $("itemUnit").value;
     $("itemUnit").replaceChildren(option("", "Selecione uma unidade"), ...units.map((unit) => option(unit.id, unit.name)));
     $("itemUnit").value = selectedUnit;
+    const selectedNature = $("itemNature").value;
+    $("itemNature").replaceChildren(option("", "Sem natureza"), ...natures.map((nature) => option(nature.id, nature.name)));
+    $("itemNature").value = selectedNature;
 
     const renderList = (element, items, renderFn) => {
       element.replaceChildren();
       if (!items.length) return;
-      recent(items).forEach((item) => {
+      recent(items).forEach((item, index) => {
         const row = document.createElement("div");
         row.className = "registration-row";
         const content = document.createElement("div");
         row.appendChild(content);
-        content.innerHTML = renderFn(item, row);
+        const rendered = renderFn(item, row, index);
+        if (typeof rendered === "string") content.innerHTML = rendered;
+        else content.appendChild(rendered);
         element.appendChild(row);
       });
     };
@@ -460,19 +611,12 @@
       edit.type = "button";
       edit.className = "btn btn-secondary btn-small";
       edit.textContent = "Editar";
-      edit.addEventListener("click", () => {
-        editingUnit = unit.id;
-        $("unitName").value = unit.name;
-        $("unitAbbreviation").value = unit.abbreviation || "";
-        $("saveUnit").textContent = "Salvar";
-        $("cancelUnit").hidden = false;
-        $("unitForm").style.borderTop = "2px solid #315ee8";
-        $("unitName").focus();
-      });
+      edit.addEventListener("click", () => editUnit(unit));
       const remove = document.createElement("button");
       remove.type = "button";
-      remove.className = "btn btn-secondary btn-small";
+      remove.className = "btn btn-secondary btn-small btn-danger";
       remove.textContent = "Excluir";
+      setDeleteAvailability(remove, "units", unit.id);
       remove.addEventListener("click", async () => {
         if (!confirm(`Excluir a unidade ${unit.name}?`)) return;
         edit.disabled = remove.disabled = true;
@@ -482,8 +626,7 @@
           if (editingUnit === unit.id) resetUnit();
           await load();
         } catch (error) {
-          showError(error);
-          edit.disabled = remove.disabled = false;
+          await handleDeleteFailure(error, edit, remove);
         }
       });
       actions.append(edit, remove);
@@ -491,27 +634,52 @@
       return `<strong>${unit.name}${unit.abbreviation ? ` (${unit.abbreviation})` : ""}</strong>`;
     });
 
-    renderList($("itemList"), items, (item, row) => {
+    renderList($("natureList"), natures, (nature, row) => {
       const actions = document.createElement("div");
       actions.className = "registration-actions";
       const edit = document.createElement("button");
       edit.type = "button";
       edit.className = "btn btn-secondary btn-small";
       edit.textContent = "Editar";
-      edit.addEventListener("click", () => {
-        editingItem = item.id;
-        $("itemName").value = item.name;
-        $("itemDescription").value = item.description || "";
-        $("itemUnit").value = item.unitId;
-        $("saveItem").textContent = "Salvar";
-        $("cancelItem").hidden = false;
-        $("itemForm").style.borderTop = "2px solid #315ee8";
-        $("itemName").focus();
-      });
+      edit.addEventListener("click", () => editNature(nature));
       const remove = document.createElement("button");
       remove.type = "button";
-      remove.className = "btn btn-secondary btn-small";
+      remove.className = "btn btn-secondary btn-small btn-danger";
       remove.textContent = "Excluir";
+      setDeleteAvailability(remove, "natures", nature.id);
+      remove.addEventListener("click", async () => {
+        if (!confirm(`Excluir a natureza ${nature.name}?`)) return;
+        edit.disabled = remove.disabled = true;
+        $("catalogError").textContent = "";
+        try {
+          await request(`/api/item-natures/${encodeURIComponent(nature.id)}`, { method: "DELETE", auth: true });
+          if (editingNature === nature.id) resetNature();
+          await load();
+        } catch (error) {
+          await handleDeleteFailure(error, edit, remove);
+        }
+      });
+      actions.append(edit, remove);
+      row.appendChild(actions);
+      const label = document.createElement("strong");
+      label.textContent = nature.name;
+      return label;
+    });
+
+    renderList($("itemList"), items, (item, row, index) => {
+      row.className += " catalog-item-row";
+      const actions = document.createElement("div");
+      actions.className = "registration-actions";
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "btn btn-secondary btn-small";
+      edit.textContent = "Editar";
+      edit.addEventListener("click", () => editItem(item));
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "btn btn-secondary btn-small btn-danger";
+      remove.textContent = "Excluir";
+      setDeleteAvailability(remove, "items", item.id);
       remove.addEventListener("click", async () => {
         if (!confirm(`Excluir o item ${item.name}?`)) return;
         edit.disabled = remove.disabled = true;
@@ -521,13 +689,36 @@
           if (editingItem === item.id) resetItem();
           await load();
         } catch (error) {
-          showError(error);
-          edit.disabled = remove.disabled = false;
+          await handleDeleteFailure(error, edit, remove);
         }
       });
       actions.append(edit, remove);
       row.appendChild(actions);
-      return `<strong>${item.name} — ${item.unit}</strong>`;
+      const summary = document.createElement("div");
+      summary.className = "catalog-item-summary";
+      const name = document.createElement("strong");
+      name.className = "catalog-item-name";
+      const characters = Array.from(String(item.name || "").replace(/\s+/g, " ").trim());
+      name.textContent = characters.length > 30 ? `${characters.slice(0, 30).join("")}...` : characters.join("");
+      const info = document.createElement("button");
+      info.type = "button";
+      info.className = "tender-description-info";
+      info.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>';
+      info.setAttribute("aria-label", `Descrição completa de ${item.name}`);
+      info.setAttribute("aria-describedby", `catalog-item-description-${index}`);
+      const infoWrapper = document.createElement("span");
+      infoWrapper.className = "catalog-item-info";
+      const detail = document.createElement("span");
+      detail.id = `catalog-item-description-${index}`;
+      detail.className = "catalog-item-detail";
+      detail.setAttribute("role", "tooltip");
+      detail.textContent = item.description || item.name || "Descrição completa indisponível.";
+      infoWrapper.append(info, detail);
+      const unit = document.createElement("span");
+      unit.className = "catalog-item-unit";
+      unit.textContent = item.unit || "—";
+      summary.append(name, infoWrapper, unit);
+      return summary;
     });
 
     renderList($("locationList"), locations, (location, row) => {
@@ -537,24 +728,12 @@
       edit.type = "button";
       edit.className = "btn btn-secondary btn-small";
       edit.textContent = "Editar";
-      edit.addEventListener("click", () => {
-        if (locationSaving) return;
-        editingLocation = location.id;
-        invalidateLocationSearch();
-        $("locationName").value = location.name;
-        const descParts = location.description.match(/CEP: ([\d-]+), Nº (\d+)(?: - (.+))?/);
-        $("locationCEP").value = descParts ? descParts[1] : "";
-        $("locationNumber").value = descParts ? descParts[2] : "";
-        $("locationComplement").value = descParts ? (descParts[3] || "") : "";
-        $("confirmLocationBtn").textContent = "Salvar alterações";
-        $("cancelLocation").hidden = false;
-        $("locationForm").style.borderTop = "2px solid #315ee8";
-        $("locationName").focus();
-      });
+      edit.addEventListener("click", () => editLocation(location));
       const remove = document.createElement("button");
       remove.type = "button";
-      remove.className = "btn btn-secondary btn-small";
+      remove.className = "btn btn-secondary btn-small btn-danger";
       remove.textContent = "Excluir";
+      setDeleteAvailability(remove, "locations", location.id);
       remove.addEventListener("click", async () => {
         if (locationSaving) return;
         if (!confirm(`Excluir o local ${location.name}?`)) return;
@@ -565,8 +744,7 @@
           if (editingLocation === location.id) resetLocation();
           await load();
         } catch (error) {
-          showError(error);
-          edit.disabled = remove.disabled = false;
+          await handleDeleteFailure(error, edit, remove);
         }
       });
       actions.append(edit, remove);
@@ -602,22 +780,12 @@
       edit.type = "button";
       edit.className = "btn btn-secondary btn-small";
       edit.textContent = "Editar";
-      edit.addEventListener("click", () => {
-        editingTender = tender.id;
-        $("tenderName").value = tender.name;
-        $("tenderExpiresOn").value = tender.expiresOn || "";
-        $("tenderLimitsByDepartment").checked = tender.limitsByDepartment === true;
-        renderTenderDepartments(tender.departmentIds || [], true);
-        $("tenderItems").replaceChildren();
-        tender.items.forEach(addTenderItem);
-        $("cancelTender").hidden = false;
-        showTenderPane("general");
-        $("tenderName").focus();
-      });
+      edit.addEventListener("click", () => editTender(tender));
       const remove = document.createElement("button");
       remove.type = "button";
-      remove.className = "btn btn-secondary btn-small";
+      remove.className = "btn btn-secondary btn-small btn-danger";
       remove.textContent = "Excluir";
+      setDeleteAvailability(remove, "tenders", tender.id);
       remove.addEventListener("click", async () => {
         if (!confirm(`Excluir a licitação ${tender.name}?`)) return;
         edit.disabled = remove.disabled = true;
@@ -629,6 +797,7 @@
         } catch (error) {
           window.alert(error.message);
           edit.disabled = remove.disabled = false;
+          await load().catch(showError);
         }
       });
       actions.append(viewOrders, edit, remove);
@@ -645,7 +814,11 @@
       name.textContent = registration.displayName;
       const username = document.createElement("p");
       username.className = "muted";
-      username.textContent = `Usuário: ${registration.username} · Perfil: ${registration.role === "fornecedor" ? "Fornecedor" : "Solicitador"}`;
+      username.textContent = `Usuário: ${registration.username} · Perfil: ${registration.role === "fornecedor" ? "Fornecedor" : "Solicitador"} · Situação: `;
+      const registrationStatus = document.createElement("span");
+      registrationStatus.className = "status-pill";
+      registrationStatus.textContent = "Aguardando aprovação";
+      username.appendChild(registrationStatus);
       const details = document.createElement("div");
       details.append(name, username);
       if (registration.role === "fornecedor") {
@@ -717,20 +890,28 @@
   const load = async () => {
     const sequence = ++loadSequence;
     const data = await Promise.all([
-      request("/api/units", { auth: true }), request("/api/catalog-items", { auth: true }),
+      request("/api/units", { auth: true }), request("/api/item-natures", { auth: true }), request("/api/catalog-items", { auth: true }),
       window.DepartmentData.load(), request("/api/tenders", { auth: true }), request("/api/delivery-locations", { auth: true }),
-      request("/api/registrations", { auth: true }), request("/api/suppliers", { auth: true })
+      request("/api/registrations", { auth: true }), request("/api/suppliers", { auth: true }),
+      request("/api/catalog/deletion-blockers", { auth: true })
     ]);
     if (sequence !== loadSequence) return;
-    [units, items, departments, tenders, locations, registrations, suppliers] = data;
+    const blockers = data[8];
+    if (!blockers || ["units", "natures", "items", "locations", "tenders", "departments", "suppliers"].some((key) =>
+      !blockers[key] || typeof blockers[key] !== "object" || Array.isArray(blockers[key]))) {
+      throw new Error("A API retornou informações de vínculos inválidas.");
+    }
+    [units, natures, items, departments, tenders, locations, registrations, suppliers, deletionBlocks] = data;
     render();
     renderTenderDepartments(selectedTenderDepartments(), Boolean(editingTender), true);
     syncTenderAllocations();
     if ($("searchCatalog").value.trim()) updateSearch();
+    window.dispatchEvent(new Event("cataloglinkschange"));
   };
 
   const send = async (path, method, body) => request(path, { auth: true, method, body: JSON.stringify(body) });
   window.addEventListener("catalogimport", () => { load().catch(showError); });
+  window.addEventListener("cataloglinksdirty", () => { load().catch(showError); });
 
   $("supplierCnpj").addEventListener("input", () => window.OrderData.formatTaxDocumentInput($("supplierCnpj")));
 
@@ -824,6 +1005,18 @@
   });
   $("cancelUnit").addEventListener("click", resetUnit);
 
+  $("natureForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    $("catalogError").textContent = "";
+    try {
+      await send(editingNature ? `/api/item-natures/${encodeURIComponent(editingNature)}` : "/api/item-natures",
+        editingNature ? "PATCH" : "POST", { name: $("natureName").value });
+      resetNature();
+      await load();
+    } catch (error) { showError(error); }
+  });
+  $("cancelNature").addEventListener("click", resetNature);
+
   $("itemForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     $("catalogError").textContent = "";
@@ -831,7 +1024,7 @@
       await send(editingItem ? `/api/catalog-items/${encodeURIComponent(editingItem)}` : "/api/catalog-items", editingItem ? "PATCH" : "POST", {
         name: $("itemName").value,
         abbreviation: items.find((item) => item.id === editingItem)?.abbreviation || $("itemName").value.trim().slice(0, 20),
-        description: $("itemDescription").value, unitId: $("itemUnit").value
+        description: $("itemDescription").value, unitId: $("itemUnit").value, natureId: $("itemNature").value
       });
       resetItem();
       await load();
@@ -899,9 +1092,9 @@
         return;
       }
 
-      const complement = data.logradouro + (data.bairro ? `, ${data.bairro}` : '');
+      const complement = [data.logradouro, data.bairro, [data.localidade, data.uf].filter(Boolean).join(" - ")].filter(Boolean).join(", ");
       $("locationComplement").value = complement;
-      $("locationAddressDisplay").textContent = `${complement}, ${number}, ${data.localidade} - ${data.uf}`;
+      $("locationAddressDisplay").textContent = [data.logradouro, number, data.bairro, [data.localidade, data.uf].filter(Boolean).join(" - ")].filter(Boolean).join(", ");
       $("locationAddressInfo").style.display = "block";
       locationSearchConfirmed = true;
       $("confirmLocationBtn").hidden = false;
@@ -987,6 +1180,8 @@
       $("catalogPanel").hidden = true;
       $("catalogAccess").hidden = false;
       $("catalogAccess").textContent = "Sua sessão terminou. Entre novamente.";
+      if ($("supplierRepresentativesDialog").open) $("supplierRepresentativesDialog").close();
+      $("supplierRepresentativesList").replaceChildren();
     }
   });
 
@@ -1004,13 +1199,14 @@
     });
     const matches = (...values) => values.some((value) => normalize(value).includes(query));
     const groups = [
-      { title: "Licitações", tab: "tenders", entries: tenders.filter((t) => matches(t.name)).map((t) => [t.name]) },
-      { title: "Itens", tab: "items", entries: items.filter((i) => matches(i.name, i.abbreviation, i.description, i.unit)).map((i) => [i.name, [i.unit, i.description].filter(Boolean).join(" · ")]) },
-      { title: "Unidades de medida", tab: "units", entries: units.filter((u) => matches(u.name, u.abbreviation, u.description)).map((u) => [u.name, u.abbreviation]) },
-      { title: "Locais de entrega", tab: "locations", entries: locations.filter((l) => matches(l.name, l.description)).map((l) => [l.name, l.description]) },
-      { title: "Fornecedores", tab: "suppliers", entries: suppliers.filter((s) => matches(s.name, s.cnpj, window.OrderData.formatTaxDocument(s.cnpj))).map((s) => [s.name, window.OrderData.formatTaxDocument(s.cnpj)]) },
-      { title: "Departamentos", tab: "departments", entries: departments.filter((d) => matches(d.name)).map((d) => [d.name]) },
-      { title: "Solicitações de cadastro", tab: "users", entries: registrations.filter((r) => matches(r.displayName, r.username, r.supplierCode)).map((r) => [r.displayName, `Usuário: ${r.username}${r.supplierCode ? ` · Código: ${r.supplierCode}` : ""}`]) }
+      { title: "Licitações", tab: "tenders", edit: editTender, entries: tenders.filter((t) => matches(t.name)).map((t) => [t.name, "", t]) },
+      { title: "Itens", tab: "items", edit: editItem, entries: items.filter((i) => matches(i.name, i.abbreviation, i.description, i.unit, natures.find((n) => n.id === i.natureId)?.name)).map((i) => [i.name, [i.unit, i.description].filter(Boolean).join(" · "), i]) },
+      { title: "Unidades de medida", tab: "units", edit: editUnit, entries: units.filter((u) => matches(u.name, u.abbreviation, u.description)).map((u) => [u.name, u.abbreviation, u]) },
+      { title: "Naturezas de itens", tab: "natures", edit: editNature, entries: natures.filter((n) => matches(n.name)).map((n) => [n.name, "", n]) },
+      { title: "Locais de entrega", tab: "locations", edit: editLocation, entries: locations.filter((l) => matches(l.name, l.description)).map((l) => [l.name, l.description, l]) },
+      { title: "Fornecedores", tab: "suppliers", edit: editSupplier, entries: suppliers.filter((s) => matches(s.name, s.cnpj, window.OrderData.formatTaxDocument(s.cnpj))).map((s) => [s.name, window.OrderData.formatTaxDocument(s.cnpj), s]) },
+      { title: "Departamentos", tab: "departments", edit: (department) => window.DepartmentAdmin.edit(department), entries: departments.filter((d) => matches(d.name)).map((d) => [d.name, "", d]) },
+      { title: "Solicitações de cadastro", tab: "users", entries: registrations.filter((r) => matches(r.displayName, r.username, r.supplierCode)).map((r) => [r.displayName, `Usuário: ${r.username}${r.supplierCode ? ` · Código: ${r.supplierCode}` : ""}`, r]) }
     ];
     const results = $("catalogSearchResults");
     results.replaceChildren();
@@ -1028,7 +1224,7 @@
       const heading = document.createElement("h2");
       heading.textContent = `${group.title} (${group.entries.length})`;
       section.appendChild(heading);
-      group.entries.forEach(([name, detail]) => {
+      group.entries.forEach(([name, detail, entry]) => {
         const row = document.createElement("div");
         row.className = "registration-row";
         const content = document.createElement("div");
@@ -1041,15 +1237,18 @@
           description.textContent = detail;
           content.appendChild(description);
         }
-        row.appendChild(content);
+        const action = document.createElement("button");
+        action.type = "button";
+        action.className = "btn btn-secondary btn-small";
+        action.textContent = group.edit ? "Editar" : "Analisar";
+        action.addEventListener("click", () => {
+          showTab(group.tab);
+          if (group.edit) group.edit(entry);
+          else $("registrationsList").children[registrations.indexOf(entry)].querySelectorAll("button")[0].focus();
+        });
+        row.append(content, action);
         section.appendChild(row);
       });
-      const open = document.createElement("button");
-      open.type = "button";
-      open.className = "btn btn-secondary btn-small";
-      open.textContent = `Abrir ${group.title.toLowerCase()}`;
-      open.addEventListener("click", () => showTab(group.tab));
-      section.appendChild(open);
       results.appendChild(section);
     });
   };

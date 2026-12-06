@@ -59,6 +59,9 @@
   const showItems = async (tender) => {
     const current = ++itemsSequence;
     document.getElementById("tenderItemsTitle").textContent = `Itens de ${tender.name}`;
+    const tenderNumber = document.getElementById("tenderItemsNumber");
+    tenderNumber.textContent = tender.number ? `Número: ${tender.number}` : "";
+    tenderNumber.hidden = !tender.number;
     itemsList.replaceChildren();
     itemsStatus.textContent = "Carregando itens...";
     dialog.showModal();
@@ -81,7 +84,7 @@
         const head = document.createElement("thead");
         const headRow = document.createElement("tr");
         ["Lote", "Item", "Descrição", "", "Unidade", "Quantidade licitada", "Valor unitário", "Valor total"].forEach((label, index) => {
-          const heading = makeElement("th", label, index === 3 ? "tender-info-column" : "");
+          const heading = makeElement("th", label, index === 3 ? "tender-info-column" : index === 5 ? "tender-quantity-column" : "");
           if (index === 3) heading.setAttribute("aria-label", "Descrição completa");
           headRow.appendChild(heading);
         });
@@ -106,7 +109,7 @@
           info.setAttribute("aria-label", `Descrição completa: ${info.title}`);
           infoCell.appendChild(info);
           row.appendChild(infoCell);
-          values.forEach((value, index) => row.appendChild(makeItemCell(value, index > 0 ? "tender-numeric-cell" : "")));
+          values.forEach((value, index) => row.appendChild(makeItemCell(value, index > 0 ? "tender-numeric-cell" : "tender-unit-cell")));
           body.appendChild(row);
         });
         table.append(head, body);

@@ -31,6 +31,7 @@
         <p class="eyebrow">PEDIDO</p>
         <h1 id="orderTitle">Detalhes do pedido</h1>
         <p id="orderDescription" class="muted"></p>
+        <p id="orderDepartment" class="muted" hidden></p>
       </div><a class="btn btn-secondary" href="pedidos.html">Voltar</a>
     </div>
     <p id="detailsError" class="error" role="alert"></p>
@@ -39,6 +40,28 @@
       <button id="followOrder" class="btn btn-secondary btn-small" type="button" disabled>Acompanhamento</button>
       <div class="detail-layout">
         <div class="detail-left">
+          <section id="statusSection" class="panel hidden">
+            <h2>Status do pedido</h2>
+            <form id="statusForm">
+              <div class="field"><label for="orderStatus">Status</label><select id="orderStatus">
+                  <option value="pendente" disabled>Pendente</option>
+                  <option value="em aberto">Em aberto</option>
+                  <option value="concluido">Concluído</option>
+                  <option value="indeferido">Indeferido</option>
+                </select></div>
+              <div id="statusDocumentFields" class="hidden">
+                <div class="field"><label for="statusDocumentType">Tipo de documento</label><select id="statusDocumentType">
+                    <option value="">Selecione AF ou OS</option>
+                    <option value="AF">AF - materiais</option>
+                    <option value="OS">OS - serviços</option>
+                  </select></div>
+                <div class="field"><label for="statusDocumentNumber">Número da AF/OS</label><input id="statusDocumentNumber"
+                    type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80"><span class="field-hint">Somente
+                    dígitos; o ano é o da data do pedido.</span></div>
+              </div>
+              <div class="dialog-actions"><button class="btn btn-primary" type="submit">Atualizar status</button></div>
+            </form>
+          </section>
           <section id="deliverySection" class="panel hidden">
             <h2>Quantidades entregues</h2>
             <p class="muted small">Informe o total já entregue em cada item. As alterações ficam registradas nos comentários.</p>
@@ -112,28 +135,6 @@
       </div>
       <section id="publicLinkSection" class="panel hidden">
         <h2>Link público da AF/OS</h2><a id="publicOrderLink"></a>
-      </section>
-      <section id="statusSection" class="panel hidden">
-        <h2>Status do pedido</h2>
-        <form id="statusForm">
-          <div class="field"><label for="orderStatus">Status</label><select id="orderStatus">
-              <option value="pendente" disabled>Pendente</option>
-              <option value="em aberto">Em aberto</option>
-              <option value="concluido">Concluído</option>
-              <option value="indeferido">Indeferido</option>
-            </select></div>
-          <div id="statusDocumentFields" class="hidden">
-            <div class="field"><label for="statusDocumentType">Tipo de documento</label><select id="statusDocumentType">
-                <option value="">Selecione AF ou OS</option>
-                <option value="AF">AF - materiais</option>
-                <option value="OS">OS - serviços</option>
-              </select></div>
-            <div class="field"><label for="statusDocumentNumber">Número da AF/OS</label><input id="statusDocumentNumber"
-                type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80"><span class="field-hint">Somente
-                dígitos; o ano é o da data do pedido.</span></div>
-          </div>
-          <div class="dialog-actions"><button class="btn btn-primary" type="submit">Atualizar status</button></div>
-        </form>
       </section>
       <button id="openComments" type="button" class="btn btn-primary comments-trigger" aria-controls="commentsDrawer"
         aria-expanded="false">Comentários</button>

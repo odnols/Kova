@@ -39,11 +39,16 @@
     heading.textContent = `Local de entrega: ${location?.name || "não informado"}`;
     const status = document.createElement("p");
     status.className = "muted small";
-    container.append(heading, status);
+    container.appendChild(heading);
     if (!location?.description) {
+      container.appendChild(status);
       status.textContent = "Endereço não disponível para exibir o mapa.";
       return;
     }
+    const addressLine = document.createElement("p");
+    addressLine.className = "delivery-map-address muted small";
+    addressLine.textContent = location.description;
+    container.append(addressLine, status);
     const address = location.description.match(/^CEP:\s*([\d-]+),\s*Nº\s*(\d+)(?:\s*-\s*(.*))?$/i);
     const query = address ? [address[3], address[2], address[1], "Brasil"].filter(Boolean).join(", ") : location.description;
     const canvas = document.createElement("div");
