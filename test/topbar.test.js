@@ -218,6 +218,6 @@ test("cabeçalhos removem o link Início e apresentam Novo pedido antes de pedid
     assert.ok(ordersPosition > createPosition, file);
     assert.match(nav.slice(createPosition), /Novo pedido<\/a>/);
     assert.match(nav.slice(ordersPosition), /Pedidos<\/a>/);
-    assert.doesNotMatch(nav, />Início<\/a>|Consultar pedidos|Criar pedido/);
+    assert.doesNotMatch(nav, />Início<\/a>|Consultar pedidos|Novo pedido/);
   });
 });
