@@ -320,8 +320,7 @@
     if (networkFailure) throw new Error("Não foi possível conectar à API. Verifique a conexão e o endereço configurado.");
     throw new Error("A API ainda não está disponível. Tente novamente em instantes.");
   };
-  const loadOrders = async (code = "") => {
-    const data = await request(`/api/orders${code ? `?code=${encodeURIComponent(code)}` : ""}`, { auth: "optional" });
+  const normalizeOrders = (data) => {
     if (!Array.isArray(data)) throw new Error("A API retornou uma lista de pedidos inválida.");
     const orders = data.map(normalizeOrder);
     const ids = new Set();
@@ -331,6 +330,9 @@
     }
     return orders;
   };
+  const loadOrders = async (code = "") => normalizeOrders(await request(
+    `/api/orders${code ? `?code=${encodeURIComponent(code)}` : ""}`, { auth: "optional" }));
+  const loadDeliveryOrders = async () => normalizeOrders(await request("/api/delivery-orders", { auth: true }));
   const saveOrder = async (order, id) => normalizeOrder(await request(id ? `/api/orders/${encodeURIComponent(id)}` : "/api/orders", {
     method: id ? "PUT" : "POST", auth: true, body: JSON.stringify(order)
   }));
@@ -364,5 +366,5 @@
       method: "PATCH", auth: true, body: JSON.stringify(updateData)
     }));
   };
-  window.OrderData = Object.freeze({ money, estimateDeadline, bindUnitPriceInput, bindDescriptionTooltip, bindDesdobroFields, formatDate, normalizeOrder, loadOrders, saveOrder, setStatus, orderLabel, orderIdentifier, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, supplierContactSummary, generateShareCode });
+  window.OrderData = Object.freeze({ money, estimateDeadline, bindUnitPriceInput, bindDescriptionTooltip, bindDesdobroFields, formatDate, normalizeOrder, loadOrders, loadDeliveryOrders, saveOrder, setStatus, orderLabel, orderIdentifier, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, supplierContactSummary, generateShareCode });
 })();

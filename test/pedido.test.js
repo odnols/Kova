@@ -16,7 +16,9 @@ class Element {
     this.value = "";
     this.textContent = "";
     this.validity = { valid: true };
-    this.classList = { add() {}, remove() {}, toggle() {} };
+    const classes = new Set();
+    this.classList = { add(name) { classes.add(name); }, remove(name) { classes.delete(name); },
+      toggle(name, force) { if (force) classes.add(name); else classes.delete(name); }, contains(name) { return classes.has(name); } };
   }
   append(...children) { children.forEach((child) => { child.parentElement = this; this.children.push(child); }); }
   appendChild(child) { this.append(child); }
@@ -112,6 +114,17 @@ test("cabeçalho separa departamento e omite o nome repetido da licitação", as
 test("detalhes indicam ausência de desdobro em pedido antigo", async () => {
   const { elements } = await setup({ desdobros: undefined });
   assert.equal(elements.get("orderDesdobros").textContent, "Desdobro: não informado");
+});
+
+test("atalho de edição aparece somente para comprador em AF editável", async () => {
+  const af = { origem: "pregao", status: "em aberto", identificado: true, tipo_documento: "AF", AF: "42", data: "2026-01-01" };
+  const buyer = await setup(af, "comprador");
+  assert.equal(buyer.elements.get("editOrderLink").classList.contains("hidden"), false);
+  assert.equal(buyer.elements.get("editOrderLink").href, "criar.html?id=PED-000001");
+  const supplier = await setup(af, "fornecedor");
+  assert.equal(supplier.elements.get("editOrderLink").classList.contains("hidden"), true);
+  const protectedOrder = await setup({ ...af, dispensaId: "dispensa" }, "comprador");
+  assert.equal(protectedOrder.elements.get("editOrderLink").classList.contains("hidden"), true);
 });
 
 test("prazo nos detalhes distingue pedidos em dia, atrasados e sem data", async () => {

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="../../img/favicon.svg">
+  <meta name="theme-color" content="#101827">
+  <title>Kovarex - Entregas</title>
+  <script src="../../js/theme.js"></script>
+  <script src="../../js/motion.js" defer></script>
+  <script src="../../js/topbar.js" defer></script>
+  <link rel="stylesheet" href="../../css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../index.html" aria-label="Kovarex - Início"><span class="brand-mark" aria-hidden="true">K</span></a>
+    <nav class="main-nav" aria-label="Navegação principal">
+      <a class="nav-link create-link hidden" href="criar.html">Novo pedido</a>
+      <a class="nav-link" href="pedidos.html">Pedidos</a>
+      <a class="nav-link nav-table-link create-link hidden" href="tabela.html">Tabela</a>
+      <a id="authButton" class="nav-link" href="#login">Entrar</a>
+    </nav>
+  </header>
+  <main class="container">
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow">CONSULTA</p>
+        <h1>Entregas por endereço</h1>
+        <p class="muted">Pedidos agrupados pelo local de entrega.</p>
+      </div>
+      <a class="btn btn-secondary" href="pedidos.html">Voltar aos pedidos</a>
+    </div>
+    <p id="deliveryStatus" class="muted" role="status">Carregando entregas...</p>
+    <div id="deliveryResults" class="delivery-results" aria-live="polite"></div>
+  </main>
+  <div id="deliveryDescription" class="requested-item-detail" role="tooltip" hidden></div>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="../../config/config.js"></script>
+  <script src="../../js/order-data.js"></script>
+  <script src="../../js/department-data.js"></script>
+  <script src="../../js/auth-ui.js"></script>
+  <script src="../../js/notifications-ui.js"></script>
+  <script src="../../js/entregas.js"></script>
+</body>
+</html>

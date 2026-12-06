@@ -50,6 +50,10 @@
   };
   const render = () => {
     hideDeliveryDescription();
+    const editable = ["comprador", "administrador"].includes(role) && order.identificado &&
+      order.origem !== "dispensa" && !order.dispensaId && !order.pedidoPai;
+    $("editOrderLink").classList.toggle("hidden", !editable);
+    if (editable) $("editOrderLink").href = `criar.html?id=${encodeURIComponent(order.id)}`;
     if (Object.hasOwn(order, "deliveryLocation")) {
       const mapKey = JSON.stringify(order.deliveryLocation);
       if (deliveryMapKey !== mapKey) {

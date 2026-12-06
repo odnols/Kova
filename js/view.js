@@ -15,6 +15,10 @@
 
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   const formatItemIndex = (value) => escapeHtml(value === "" ? "—" : value ?? "—");
+  const shortItemDescription = (value) => {
+    const characters = Array.from(value);
+    return characters.length > 35 ? `${characters.slice(0, 35).join("")}...` : value;
+  };
   const statusName = (status) => ({ concluido: "Finalizado", pendente: "Pendente", aprovado: "Aprovado",
     indeferido: "Indeferido", formalizado: "Formalizado", "em aberto": "Em aberto" })[status] || status;
   const localDate = () => {
@@ -199,7 +203,7 @@
                   <tbody>${displayItems.map((item) => `<tr>
                     <td><span class="tender-item-value">${formatItemIndex(item.lot ?? item.lote)}</span></td>
                     <td><span class="tender-item-value">${formatItemIndex(item.number ?? item.numero)}</span></td>
-                    <td><div class="supplier-item-description"><span class="tender-item-value">${escapeHtml(item.descricao)}</span><button type="button" class="tender-description-info" data-description="${escapeHtml(item.fullDescription || item.descricao)}" aria-label="Descrição completa de ${escapeHtml(item.descricao)}" aria-describedby="itemDescription"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg></button></div></td>
+                    <td><div class="supplier-item-description"><span class="tender-item-value">${escapeHtml(shortItemDescription(item.descricao))}</span><button type="button" class="tender-description-info" data-description="${escapeHtml(item.fullDescription || item.descricao)}" aria-label="Descrição completa de ${escapeHtml(item.descricao)}" aria-describedby="itemDescription"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg></button></div></td>
                     <td><span class="tender-item-value">${item.quantidade}${item.quantidade_cancelada ? ` (cancelado: ${item.quantidade_cancelada})` : ""}</span></td>
                     <td><span class="tender-item-value">${item.quantidade_entregue}</span></td>
                     <td><span class="tender-item-value">${money(item.valor_total)}</span></td>

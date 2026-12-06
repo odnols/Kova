@@ -152,6 +152,20 @@ test("cartões exibem lote e item antes da descrição, inclusive dados antigos"
   assert.match(html, /<span class="tender-item-value">—<\/span><\/td>\s*<td><span class="tender-item-value">—<\/span><\/td>/);
 });
 
+test("descrição do item é limitada a 35 caracteres sem alterar a dica completa", async () => {
+  const base = { quantidade: 1, quantidade_entregue: 0, valor_total: 5, valor_entregue: 0, valor_aberto: 5 };
+  const exact = "a".repeat(34) + "😀";
+  const long = exact + "<extra>";
+  const elements = await setup({ code: "a".repeat(16), orders: [{ ...order, itens: [
+    { ...base, descricao: exact },
+    { ...base, descricao: long }
+  ] }] });
+  const html = elements.get("ordersList").innerHTML;
+  assert.ok(html.includes(`<span class="tender-item-value">${exact}</span>`));
+  assert.ok(html.includes(`<span class="tender-item-value">${exact}...</span>`));
+  assert.ok(html.includes(`data-description="${exact}&lt;extra&gt;"`));
+});
+
 test("consulta oferece liberação apenas para pedidos pendentes sem botões de status redundantes", async () => {
   const pending = { ...order, id: "PED-P", status: "pendente" };
   const completed = { ...order, id: "PED-C", status: "concluido" };

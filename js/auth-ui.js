@@ -2,6 +2,15 @@
   "use strict";
   const siteRoot = new URL("../", document.currentScript.src);
   const button = document.getElementById("authButton");
+  const deliveryLink = document.createElement("a");
+  deliveryLink.href = new URL("pages/pedidos/entregas.html", siteRoot).href;
+  deliveryLink.className = "nav-link nav-delivery-link hidden";
+  deliveryLink.textContent = "Entregas";
+  if (location.pathname.split("/").pop() === "entregas.html") {
+    deliveryLink.classList.add("active");
+    deliveryLink.setAttribute("aria-current", "page");
+  }
+  button.before(deliveryLink);
   const catalogLink = document.createElement("a");
   catalogLink.href = new URL("pages/adm/cadastros.html", siteRoot).href;
   catalogLink.className = "nav-link nav-admin-action hidden";
@@ -337,6 +346,8 @@
       }
     });
     document.querySelectorAll(".create-link").forEach((link) => link.classList.toggle("hidden", !["solicitador", "comprador", "administrador"].includes(role)));
+    deliveryLink.classList.toggle("hidden", !sessionStorage.getItem("kova_token") ||
+      !["solicitador", "comprador", "administrador", "fornecedor"].includes(role));
     catalogLink.classList.toggle("hidden", !["comprador", "administrador"].includes(role) || !sessionStorage.getItem("kova_token"));
     button.classList.add("nav-auth-action");
     button.classList.toggle("is-danger", Boolean(username));

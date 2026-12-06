@@ -20,6 +20,7 @@
   const dialog = document.getElementById("tenderItemsDialog");
   const itemsStatus = document.getElementById("tenderItemsStatus");
   const itemsList = document.getElementById("tenderItemsList");
+  const hideItemDescription = window.OrderData.bindDescriptionTooltip(itemsList, document.getElementById("tenderItemDescription"));
   let sequence = 0;
   let itemsSequence = 0;
   let tenders = [];
@@ -58,6 +59,7 @@
   const searchKey = (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
   const showItems = async (tender) => {
     const current = ++itemsSequence;
+    hideItemDescription();
     document.getElementById("tenderItemsTitle").textContent = `Itens de ${tender.name}`;
     const tenderNumber = document.getElementById("tenderItemsNumber");
     tenderNumber.textContent = tender.number ? `Número: ${tender.number}` : "";
@@ -105,8 +107,9 @@
           const info = makeElement("button", undefined, "tender-description-info");
           info.type = "button";
           info.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>';
-          info.title = item.fullDescription || item.description || "Descrição completa indisponível.";
-          info.setAttribute("aria-label", `Descrição completa: ${info.title}`);
+          info.dataset.description = item.fullDescription || item.description || "Descrição completa indisponível.";
+          info.setAttribute("aria-label", `Descrição completa: ${info.dataset.description}`);
+          info.setAttribute("aria-describedby", "tenderItemDescription");
           infoCell.appendChild(info);
           row.appendChild(infoCell);
           values.forEach((value, index) => row.appendChild(makeItemCell(value, index > 0 ? "tender-numeric-cell" : "tender-unit-cell")));
@@ -197,7 +200,7 @@
   };
   search.addEventListener("input", renderTenders);
   document.getElementById("closeTenderItems").addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", () => { itemsSequence++; });
+  dialog.addEventListener("close", () => { itemsSequence++; hideItemDescription(); });
   window.addEventListener("authchange", loadTenders);
   window.addEventListener("catalogimport", loadTenders);
   window.addEventListener("focus", loadTenders);

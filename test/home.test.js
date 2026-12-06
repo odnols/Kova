@@ -9,7 +9,7 @@ const vm = require("node:vm");
 async function setup(summaryError = "") {
   const elements = new Map();
   class Element {
-    constructor(tag = "div") { this.tag = tag; this.children = []; this.dataset = {}; this.hidden = false; this.textContent = ""; this.value = ""; this.listeners = {}; }
+    constructor(tag = "div") { this.tag = tag; this.children = []; this.dataset = {}; this.hidden = false; this.textContent = ""; this.value = ""; this.listeners = {}; this.style = {}; this.offsetWidth = 200; this.offsetHeight = 100; }
     append(...children) { this.children.push(...children); }
     appendChild(child) { this.children.push(child); }
     replaceChildren(...children) { this.children = children; }
@@ -41,10 +41,13 @@ async function setup(summaryError = "") {
     ]
   };
   const toastMessages = [];
+  const orderDataWindow = { innerWidth: 800, innerHeight: 600 };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), { window: orderDataWindow });
   const window = {
     addEventListener(type, callback) { events[type] = callback; },
     showSystemToast(message, type) { toastMessages.push([message, type]); },
     OrderData: {
+      bindDescriptionTooltip: orderDataWindow.OrderData.bindDescriptionTooltip,
       money: (value) => `R$ ${value.toFixed(2)}`,
       request: async (url) => {
         if (url === "/api/tenders/summary") {
@@ -143,13 +146,14 @@ test("detalhes agrupam todos os itens por fornecedor e destacam desertos", async
   assert.equal(row.children[7].className, "tender-numeric-cell");
   const info = row.children[3].children[0];
   assert.match(info.innerHTML, /<svg/);
-  assert.equal(info.title, "Papel sulfite branco A4");
+  assert.equal(info.dataset.description, "Papel sulfite branco A4");
   assert.equal(info["aria-label"], "Descrição completa: Papel sulfite branco A4");
+  assert.equal(info["aria-describedby"], "tenderItemDescription");
   assert.equal(groups[0].children[2].textContent, "Valor total da ATA: R$ 10.00");
   assert.equal(groups[1].children[0].textContent, "Itens desertos (sem fornecedor)");
   const desert = groups[1].children[1].children[0].children[1].children[0];
   assert.equal(desert.className, "tender-desert");
-  assert.equal(desert.children[3].children[0].title, "Caneta");
+  assert.equal(desert.children[3].children[0].dataset.description, "Caneta");
   assert.equal(desert.children[6].children[0].textContent, "—");
   elements.get("tenderItemsDialog").close();
   data.error = "Não foi possível consultar.";
@@ -173,7 +177,33 @@ test("descrições mostram até 30 caracteres sem alterar o texto completo", asy
   const rows = elements.get("tenderItemsList").children[0].children[1].children[0].children[1].children;
   assert.equal(rows[0].children[2].children[0].textContent, exact);
   assert.equal(rows[1].children[2].children[0].textContent, `${"😀".repeat(30)}...`);
-  assert.equal(rows[1].children[3].children[0].title, long);
+  assert.equal(rows[1].children[3].children[0].dataset.description, long);
   assert.equal(rows[2].children[2].children[0].textContent, "curta");
-  assert.equal(rows[2].children[3].children[0].title, "Descrição completa");
+  assert.equal(rows[2].children[3].children[0].dataset.description, "Descrição completa");
+});
+
+test("descrição estilizada aparece ao passar o mouse ou focar e fecha com o diálogo", async () => {
+  const { elements } = await setup();
+  await elements.get("homeTendersList").children[0].children.at(-1).children[0].listeners.click();
+  const list = elements.get("tenderItemsList");
+  const button = list.children[0].children[1].children[0].children[1].children[0].children[3].children[0];
+  button.closest = () => button;
+  button.getBoundingClientRect = () => ({ left: 790, bottom: 590 });
+  const tooltip = elements.get("tenderItemDescription");
+  list.listeners.pointerover({ target: button });
+  assert.equal(tooltip.hidden, false);
+  assert.equal(tooltip.textContent, "Papel sulfite branco A4");
+  assert.equal(tooltip.style.left, "592px");
+  assert.equal(tooltip.style.top, "492px");
+  list.listeners.pointerout({ target: button });
+  assert.equal(tooltip.hidden, true);
+  list.listeners.focusin({ target: button });
+  assert.equal(tooltip.hidden, false);
+  list.listeners.focusout({ target: button });
+  assert.equal(tooltip.hidden, true);
+  list.listeners.focusin({ target: button });
+  elements.get("tenderItemsDialog").close();
+  assert.equal(tooltip.hidden, true);
+  const page = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(page, /id="tenderItemDescription" class="requested-item-detail" role="tooltip" hidden/);
 });
