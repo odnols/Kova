@@ -142,6 +142,7 @@
           <div class="order-description">${escapeHtml(order.descricao)}</div>
           <div class="order-meta">${order.origem === "dispensa" ? "Dispensa de licitação · valor estimado" : `Fornecedor: ${escapeHtml(order.fornecedor)}`}${!order.identificado && order.AF ? ` · ${escapeHtml(order.tipo_documento || "AF/OS")}: ${escapeHtml(order.AF)}` : ""}</div>
           <div class="order-meta"><span class="deadline-pill${deadlineClass(order)}">Prazo de entrega: ${escapeHtml(formatDate(order.data_entrega))}</span></div>
+          ${order.desdobros?.length ? `<div class="order-meta">Desdobro${order.desdobros.length > 1 ? "s" : ""}: ${escapeHtml(order.desdobros.join(", "))}</div>` : ""}
         </div>
         <div><span class="status-pill ${order.status === "concluido" ? "concluido" : ""}">${statusName(order.status)}</span><div class="order-meta">${order.itens.length} item(ns)</div></div>
         <div class="order-financial"><span>Total: ${money(order.total)}</span><span>Entregue: ${money(order.valor_entregue)}</span><strong>Em aberto: ${money(order.valor_aberto)}</strong></div>
@@ -182,17 +183,18 @@
               <div class="supplier-order-meta">
                 ${!order.identificado && order.AF ? `<span>${escapeHtml(order.tipo_documento || "AF/OS")}: <strong>${escapeHtml(order.AF)}</strong></span>` : ""}
                 <span class="deadline-pill${deadlineClass(order)}">Prazo de entrega: <strong>${escapeHtml(formatDate(order.data_entrega))}</strong></span>
+                ${order.desdobros?.length ? `<span>Desdobro${order.desdobros.length > 1 ? "s" : ""}: <strong>${escapeHtml(order.desdobros.join(", "))}</strong></span>` : ""}
               </div>
               <div class="table-scroll">
                 <table class="items-table supplier-items">
                   <thead><tr><th>Item</th><th>Qtd. total</th><th>Qtd. entregue</th><th>Valor total</th><th>Entregue</th><th>Em aberto</th></tr></thead>
                   <tbody>${displayItems.map((item) => `<tr>
-                    <td>${escapeHtml(item.descricao)}</td>
-                    <td>${item.quantidade}${item.quantidade_cancelada ? ` (cancelado: ${item.quantidade_cancelada})` : ""}</td>
-                    <td>${item.quantidade_entregue}</td>
-                    <td>${money(item.valor_total)}</td>
-                    <td>${money(item.valor_entregue)}</td>
-                    <td>${money(item.valor_aberto)}</td>
+                    <td><div class="supplier-item-description"><span class="tender-item-value">${escapeHtml(item.descricao)}</span><button type="button" class="tender-description-info" data-action="item-description" data-description="${escapeHtml(item.fullDescription || item.descricao)}" aria-label="Ver descrição completa de ${escapeHtml(item.descricao)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg></button></div></td>
+                    <td><span class="tender-item-value">${item.quantidade}${item.quantidade_cancelada ? ` (cancelado: ${item.quantidade_cancelada})` : ""}</span></td>
+                    <td><span class="tender-item-value">${item.quantidade_entregue}</span></td>
+                    <td><span class="tender-item-value">${money(item.valor_total)}</span></td>
+                    <td><span class="tender-item-value">${money(item.valor_entregue)}</span></td>
+                    <td><span class="tender-item-value">${money(item.valor_aberto)}</span></td>
                   </tr>`).join("")}</tbody>
                 </table>
               </div>
@@ -287,6 +289,11 @@
   $("ordersList").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");
     if (!button) return;
+    if (button.dataset.action === "item-description") {
+      $("itemDescriptionText").textContent = button.dataset.description;
+      $("itemDescriptionDialog").showModal();
+      return;
+    }
     const order = orders.find((candidate) => candidate.id === button.dataset.id);
     if (!order) return;
     if (button.dataset.action === "json") {
@@ -327,6 +334,7 @@
   });
   $("statusDialog").addEventListener("close", () => { pendingStatus = null; });
   $("closeJson").addEventListener("click", () => $("jsonDialog").close());
+  $("closeItemDescription").addEventListener("click", () => $("itemDescriptionDialog").close());
   $("downloadJsonBtn").addEventListener("click", () => {
     if (currentOrder) downloadOrder(currentOrder);
   });

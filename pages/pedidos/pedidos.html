@@ -19,6 +19,7 @@
     <nav class="main-nav" aria-label="Navegação principal">
       <a class="nav-link create-link" href="criar.html">Novo pedido</a>
       <a class="nav-link active" href="pedidos.html" aria-current="page">Pedidos</a>
+      <a class="nav-link nav-table-link create-link hidden" href="tabela.html">Tabela</a>
       <a id="authButton" class="nav-link" href="#login">Entrar</a>
     </nav>
   </header>
@@ -29,7 +30,10 @@
         <h1>Pedidos cadastrados</h1>
         <p class="muted">Pesquise e consulte os pedidos cadastrados.</p>
       </div>
-      <a class="btn btn-primary create-link" href="criar.html">＋ Novo pedido</a>
+      <div class="heading-actions page-heading-actions">
+        <a class="btn btn-primary create-link" href="criar.html">＋ Novo pedido</a>
+        <a class="btn btn-success create-link hidden" href="tabela.html">Tabela</a>
+      </div>
     </div>
     <div id="publicNotice" class="notice">
       <strong>Consulta pública</strong>
@@ -115,6 +119,13 @@
     <pre id="jsonContent" class="json-content"></pre>
     <div class="dialog-actions"><button id="downloadJsonBtn" class="btn btn-primary" type="button">Exportar
         JSON</button></div>
+  </dialog>
+  <dialog id="itemDescriptionDialog" class="dialog" aria-labelledby="itemDescriptionTitle">
+    <div class="dialog-head">
+      <h2 id="itemDescriptionTitle">Descrição completa do item</h2>
+      <button type="button" class="icon-btn" id="closeItemDescription" aria-label="Fechar descrição">×</button>
+    </div>
+    <p id="itemDescriptionText" class="order-item-description"></p>
   </dialog>
   <div id="toast" class="toast" role="status"></div>
   <script src="../../config/config.js"></script>

@@ -92,6 +92,7 @@
     }
   };
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+  const desdobroFields = window.OrderData.bindDesdobroFields($("desdobro"), $("additionalDesdobros"), $("addDesdobro"));
   const isNewCatalogOrder = () => !editingOrder && (linkedOrder || exemption);
   const isBulkTenderOrder = () => !editingOrder && linkedOrder;
   const getRequestedItemTooltip = () => {
@@ -183,6 +184,7 @@
       <td class="line-total requested-total-cell" data-label="Preço total">${money(Number(quantity || 0) * Number(price || 0))}</td>
       <td class="requested-item-reset" data-label="Redefinir"><input type="hidden" class="item-delivered" value="0"><input type="hidden" class="item-catalog" value="${escapeHtml(itemId)}"><span class="line-delivered" hidden></span><span class="line-open" hidden></span><button type="button" class="remove-item" aria-label="${tender ? "Limpar quantidade" : "Remover item"}" title="${tender ? "Limpar quantidade" : "Remover item"}">×</button></td>`;
     $("itemsBody").appendChild(row);
+    window.OrderData.bindUnitPriceInput(row.querySelector(".item-price"));
     row.querySelectorAll("input").forEach((input) => input.addEventListener("input", updateTotal));
     bindItemTooltip(row.querySelector(".item-info"), fullDescription, unit);
     const quantityInput = row.querySelector(".item-quantity");
@@ -267,6 +269,7 @@
       row.querySelector(".remove-item").disabled = true;
     }
     $("itemsBody").appendChild(row);
+    window.OrderData.bindUnitPriceInput(row.querySelector(".item-price"));
     row.querySelectorAll("input").forEach((input) => input.addEventListener("input", updateTotal));
     row.querySelector(".complete-item").addEventListener("click", () => {
       const quantity = row.querySelector(".item-quantity");
@@ -440,6 +443,7 @@
   };
   const setFormOrder = (order) => {
     $("orderDate").value = order.data;
+    desdobroFields.set(order.desdobros || []);
     $("deliveryDeadline").value = order.data_entrega || estimateDeadline(order.data);
     $("orderDescription").value = order.descricao;
     $("supplier").value = order.fornecedor;
@@ -753,9 +757,14 @@
   });
   $("createCatalogItem").addEventListener("click", async () => {
     $("catalogItemError").textContent = "";
+    $("formError").textContent = "";
     try {
-      const units = await request("/api/units", { auth: true });
-      $("catalogItemUnit").replaceChildren(new Option("Selecione uma unidade", ""), ...units.map((unit) => new Option(unit.name, unit.id)));
+      const [units, natures] = await Promise.all([
+        request("/api/units", { auth: true }),
+        request("/api/item-natures", { auth: true })
+      ]);
+      setCatalogOptions($("catalogItemUnit"), "Selecione uma unidade", units);
+      setCatalogOptions($("catalogItemNature"), "Sem natureza", natures);
       $("catalogItemDialog").showModal();
     } catch (error) { $("formError").textContent = error.message; }
   });
@@ -768,7 +777,8 @@
     try {
       const name = $("catalogItemName").value.trim();
       const item = await request("/api/catalog-items", { method: "POST", auth: true, body: JSON.stringify({
-        name, abbreviation: name.slice(0, 20), unitId: $("catalogItemUnit").value, description: $("catalogItemDescription").value.trim()
+        name, abbreviation: name.slice(0, 20), unitId: $("catalogItemUnit").value,
+        natureId: $("catalogItemNature").value, description: $("catalogItemDescription").value.trim()
       }) });
       availableItems.push(item);
       $("itemSearch").value = item.name;
@@ -808,6 +818,7 @@
   });
   const resetForm = () => {
     $("orderForm").reset();
+    desdobroFields.set();
     $("orderDate").value = localDate();
     $("deliveryDeadline").value = estimateDeadline($("orderDate").value);
     $("supplierCode").value = "";
@@ -828,6 +839,7 @@
     $("submitOrder").disabled = true;
     $("deleteOrder").disabled = true;
     try {
+      const desdobros = desdobroFields.read();
       addComment();
       if (linkedOrder && !editingOrder && tenderExpired(tenderOption($("orderTender").value))) {
         throw new Error("Não é possível criar pedidos para um pregão expirado.");
@@ -889,7 +901,7 @@
         form.append("order", JSON.stringify({
           data: $("orderDate").value, data_entrega: deliveryDeadline, descricao: orderDescription,
           departmentId: $("orderDepartment").value, deliveryLocationId: $("deliveryLocation").value,
-          novos_comentarios: newComments.map((comment) => comment.texto), itens: items
+          desdobros, novos_comentarios: newComments.map((comment) => comment.texto), itens: items
         }));
         form.append("termo", $("exemptionTerm").files[0]);
         form.append("reserva", $("exemptionBudget").files[0]);
@@ -903,7 +915,7 @@
         const saved = await request("/api/order-groups", { method: "POST", auth: true, body: JSON.stringify({
           data: $("orderDate").value, data_entrega: deliveryDeadline, descricao: orderDescription,
           tipo_documento: $("documentType").value, tenderId: $("orderTender").value, departmentId: $("orderDepartment").value,
-          deliveryLocationId: $("deliveryLocation").value, novos_comentarios: newComments.map((comment) => comment.texto), itens: items
+          deliveryLocationId: $("deliveryLocation").value, desdobros, novos_comentarios: newComments.map((comment) => comment.texto), itens: items
         }) });
         const children = (saved.subPedidosDetalhes || []).map((child) => child.id);
         window.alert(`Pedido ${saved.id} criado com ${children.length} sub-pedido(s): ${children.join(", ")}.`);
@@ -932,6 +944,7 @@
         codigo_fornecedor: supplierCode,
         AF: $("afNumber").value.trim(),
         tipo_documento: $("documentType").value,
+        desdobros,
         ...(linkedOrder ? { tenderId: $("orderTender").value, departmentId: $("orderDepartment").value, deliveryLocationId: $("deliveryLocation").value } : {}),
         novos_comentarios: newComments.map((comment) => comment.texto),
         itens: items

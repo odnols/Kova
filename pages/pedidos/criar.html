@@ -19,6 +19,7 @@
     <nav class="main-nav" aria-label="Navegação principal">
       <a class="nav-link active create-link" href="criar.html" aria-current="page">Novo pedido</a>
       <a class="nav-link" href="pedidos.html">Pedidos</a>
+      <a class="nav-link nav-table-link create-link hidden" href="tabela.html">Tabela</a>
       <a id="authButton" class="nav-link" href="#login">Entrar</a>
     </nav>
   </header>
@@ -57,6 +58,13 @@
                   <option value="">Selecione um local</option>
                 </select></div>
               <div class="field"><label for="orderDate">Data</label><input id="orderDate" type="date" required></div>
+              <div class="field">
+                <label for="desdobro">Desdobro</label>
+                <input id="desdobro" type="text" inputmode="numeric" pattern="[0-9]+" required>
+                <div id="additionalDesdobros" class="additional-desdobros"></div>
+                <button id="addDesdobro" class="btn btn-secondary btn-small add-desdobro" type="button">＋ Adicionar desdobro</button>
+                <span class="field-hint">Informe números inteiros positivos, sem repetição.</span>
+              </div>
               <div class="field"><label for="orderDescription">Descrição do pedido</label><input id="orderDescription"
                   type="text" maxlength="180" placeholder="Ex.: Aquisição de materiais" required></div>
               <div class="field"><label for="supplier">Fornecedor</label><input id="supplier" type="text"
@@ -159,9 +167,12 @@
     <dialog id="catalogItemDialog" class="dialog" aria-labelledby="catalogItemTitle">
       <div class="dialog-head"><h2 id="catalogItemTitle">Cadastrar item</h2><button id="closeCatalogItem" type="button" class="icon-btn" aria-label="Fechar">×</button></div>
       <form id="catalogItemForm">
-        <div class="field"><label for="catalogItemName">Nome abreviado</label><input id="catalogItemName" minlength="2" maxlength="100" required></div>
-        <div class="field"><label for="catalogItemUnit">Unidade de medida</label><select id="catalogItemUnit" required></select></div>
-        <div class="field"><label for="catalogItemDescription">Descrição completa</label><textarea id="catalogItemDescription" maxlength="2000"></textarea></div>
+        <div class="form-grid">
+          <div class="field"><label for="catalogItemName">Nome abreviado</label><input id="catalogItemName" minlength="2" maxlength="100" required></div>
+          <div class="field"><label for="catalogItemUnit">Unidade de medida</label><select id="catalogItemUnit" required></select></div>
+          <div class="field"><label for="catalogItemNature">Natureza do item (opcional)</label><select id="catalogItemNature"></select></div>
+        </div>
+        <div class="field"><label for="catalogItemDescription">Descrição completa</label><textarea id="catalogItemDescription" maxlength="2000" rows="2"></textarea></div>
         <p id="catalogItemError" class="error" role="alert"></p>
         <div class="dialog-actions"><button class="btn btn-primary" type="submit">Cadastrar item</button></div>
       </form>

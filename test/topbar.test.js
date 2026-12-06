@@ -167,6 +167,25 @@ test("clique fora fecha somente diálogos habilitados e respeita botões bloquea
   assert.equal(closed, 1);
 });
 
+test("clique em campo de data editável abre o calendário nativo", () => {
+  const { documentEvents } = setup();
+  let opened = 0;
+  const input = {
+    matches: (selector) => selector === 'input[type="date"]:not(:disabled):not([readonly])',
+    showPicker() { opened++; }
+  };
+  let prevented = false;
+  const click = { target: input, button: 0, preventDefault() { prevented = true; } };
+  documentEvents.click(click);
+  assert.equal(opened, 1);
+  assert.equal(prevented, true);
+  documentEvents.click({ ...click, button: 2 });
+  documentEvents.click({ ...click, defaultPrevented: true });
+  documentEvents.click({ ...click, target: { matches: () => false, showPicker() { opened++; } } });
+  documentEvents.click({ ...click, target: { matches: () => true } });
+  assert.equal(opened, 1);
+});
+
 test("todas as páginas mantêm o símbolo como link para o início e o favicon azul", () => {
   const pages = [
     ["index.html", "index.html", "img/favicon.svg"],
@@ -201,23 +220,29 @@ test("cabeçalhos removem o link Início e apresentam Novo pedido antes de pedid
     const order = rule[1].match(/\border:\s*(\d+)/);
     if (order) assert.ok(Number(order[1]) <= primaryOrder);
   }
+  assert.match(css, /\.main-nav\s+\.nav-table-link[\s\S]*?order:\s*21/);
+  assert.match(css, /\.main-nav\s+\.nav-table-link[\s\S]*?#3d9b63/);
   const pages = [
-    ["index.html", "pages/pedidos/criar.html", "pages/pedidos/pedidos.html"],
-    ["pages/adm/cadastros.html", "../pedidos/criar.html", "../pedidos/pedidos.html"],
-    ["pages/pedidos/criar.html", "criar.html", "pedidos.html"],
-    ["pages/pedidos/pedido.html", "criar.html", "pedidos.html"],
-    ["pages/pedidos/pedidos.html", "criar.html", "pedidos.html"]
+    ["index.html", "pages/pedidos/criar.html", "pages/pedidos/pedidos.html", "pages/pedidos/tabela.html"],
+    ["pages/adm/cadastros.html", "../pedidos/criar.html", "../pedidos/pedidos.html", "../pedidos/tabela.html"],
+    ["pages/pedidos/criar.html", "criar.html", "pedidos.html", "tabela.html"],
+    ["pages/pedidos/pedido.html", "criar.html", "pedidos.html", "tabela.html"],
+    ["pages/pedidos/pedidos.html", "criar.html", "pedidos.html", "tabela.html"],
+    ["pages/pedidos/tabela.html", "criar.html", "pedidos.html", "tabela.html"]
   ];
-  pages.forEach(([file, createHref, ordersHref]) => {
+  pages.forEach(([file, createHref, ordersHref, tableHref]) => {
     const html = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
     const nav = html.match(/<nav class="main-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
     assert.ok(nav, file);
     const createPosition = nav.indexOf(`href="${createHref}"`);
     const ordersPosition = nav.indexOf(`href="${ordersHref}"`);
+    const tablePosition = nav.indexOf(`href="${tableHref}"`);
     assert.ok(createPosition >= 0, file);
     assert.ok(ordersPosition > createPosition, file);
+    assert.ok(tablePosition > ordersPosition, file);
     assert.match(nav.slice(createPosition), /Novo pedido<\/a>/);
     assert.match(nav.slice(ordersPosition), /Pedidos<\/a>/);
-    assert.doesNotMatch(nav, />Início<\/a>|Consultar pedidos|Novo pedido/);
+    assert.match(nav.slice(tablePosition), /Tabela<\/a>/);
+    assert.doesNotMatch(nav, />Início<\/a>|Consultar pedidos/);
   });
 });

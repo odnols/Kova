@@ -17,6 +17,7 @@ class Element {
     this.textContent = "";
     this.hidden = false;
     this.checked = false;
+    this.validity = { valid: true };
   }
   append(...children) { children.forEach((child) => { child.parent = this; }); this.children.push(...children); }
   appendChild(child) { this.append(child); }
@@ -296,6 +297,7 @@ test("marca do item da licitação é preenchida, enviada e restaurada na ediç�
   elements.get("tenderList").children[0].children[1].children.find((button) => button.textContent === "Editar").listeners.click();
   const item = elements.get("tenderItems").children[0];
   assert.equal(item.querySelector(".tender-brand").value, "Marca original");
+  assert.equal(item.querySelector(".tender-price").value, "3.00");
   assert.equal(item.querySelector(".tender-brand").required, true);
   assert.equal(elements.get("tenderExpiresOn").value, "2099-12-31");
   item.querySelector(".tender-brand").value = " Nova marca ";

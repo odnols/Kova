@@ -26,6 +26,8 @@ async function setup({ code = "", tenderId = "", error = null, orders: loadedOrd
     });
     return elements.get(id);
   } };
+  document.getElementById("itemDescriptionDialog");
+  document.getElementById("itemDescriptionText");
   const window = {
     OrderData: { money: String, formatDate: String, orderLabel: (item) => item.id, orderIdentifier: (item) => item.id,
       supplierKey: (name) => String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR"),
@@ -84,6 +86,35 @@ test("consulta renderiza lista e cartões sem carregar mapas", async () => {
   const supplier = await setup({ code: "a".repeat(16) });
   assert.match(supplier.get("ordersList").innerHTML, /supplier-card/);
   assert.doesNotMatch(supplier.get("ordersList").innerHTML, /data-delivery-map/);
+});
+
+test("pedidos exibem desdobros na consulta normal e por fornecedor", async () => {
+  const item = { ...order, desdobros: [12, 45] };
+  const regular = await setup({ orders: [item] });
+  assert.match(regular.get("ordersList").innerHTML, /Desdobros: 12, 45/);
+  const supplier = await setup({ code: "a".repeat(16), orders: [item] });
+  assert.match(supplier.get("ordersList").innerHTML, /Desdobros: <strong>12, 45<\/strong>/);
+});
+
+test("cartão apresenta itens com campos contornados e descrição completa acessível", async () => {
+  const description = 'Nome "comprido" de item com descrição diferente';
+  const item = { descricao: description, fullDescription: "Descrição completa <teste>", quantidade: 2,
+    quantidade_entregue: 1, valor_total: 20, valor_entregue: 10, valor_aberto: 10 };
+  const elements = await setup({ code: "a".repeat(16), orders: [{ ...order, itens: [item] }] });
+  const html = elements.get("ordersList").innerHTML;
+  assert.equal((html.match(/class="tender-item-value"/g) || []).length, 6);
+  assert.match(html, /data-description="Descrição completa &lt;teste&gt;"/);
+  assert.match(html, /Nome &quot;comprido&quot;/);
+  let opened = false;
+  elements.get("itemDescriptionDialog").showModal = () => { opened = true; };
+  elements.get("ordersList").listeners.click({ target: { closest: () => ({
+    dataset: { action: "item-description", description: item.fullDescription }
+  }) } });
+  assert.equal(opened, true);
+  assert.equal(elements.get("itemDescriptionText").textContent, item.fullDescription);
+
+  const legacy = await setup({ code: "a".repeat(16), orders: [{ ...order, itens: [{ ...item, fullDescription: "" }] }] });
+  assert.match(legacy.get("ordersList").innerHTML, /data-description="Nome &quot;comprido&quot;/);
 });
 
 test("consulta oferece liberação apenas para pedidos pendentes sem botões de status redundantes", async () => {

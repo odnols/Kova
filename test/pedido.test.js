@@ -7,7 +7,8 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 class Element {
-  constructor() {
+  constructor(tag = "div") {
+    this.tag = tag;
     this.children = [];
     this.listeners = {};
     this.dataset = {};
@@ -19,16 +20,19 @@ class Element {
   append(...children) { children.forEach((child) => { child.parentElement = this; this.children.push(child); }); }
   appendChild(child) { this.append(child); }
   replaceChildren(...children) { this.children = []; this.append(...children); }
+  remove() { this.parentElement.children = this.parentElement.children.filter((child) => child !== this); }
+  focus() {}
   addEventListener(type, callback) { this.listeners[type] = callback; }
   setAttribute(name, value) { this[name] = value; }
   querySelector(selector) {
-    if (selector.startsWith("option") || selector === "button") return new Element();
+    if (selector.startsWith("option") || selector === 'button[type="submit"]') return new Element();
     return this.children.find((child) => selector === 'input[type="number"]' && child.type === "number") || null;
   }
   querySelectorAll(selector) {
     const children = this.children.flatMap((child) => [child, ...child.querySelectorAll(selector)]);
     if (selector === 'input[type="checkbox"]:checked') return children.filter((child) => child.type === "checkbox" && child.checked);
     if (selector === "input[data-codigo]") return children.filter((child) => child.dataset.codigo !== undefined);
+    if (selector === "input") return children.filter((child) => child.tag === "input");
     return [];
   }
 }
@@ -38,22 +42,26 @@ async function setup(orderOverrides = {}, role = "comprador") {
   const events = {};
   const calls = [];
   const suppliers = [{ id: "s1", name: "Fornecedor A" }, { id: "s2", name: "Empresa Açúcar" }];
-  const order = { id: "PED-000001", origem: "dispensa", status: "aprovado", versao: 1, data_entrega: "2099-01-01",
+  const order = { id: "PED-000001", origem: "dispensa", status: "aprovado", versao: 1, data_entrega: "2099-01-01", desdobros: [17],
     descricao: "Pedido", departmentName: "Saúde", comentarios: [], itens: [
       { codigo: 1, descricao: "Papel", quantidade: 5, valor_unitario: 3 }
     ], ...orderOverrides };
   const document = {
     getElementById(id) { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); },
-    createElement() { return new Element(); }
+    createElement(tag) { return new Element(tag); }
   };
   const html = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
   for (const match of html.matchAll(/\bid="([^"]+)"/g)) document.getElementById(match[1]);
+  const orderDataWindow = {};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), { window: orderDataWindow, document });
   const window = {
     addEventListener(type, callback) { (events[type] ||= []).push(callback); },
     dispatchEvent() {},
     CommentUI: { render() {} },
     DeliveryMap: { render() {} },
     OrderData: {
+      bindUnitPriceInput: orderDataWindow.OrderData.bindUnitPriceInput,
+      bindDesdobroFields: orderDataWindow.OrderData.bindDesdobroFields,
       loadOrders: async () => [order], orderLabel: (value) => value.id, orderIdentifier: (value) => value.id,
       matchesOrderIdentifier: (value, id) => value.id === id, formatDate: (value) => value, money: String,
       setStatus: async (target, status, document) => {
@@ -87,15 +95,21 @@ async function setup(orderOverrides = {}, role = "comprador") {
 test("cabeçalho separa departamento e omite o nome repetido da licitação", async () => {
   const { elements } = await setup({
     origem: "pregao", status: "em aberto", descricao: "018/2026 - Limpeza", fornecedor: "Empresa",
-    tenderName: "Limpeza", departmentName: "Turismo"
+    tenderName: "Limpeza", departmentName: "Turismo", desdobros: [12, 45]
   });
   assert.deepEqual(elements.get("orderDescription").children.map((part) => part.textContent),
     ["018/2026 - Limpeza", " · ", "Empresa", " · ", "2099-01-01"]);
   assert.equal(elements.get("orderDepartment").textContent, "Departamento: Turismo");
   assert.equal(elements.get("orderDepartment").hidden, false);
+  assert.equal(elements.get("orderDesdobros").textContent, "Desdobros: 12, 45");
   const page = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
   assert.match(page, /class="detail-left">\s*<section id="statusSection"/);
   assert.match(page, /class="detail-right">[\s\S]*id="deliveryMap"/);
+});
+
+test("detalhes indicam ausência de desdobro em pedido antigo", async () => {
+  const { elements } = await setup({ desdobros: undefined });
+  assert.equal(elements.get("orderDesdobros").textContent, "Desdobro: não informado");
 });
 
 test("mapa mostra o endereço cadastrado mesmo quando não é possível carregar o mapa", () => {
@@ -151,7 +165,10 @@ test("entrega e cancelamento usam quantidades inteiras sem enviar o campo de can
 
 test("formalização pesquisa fornecedor sem acentos e exige selecionar um resultado", async () => {
   const { elements, calls } = await setup();
+  assert.equal(elements.get("formalizationDesdobroField").hidden, true);
+  assert.equal(elements.get("formalizationDesdobro").disabled, true);
   const row = elements.get("exemptionItems").children[0];
+  assert.equal(row.children[2].value, "3.00");
   row.children[1].checked = true;
   row.children[2].value = "8";
   elements.get("formalizationType").value = "AF";
@@ -168,6 +185,28 @@ test("formalização pesquisa fornecedor sem acentos e exige selecionar um resul
   await form.listeners.submit({ preventDefault() {}, currentTarget: form });
   assert.equal(calls[0].supplierId, "s2");
   assert.equal(calls[0].itens[0].preco, 8);
+  assert.equal(Object.hasOwn(calls[0], "desdobros"), false);
+});
+
+test("formalização de dispensa antiga exige e envia os desdobros informados", async () => {
+  const { elements, calls } = await setup({ desdobros: undefined });
+  assert.equal(elements.get("formalizationDesdobroField").hidden, false);
+  assert.equal(elements.get("formalizationDesdobro").disabled, false);
+  const row = elements.get("exemptionItems").children[0];
+  row.children[1].checked = true;
+  const supplier = elements.get("formalizationSupplier");
+  supplier.value = "fornecedor";
+  supplier.listeners.input();
+  elements.get("formalizationSupplierResults").children[0].listeners.click();
+  const form = elements.get("formalizationForm");
+  await form.listeners.submit({ preventDefault() {}, currentTarget: form });
+  assert.match(elements.get("detailsError").textContent, /desdobros em números inteiros positivos/);
+  assert.equal(calls.length, 0);
+  elements.get("formalizationDesdobro").value = "12";
+  elements.get("formalizationAddDesdobro").listeners.click();
+  elements.get("formalizationAdditionalDesdobros").children[0].children[0].value = "34";
+  await form.listeners.submit({ preventDefault() {}, currentTarget: form });
+  assert.deepEqual(calls[0].desdobros, [12, 34]);
 });
 
 test("atualização de fornecedores preserva a formalização e invalida seleção removida", async () => {

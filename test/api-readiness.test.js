@@ -86,6 +86,16 @@ test("consulta considera quantidades canceladas nos valores do pedido", () => {
   ] }), /quantidade ou valor inválido/);
 });
 
+test("normalização mantém desdobros e aceita pedidos antigos sem o campo", () => {
+  const api = setup(async () => response(200));
+  const order = { id: "PED-000001", itens: [] };
+  assert.deepEqual(Array.from(api.normalizeOrder(order).desdobros), []);
+  assert.deepEqual(Array.from(api.normalizeOrder({ ...order, desdobros: [3, 10] }).desdobros), [3, 10]);
+  for (const desdobros of [[0], [-1], [1.5], [2, 2], ["2"], null]) {
+    assert.throws(() => api.normalizeOrder({ ...order, desdobros }), /desdobros inválidos/);
+  }
+});
+
 test("links usam ano, tipo e número e preservam identificadores antigos", () => {
   const api = setup(async () => response(200));
   const order = { id: "PED-000001", identificado: true, data: "2026-12-03",

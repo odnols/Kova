@@ -12,6 +12,8 @@
   let following = false;
   let followSequence = 0;
   let deliveryMapKey = "";
+  const desdobroFields = window.OrderData.bindDesdobroFields(
+    $("formalizationDesdobro"), $("formalizationAdditionalDesdobros"), $("formalizationAddDesdobro"));
   const path = () => `/api/orders/${encodeURIComponent(order.id)}`;
   const showError = (error) => { $("detailsError").textContent = error.message; };
   const setFollowing = (value) => {
@@ -93,6 +95,9 @@
     });
     $("orderDepartment").textContent = order.departmentName ? `Departamento: ${order.departmentName}` : "";
     $("orderDepartment").hidden = !order.departmentName;
+    $("orderDesdobros").textContent = order.desdobros?.length
+      ? `Desdobro${order.desdobros.length > 1 ? "s" : ""}: ${order.desdobros.join(", ")}`
+      : "Desdobro: não informado";
     $("deadline").value = order.data_entrega;
     $("orderStatus").value = order.status;
     $("orderStatus").querySelector('option[value="concluido"]').disabled = ["pendente", "indeferido"].includes(order.status);
@@ -190,6 +195,9 @@
     $("exemptionStatus").textContent = `Situação: ${order.status}`;
     $("exemptionDecision").classList.toggle("hidden", !buyer || order.status !== "pendente");
     $("formalizationForm").classList.toggle("hidden", !buyer || order.status !== "aprovado");
+    const needsDesdobros = !order.desdobros?.length;
+    $("formalizationDesdobroField").hidden = !needsDesdobros;
+    desdobroFields.setEnabled(needsDesdobros);
     const files = $("exemptionFiles");
     files.replaceChildren();
     const labels = { termo: "Termo de referência", reserva: "Reserva orçamentária", demanda: "Formalização de demanda" };
@@ -237,6 +245,7 @@
         price.min = "0";
         price.step = "0.01";
         price.value = String(item.valor_unitario);
+        window.OrderData.bindUnitPriceInput(price);
         price.setAttribute("aria-label", `Preço final de ${item.descricao}`);
         row.append(checkbox, price);
       }
@@ -459,7 +468,7 @@
   const submit = (formId, handler, errorId = "detailsError", statusId = "detailsStatus") => {
     $(formId).addEventListener("submit", async (event) => {
       event.preventDefault();
-      const button = event.currentTarget.querySelector("button");
+      const button = event.currentTarget.querySelector('button[type="submit"]');
       button.disabled = true;
       $(errorId).textContent = "";
       $(statusId).textContent = "";
@@ -495,7 +504,8 @@
     }
     const child = await request(`/api/exemptions/${encodeURIComponent(order.id)}/formalizations`, {
       method: "POST", auth: true, body: JSON.stringify({ versao: order.versao, supplierId,
-        tipo_documento: $("formalizationType").value, AF: $("formalizationNumber").value.trim(), itens })
+        tipo_documento: $("formalizationType").value, AF: $("formalizationNumber").value.trim(), itens,
+        ...(!order.desdobros?.length ? { desdobros: desdobroFields.read() } : {}) })
     });
     await refresh();
     $("detailsStatus").textContent = `AF/OS gerada no pedido ${child.id} e enviada ao fornecedor.`;

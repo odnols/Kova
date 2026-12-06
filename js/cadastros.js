@@ -218,6 +218,7 @@
     const lot = numberField("Lote", "tender-lot", entry?.lot, "1");
     const number = numberField("Item", "tender-number", entry?.number, "1");
     const price = numberField("Valor unitário", "tender-price", entry?.price, "0.01");
+    window.OrderData.bindUnitPriceInput(price.children[0]);
     const brand = document.createElement("label");
     brand.className = "field";
     brand.textContent = "Marca";
@@ -699,7 +700,7 @@
       const name = document.createElement("strong");
       name.className = "catalog-item-name";
       const characters = Array.from(String(item.name || "").replace(/\s+/g, " ").trim());
-      name.textContent = characters.length > 30 ? `${characters.slice(0, 30).join("")}...` : characters.join("");
+      name.textContent = characters.length > 30 ? `${characters.slice(0, 50).join("")}...` : characters.join("");
       const info = document.createElement("button");
       info.type = "button";
       info.className = "tender-description-info";

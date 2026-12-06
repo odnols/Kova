@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="../../img/favicon.svg">
+  <meta name="theme-color" content="#101827">
+  <title>Kovarex - Tabela de pedidos</title>
+  <script src="../../js/theme.js"></script>
+  <script src="../../js/motion.js" defer></script>
+  <script src="../../js/topbar.js" defer></script>
+  <link rel="stylesheet" href="../../css/style.css">
+</head>
+
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../index.html" aria-label="Kovarex - Início"><span class="brand-mark" aria-hidden="true">K</span></a>
+    <nav class="main-nav" aria-label="Navegação principal">
+      <a class="nav-link create-link hidden" href="criar.html">Novo pedido</a>
+      <a class="nav-link" href="pedidos.html">Pedidos</a>
+      <a class="nav-link nav-table-link create-link hidden active" href="tabela.html" aria-current="page">Tabela</a>
+      <a id="authButton" class="nav-link" href="#login">Entrar</a>
+    </nav>
+  </header>
+  <main class="container">
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow">CONSULTA</p>
+        <h1>Tabela de pedidos</h1>
+        <p class="muted">Itens de pedidos ativos agrupados por pregão e fornecedor.</p>
+      </div>
+      <a class="btn btn-secondary" href="pedidos.html">Voltar aos pedidos</a>
+    </div>
+    <p id="tableStatus" class="muted table-notice" role="status">Carregando tabela...</p>
+    <section id="tableContent" hidden>
+      <div class="panel">
+        <p class="muted small">São exibidos apenas os pedidos que sua conta pode consultar. As quantidades são as originalmente solicitadas.</p>
+        <h2>Pregão</h2>
+        <div id="tenderFilters" class="table-filter-group" role="group" aria-label="Filtrar por pregão"></div>
+        <h2>Status dos pedidos</h2>
+        <div id="statusFilters" class="table-filter-group" role="group" aria-label="Filtrar por status">
+          <button type="button" class="pill-btn active" data-status="" aria-pressed="true">Todos ativos</button>
+          <button type="button" class="pill-btn" data-status="pendente" aria-pressed="false">Pendente</button>
+          <button type="button" class="pill-btn" data-status="em aberto" aria-pressed="false">Em aberto</button>
+          <button type="button" class="pill-btn" data-status="atrasado" aria-pressed="false">Atrasado</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2 id="tableTenderTitle"></h2>
+        <div id="tableResults" class="table-results" aria-live="polite"></div>
+      </div>
+    </section>
+  </main>
+  <dialog id="tableDescriptionDialog" class="dialog" aria-labelledby="tableDescriptionTitle">
+    <div class="dialog-head">
+      <h2 id="tableDescriptionTitle">Descrição completa do item</h2>
+      <button id="closeTableDescription" class="icon-btn" type="button" aria-label="Fechar descrição">×</button>
+    </div>
+    <p id="tableDescriptionText" class="order-item-description"></p>
+  </dialog>
+  <dialog id="tableStatusDialog" class="dialog status-dialog" aria-labelledby="tableStatusTitle">
+    <div class="dialog-head">
+      <h2 id="tableStatusTitle">Informar AF ou OS</h2>
+      <button id="closeTableStatus" class="icon-btn" type="button" aria-label="Fechar">×</button>
+    </div>
+    <p class="muted small">Ao confirmar, a AF/OS será vinculada somente ao pedido selecionado, que será liberado como em aberto.</p>
+    <form id="tableStatusForm">
+      <div class="field"><label for="tableStatusType">Tipo de documento</label><select id="tableStatusType" required>
+        <option value="">Selecione AF ou OS</option>
+        <option value="AF">AF - materiais</option>
+        <option value="OS">OS - serviços</option>
+      </select></div>
+      <div class="field"><label for="tableStatusNumber">Número da AF/OS</label><input id="tableStatusNumber"
+        type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80" required></div>
+      <p id="tableStatusError" class="error" role="alert"></p>
+      <div class="dialog-actions"><button class="btn btn-primary" type="submit">Liberar pedido</button></div>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="../../config/config.js"></script>
+  <script src="../../js/order-data.js"></script>
+  <script src="../../js/department-data.js"></script>
+  <script src="../../js/auth-ui.js"></script>
+  <script src="../../js/notifications-ui.js"></script>
+  <script src="../../js/tabela.js"></script>
+</body>
+
+</html>

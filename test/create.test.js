@@ -53,7 +53,9 @@ class Element {
   remove() { this.parent.children = this.parent.children.filter((child) => child !== this); }
   querySelector(selector) { return this.fields?.[selector.slice(1)] || null; }
   querySelectorAll(selector) {
-    return selector === "input" && this.fields ? Object.values(this.fields).filter((child) => child.tag === "input") : [];
+    if (selector !== "input") return [];
+    return this.fields ? Object.values(this.fields).filter((child) => child.tag === "input")
+      : this.children.flatMap((child) => [...(child.tag === "input" ? [child] : []), ...child.querySelectorAll(selector)]);
   }
   addEventListener(type, callback) { this.listeners[type] = callback; }
   setAttribute(name, value) { this[name] = value; }
@@ -61,6 +63,8 @@ class Element {
   closest() { return this.field ||= new Element(); }
   focus() {}
   reset() {}
+  showModal() { this.open = true; }
+  close() { this.open = false; }
   get rows() { return this.children; }
 }
 
@@ -91,9 +95,14 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
     ],
     departments: [{ id: "d1", name: "Saúde" }],
     locations: [{ id: "l1", name: "Local" }],
+    units: [{ id: "u1", name: "Unidade" }],
+    natures: [{ id: "n1", name: "Materiais de expediente" }],
+    natureError: "",
     candidates,
     catalog: [{ id: "c1", name: "Lápis", description: "Lápis preto", unit: "UN" }]
   };
+  const orderDataWindow = {};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), { window: orderDataWindow, document });
   const window = {
     innerWidth: 1024,
     innerHeight: 768,
@@ -104,6 +113,8 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
     CommentUI: { render() {} },
     DepartmentData: { load: async () => data.departments },
     OrderData: {
+      bindUnitPriceInput: orderDataWindow.OrderData.bindUnitPriceInput,
+      bindDesdobroFields: orderDataWindow.OrderData.bindDesdobroFields,
       money: (value) => String(value), loadOrders: async () => order ? [order] : [],
       saveOrder: async (order) => { calls.push(order); return { id: "PED-000001" }; },
       supplierCodeFromDocument: async () => "", supplierKey: (value) => value, formatTaxDocumentInput() {},
@@ -116,7 +127,17 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
           return data.tenders;
         }
         if (url === "/api/delivery-locations") return data.locations;
+        if (url === "/api/units") return data.units;
+        if (url === "/api/item-natures") {
+          if (data.natureError) throw new Error(data.natureError);
+          return data.natures;
+        }
         if (url.startsWith("/api/tenders/t1/availability")) return data.candidates;
+        if (url === "/api/catalog-items" && options?.method === "POST") {
+          const item = JSON.parse(options.body);
+          calls.push({ url, options });
+          return { ...item, id: "c2", unit: "Unidade" };
+        }
         if (url === "/api/catalog-items") return data.catalog;
         if (url === "/api/exemptions") { calls.push(options.body); return { id: "PED-000002" }; }
         if (url === "/api/order-groups") { calls.push(JSON.parse(options.body)); return { id: "PED-000010", subPedidosDetalhes: [{ id: "PED-000011" }, { id: "PED-000012" }] }; }
@@ -147,6 +168,7 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
     document, window, location: { search: order ? `?id=${order.id}${search ? `&${search}` : ""}` : search ? `?${search}` : "" }, URLSearchParams, Option, FormData, sessionStorage, setTimeout, clearTimeout, Event: class {}, navigator: {}
   });
   await new Promise((resolve) => setImmediate(resolve));
+  if (!order) elements.get("desdobro").value = "17";
   return { elements, calls, events, data, toastMessages, window, document, sessionStorage };
 }
 
@@ -275,6 +297,52 @@ test("bloqueia a criação se um pregão expirado for selecionado fora do formul
   assert.equal(calls.length, 0);
 });
 
+test("desdobros exigem inteiros positivos seguros, sem repetição, e podem ser removidos", async () => {
+  const { elements, calls } = await setup();
+  const input = elements.get("desdobro");
+  const form = elements.get("orderForm");
+  for (const value of ["", "0", "-1", "1.5", "1e2", "9007199254740992"]) {
+    input.value = value;
+    await form.listeners.submit({ preventDefault() {} });
+    assert.match(elements.get("formError").textContent, /desdobros em números inteiros positivos/);
+    assert.equal(calls.length, 0);
+  }
+  input.value = "17";
+  elements.get("addDesdobro").listeners.click();
+  const row = elements.get("additionalDesdobros").children[0];
+  row.children[0].value = "017";
+  await form.listeners.submit({ preventDefault() {} });
+  assert.match(elements.get("formError").textContent, /sem repetição/);
+  row.children[1].listeners.click();
+  assert.equal(elements.get("additionalDesdobros").children.length, 0);
+});
+
+test("edição carrega desdobros e exige o campo para pedidos antigos", async () => {
+  const order = {
+    id: "PED-000001", versao: 1, data: "2026-12-04", data_entrega: "2026-12-15", descricao: "Pedido",
+    fornecedor: "Fornecedor A", codigo_fornecedor: "a".repeat(16), AF: "", tipo_documento: "AF", tenderId: "t1", departmentId: "d1",
+    deliveryLocationId: "l1", comentarios: [], itens: [{
+      codigo: 1, tenderItemId: "i1", descricao: "Papel A4", quantidade: 2, quantidade_entregue: 0, valor_unitario: 5
+    }]
+  };
+  const existing = await setup({ ...order, desdobros: [14, 29] });
+  assert.equal(existing.elements.get("desdobro").value, "14");
+  assert.equal(existing.elements.get("additionalDesdobros").children[0].children[0].value, "29");
+  await existing.elements.get("orderForm").listeners.submit({ preventDefault() {} });
+  assert.equal(existing.elements.get("formError").textContent, "");
+  assert.deepEqual(Array.from(existing.calls[0].desdobros), [14, 29]);
+
+  const legacy = await setup(order);
+  assert.equal(legacy.elements.get("desdobro").value, "");
+  await legacy.elements.get("orderForm").listeners.submit({ preventDefault() {} });
+  assert.match(legacy.elements.get("formError").textContent, /desdobros em números inteiros positivos/);
+  assert.equal(legacy.calls.length, 0);
+  legacy.elements.get("desdobro").value = "9";
+  await legacy.elements.get("orderForm").listeners.submit({ preventDefault() {} });
+  assert.equal(legacy.elements.get("formError").textContent, "");
+  assert.deepEqual(Array.from(legacy.calls[0].desdobros), [9]);
+});
+
 test("lista pregões permitidos para o departamento selecionado", async () => {
   const { elements, data } = await setup(null, "solicitador");
   data.tenders.push({ id: "t2", name: "Restrito", canCreateOrders: true, departmentIds: ["d2"] });
@@ -302,6 +370,11 @@ test("pesquisa itens da licitação, bloqueia dados do vencedor e envia o item s
   assert.equal(rows[0].querySelector(".item-quantity").step, "1");
   assert.equal(rows[0].querySelector(".item-quantity").max, "10");
   assert.equal(rows[0].querySelector(".item-price").disabled, true);
+  assert.equal(rows[0].querySelector(".item-price").value, "5.00");
+  rows[0].querySelector(".item-price").value = "7.123";
+  rows[0].querySelector(".item-price").listeners.blur();
+  assert.equal(rows[0].querySelector(".item-price").value, "7.123");
+  rows[0].querySelector(".item-price").value = "5.00";
   assert.equal(rows[0].querySelector(".item-lot").disabled, true);
   assert.equal(rows[0].querySelector(".item-number").disabled, true);
   assert.equal(rows[0].querySelector(".requested-balance").disabled, true);
@@ -323,7 +396,7 @@ test("pesquisa itens da licitação, bloqueia dados do vencedor e envia o item s
   const row = rows[0];
   assert.equal(row.querySelector(".item-brand").value, "Marca A");
   assert.equal(row.querySelector(".item-brand").readOnly, true);
-  assert.equal(row.querySelector(".item-price").value, "5");
+  assert.equal(row.querySelector(".item-price").value, "5.00");
   assert.equal(row.querySelector(".item-price").disabled, true);
   assert.equal(elements.get("supplier").readOnly, true);
   row.querySelector(".item-quantity").value = "2.5";
@@ -340,8 +413,11 @@ test("pesquisa itens da licitação, bloqueia dados do vencedor e envia o item s
   row.querySelector(".item-quantity").value = "2";
   elements.get("deliveryDeadline").value = "2099-12-31";
   elements.get("documentType").value = "AF";
+  elements.get("addDesdobro").listeners.click();
+  elements.get("additionalDesdobros").children[0].children[0].value = "23";
   await elements.get("orderForm").listeners.submit({ preventDefault() {} });
   assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].desdobros, [17, 23]);
   assert.equal(calls[0].tenderId, "t1");
   assert.deepEqual(calls[0].itens.map((item) => item.tenderItemId), ["i1", "i2"]);
   assert.equal(calls[0].itens[0].quantidade, 2);
@@ -363,9 +439,55 @@ test("dispensa pesquisa produtos e permite informar o preço estimado", async ()
   assert.equal(row.querySelector(".item-quantity").min, "1");
   assert.equal(row.querySelector(".item-price").step, "0.01");
   assert.equal(row.querySelector(".item-price").readOnly, false);
+  const price = row.querySelector(".item-price");
+  assert.equal(price.value, "0.00");
+  price.value = "7.1";
+  price.listeners.blur();
+  assert.equal(price.value, "7.10");
+  price.value = "1.234";
+  price.validity.valid = false;
+  price.listeners.blur();
+  assert.equal(price.value, "1.234");
+  price.value = "";
+  price.listeners.blur();
+  assert.equal(price.value, "");
   assert.doesNotMatch(elements.get("itemsHeader").innerHTML, /Saldo atual/);
   assert.equal(row.querySelector(".item-lot").readOnly, false);
   assert.equal(row.querySelector(".item-number").readOnly, false);
+});
+
+test("cadastro de item na dispensa carrega naturezas e salva a seleção opcional", async () => {
+  const { elements, calls, data } = await setup(null, "solicitador");
+  elements.get("orderOrigin").value = "dispensa";
+  await elements.get("orderOrigin").listeners.change();
+  await elements.get("createCatalogItem").listeners.click();
+  assert.equal(elements.get("catalogItemDialog").open, true);
+  assert.deepEqual(elements.get("catalogItemNature").children.map((option) => [option.value, option.textContent]), [
+    ["", "Sem natureza"], ["n1", "Materiais de expediente"]
+  ]);
+  elements.get("catalogItemName").value = " Papel ";
+  elements.get("catalogItemUnit").value = "u1";
+  elements.get("catalogItemNature").value = "n1";
+  elements.get("catalogItemDescription").value = " Papel branco ";
+  const button = new Element("button");
+  const form = elements.get("catalogItemForm");
+  await form.listeners.submit({ preventDefault() {}, currentTarget: { querySelector: () => button } });
+  assert.deepEqual(JSON.parse(calls[0].options.body), {
+    name: "Papel", abbreviation: "Papel", unitId: "u1", natureId: "n1", description: "Papel branco"
+  });
+  assert.equal(elements.get("catalogItemDialog").open, false);
+  assert.equal(elements.get("itemSearch").value, "Papel");
+  assert.equal(elements.get("itemSearchResults").children[0].children[0].textContent, "Papel (Unidade)");
+  assert.equal(button.disabled, false);
+
+  elements.get("catalogItemNature").value = "";
+  await form.listeners.submit({ preventDefault() {}, currentTarget: { querySelector: () => button } });
+  assert.equal(JSON.parse(calls[1].options.body).natureId, "");
+
+  data.natureError = "Falha ao carregar naturezas.";
+  await elements.get("createCatalogItem").listeners.click();
+  assert.equal(elements.get("catalogItemDialog").open, false);
+  assert.equal(elements.get("formError").textContent, "Falha ao carregar naturezas.");
 });
 
 test("dispensa remove o item ao usar X e permite pesquisá-lo novamente", async () => {
@@ -437,6 +559,7 @@ test("dispensa não envia fornecedor e mantém preço estimado do item", async (
   for (const id of ["exemptionTerm", "exemptionBudget", "exemptionDemand"]) elements.get(id).files = ["arquivo.pdf"];
   await elements.get("orderForm").listeners.submit({ preventDefault() {} });
   const body = JSON.parse(calls[0].values.order);
+  assert.deepEqual(body.desdobros, [17]);
   assert.equal(Object.hasOwn(body, "fornecedor"), false);
   assert.equal(Object.hasOwn(body, "codigo_fornecedor"), false);
   assert.equal(body.itens[0].valor_unitario, 3);

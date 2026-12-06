@@ -133,6 +133,7 @@
           input.step = String(step);
         } else if (max) input.maxLength = max;
         input.value = String(record[field] ?? (field === "shortName" ? record.description.trim().replace(/\s+/g, " ").slice(0, 100).trimEnd() : ""));
+        if (field === "price") window.OrderData.bindUnitPriceInput(input);
         cell.appendChild(input);
         row.appendChild(cell);
       });

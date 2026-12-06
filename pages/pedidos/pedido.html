@@ -22,6 +22,7 @@
     <nav class="main-nav" aria-label="Navegação principal">
       <a class="nav-link create-link" href="criar.html">Novo pedido</a>
       <a class="nav-link" href="pedidos.html">Pedidos</a>
+      <a class="nav-link nav-table-link create-link hidden" href="tabela.html">Tabela</a>
       <a id="authButton" class="nav-link" href="#login">Entrar</a>
     </nav>
   </header>
@@ -32,6 +33,7 @@
         <h1 id="orderTitle">Detalhes do pedido</h1>
         <p id="orderDescription" class="muted"></p>
         <p id="orderDepartment" class="muted" hidden></p>
+        <p id="orderDesdobros" class="muted"></p>
       </div><a class="btn btn-secondary" href="pedidos.html">Voltar</a>
     </div>
     <p id="detailsError" class="error" role="alert"></p>
@@ -98,6 +100,13 @@
                 <option value="">Selecione AF ou OS</option><option value="AF">AF</option><option value="OS">OS</option>
               </select></div>
               <div class="field"><label for="formalizationNumber">Número da AF/OS</label><input id="formalizationNumber" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80" required></div>
+              <div id="formalizationDesdobroField" class="field" hidden>
+                <label for="formalizationDesdobro">Desdobro</label>
+                <input id="formalizationDesdobro" type="text" inputmode="numeric" pattern="[0-9]+" required disabled>
+                <div id="formalizationAdditionalDesdobros" class="additional-desdobros"></div>
+                <button id="formalizationAddDesdobro" class="btn btn-secondary btn-small add-desdobro" type="button" disabled>＋ Adicionar desdobro</button>
+                <span class="field-hint">Informe números inteiros positivos, sem repetição. Eles serão associados à dispensa e aos pedidos gerados.</span>
+              </div>
               <div class="dialog-actions"><button class="btn btn-primary" type="submit">Liberar AF/OS em aberto</button></div>
             </form>
           </section>

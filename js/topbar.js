@@ -104,6 +104,18 @@
   }, true);
   document.addEventListener("pointercancel", () => { pressedBackdrop = null; }, true);
   document.addEventListener("click", (event) => {
+    const input = event.target;
+    if (event.button === 0 && !event.defaultPrevented &&
+        input?.matches?.('input[type="date"]:not(:disabled):not([readonly])') &&
+        typeof input.showPicker === "function") {
+      try {
+        input.showPicker();
+        event.preventDefault();
+      } catch (error) {
+        if (!["NotAllowedError", "SecurityError", "InvalidStateError"].includes(error.name)) throw error;
+        console.warn("Não foi possível abrir o calendário automaticamente:", error.message);
+      }
+    }
     const dialog = pressedBackdrop;
     pressedBackdrop = null;
     if (event.button !== 0 || !dialog || event.target !== dialog || !isBackdrop(event)) return;

@@ -13,6 +13,7 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
   class Element {
     constructor() {
       this.children = []; this.dataset = {}; this.listeners = {}; this.value = "";
+      this.validity = { valid: true };
       this.classList = { add() {}, toggle(name, force) { this[name] = force; } };
     }
     set innerHTML(html) {
@@ -45,9 +46,11 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
   const calls = [];
   const record = { lot: 1, number: 1, description: `Papel\n${"A".repeat(1500)}`, unit: "un", quantity: 5, price: null,
     supplierName: "", supplierCnpj: "", brand: "" };
+  const orderDataWindow = {};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), { window: orderDataWindow });
   const window = {
     addEventListener() {}, dispatchEvent() {},
-    OrderData: { request: async (url, options) => {
+    OrderData: { bindUnitPriceInput: orderDataWindow.OrderData.bindUnitPriceInput, request: async (url, options) => {
       calls.push({ url, options });
       return url.endsWith("/preview") ? pendingPreview
         : { suppliers: 0, units: 0, items: 0, tenderId: "t1" };
@@ -73,6 +76,11 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
   assert.equal(row.querySelector('[data-field="quantity"]').step, "1");
   assert.equal(row.querySelector('[data-field="quantity"]').min, "1");
   assert.equal(row.querySelector('[data-field="price"]').step, "0.01");
+  const price = row.querySelector('[data-field="price"]');
+  assert.equal(price.value, "");
+  price.value = "3.2";
+  price.listeners.blur();
+  assert.equal(price.value, "3.20");
   const brand = row.querySelector('[data-field="brand"]');
   const supplier = row.querySelector('[data-field="supplierName"]');
   assert.equal(brand.required, false);

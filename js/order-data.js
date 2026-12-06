@@ -2,6 +2,62 @@
   "use strict";
   const roundMoney = (value) => Number(value.toFixed(2));
   const money = (value) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value) || 0);
+  const bindUnitPriceInput = (input) => {
+    const format = () => {
+      if (!input.value || !input.validity.valid) return;
+      const value = Number(input.value);
+      if (Number.isFinite(value) && Math.abs(value) < 1e21) {
+        const formatted = value.toFixed(2);
+        if (Number(formatted) === value) input.value = formatted;
+      }
+    };
+    format();
+    input.addEventListener("blur", format);
+  };
+  const bindDesdobroFields = (primary, additional, addButton) => {
+    const inputs = () => [primary, ...additional.querySelectorAll("input")];
+    const add = (value = "") => {
+      const row = document.createElement("div");
+      row.className = "desdobro-row";
+      const input = document.createElement("input");
+      input.type = "text";
+      input.inputMode = "numeric";
+      input.pattern = "[0-9]+";
+      input.required = true;
+      input.value = String(value);
+      input.setAttribute("aria-label", "Desdobro adicional");
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "btn btn-secondary btn-small";
+      remove.textContent = "Remover";
+      remove.setAttribute("aria-label", "Remover desdobro");
+      remove.addEventListener("click", () => row.remove());
+      row.append(input, remove);
+      additional.appendChild(row);
+      return input;
+    };
+    addButton.addEventListener("click", () => add().focus());
+    return {
+      set(values = []) {
+        primary.value = values.length ? String(values[0]) : "";
+        additional.replaceChildren();
+        values.slice(1).forEach(add);
+      },
+      setEnabled(enabled) {
+        inputs().forEach((input) => { input.disabled = !enabled; });
+        addButton.disabled = !enabled;
+      },
+      read() {
+        const values = inputs().map((input) => input.value.trim());
+        const numbers = values.map(Number);
+        if (values.some((value, index) => !/^\d+$/.test(value) || !Number.isSafeInteger(numbers[index]) || numbers[index] <= 0) ||
+            new Set(numbers).size !== numbers.length) {
+          throw new Error("Informe desdobros em números inteiros positivos, sem repetição.");
+        }
+        return numbers;
+      }
+    };
+  };
   const dateFormatter = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "long", year: "numeric", timeZone: "UTC" });
   const formatDate = (value) => {
     if (!value) return "Não informado";
@@ -81,6 +137,11 @@
     if (order.tipo_documento !== undefined && !["", "AF", "OS"].includes(order.tipo_documento)) {
       throw new Error(`O pedido ${order.id} tem um tipo de documento inválido.`);
     }
+    if (order.desdobros !== undefined && (!Array.isArray(order.desdobros) ||
+      order.desdobros.some((value) => !Number.isSafeInteger(value) || value <= 0) ||
+      new Set(order.desdobros).size !== order.desdobros.length)) {
+      throw new Error(`O pedido ${order.id} tem desdobros inválidos.`);
+    }
     if (order.codigos_documento !== undefined && (!Array.isArray(order.codigos_documento) ||
       order.codigos_documento.some((code) => typeof code !== "string"))) {
       throw new Error(`O pedido ${order.id} tem códigos de documento inválidos.`);
@@ -134,6 +195,7 @@
       cnpj_fornecedor: supplierTaxId,
       AF: String(order.AF || order.af || ""),
       tipo_documento: order.tipo_documento || "",
+      desdobros: order.desdobros || [],
       status,
       codigo_compartilhamento: shareCode,
       comentarios: comments,
@@ -244,5 +306,5 @@
       method: "PATCH", auth: true, body: JSON.stringify(updateData)
     }));
   };
-  window.OrderData = Object.freeze({ money, formatDate, normalizeOrder, loadOrders, saveOrder, setStatus, orderLabel, orderIdentifier, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, supplierContactSummary, generateShareCode });
+  window.OrderData = Object.freeze({ money, bindUnitPriceInput, bindDesdobroFields, formatDate, normalizeOrder, loadOrders, saveOrder, setStatus, orderLabel, orderIdentifier, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, supplierContactSummary, generateShareCode });
 })();
