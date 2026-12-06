@@ -6,6 +6,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
+const orderDataWindow = {};
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), { window: orderDataWindow });
+
 class Element {
   constructor() {
     this.listeners = {};
@@ -18,7 +21,7 @@ class Element {
     this.style = {};
     this.classList = { toggle() {} };
   }
-  addEventListener(type, handler) { this.listeners[type] = handler; }
+  addEventListener(type, handler, options) { this.listeners[type] = handler; this.listenerOptions ||= {}; this.listenerOptions[type] = options; }
   setAttribute(name, value) { this[name] = value; }
   replaceChildren() { this.innerHTML = ""; }
   querySelector() { return this.button ||= new Element(); }
@@ -57,12 +60,19 @@ async function setup({ userRole = "comprador", token = "token", error = "", rele
     button.dataset.status = status;
     return button;
   });
+  get("tableModes").buttons = ["editable", "condensed"].map((mode) => {
+    const button = new Element();
+    button.dataset.mode = mode;
+    return button;
+  });
   const state = { token };
   const window = {
     addEventListener(name, callback) { events[name] = callback; },
     OrderData: {
       money: (value) => `R$ ${value.toFixed(2)}`,
-      orderIdentifier: (order) => order.id,
+      formatDate: orderDataWindow.OrderData.formatDate,
+      orderIdentifier: (order) => order.identificado && order.tipo_documento && order.AF && order.codigo_documento
+        ? `${order.data.slice(0, 4)}-${order.tipo_documento}-${order.AF.replace(/^0+(?=\d)/, "")}` : order.id,
       loadOrders: async () => { if (error) throw new Error(error); return orders; },
       estimateDeadline: () => "2026-12-15",
       request: async (url) => {
@@ -103,7 +113,7 @@ async function setup({ userRole = "comprador", token = "token", error = "", rele
 
 test("página e navegação disponibilizam a tabela aos perfis autorizados", () => {
   const page = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "tabela.html"), "utf8");
-  for (const id of ["tableStatus", "tableContent", "tenderFilters", "statusFilters", "tableTenderTitle", "tableResults",
+  for (const id of ["tableStatus", "tableContent", "tenderFilters", "statusFilters", "tableModes", "tableTenderTitle", "tableResults",
     "tableDescription"]) {
     assert.ok(page.includes(`id="${id}"`), id);
   }
@@ -122,6 +132,93 @@ test("página e navegação disponibilizam a tabela aos perfis autorizados", () 
   assert.match(orders, /class="btn btn-success create-link hidden" href="tabela.html">Tabela/);
 });
 
+test("modo condensado reúne fornecedores, respeita filtros e retorna ao modo editável", async () => {
+  const { get, click, submit, calls } = await setup();
+  click("tableModes", { mode: "condensed" });
+  let html = get("tableResults").innerHTML;
+  assert.equal(get("tableModes").buttons[0]["aria-pressed"], "false");
+  assert.equal(get("tableModes").buttons[1]["aria-pressed"], "true");
+  assert.equal((html.match(/<table /g) || []).length, 1);
+  assert.doesNotMatch(html, /Fornecedor A|Fornecedor B|<form|<a\b|AF\/OS|deadline-pill/);
+  assert.match(html, />23<\/span>/);
+  assert.match(html, /Total por departamento<\/th><td><div class="table-department-total">R\$ 21\.00\s*<\/div><\/td><td class="table-department-overdue"><div class="table-department-total">R\$ 100\.00/);
+  await submit("PED-000001");
+  assert.equal(calls.length, 0);
+  click("statusFilters", { status: "atrasado" });
+  html = get("tableResults").innerHTML;
+  assert.match(html, /R\$ 40\.00/);
+  assert.doesNotMatch(html, /R\$ 100\.00|<form|<a\b/);
+  click("statusFilters", { status: "" });
+  click("tenderFilters", { tender: "t2" });
+  assert.match(get("tableResults").innerHTML, /R\$ 55\.00/);
+  assert.doesNotMatch(get("tableResults").innerHTML, /R\$ 100\.00/);
+  click("tenderFilters", { tender: "t1" });
+  click("tableModes", { mode: "editable" });
+  assert.equal(get("tableModes").buttons[0]["aria-pressed"], "true");
+  assert.match(get("tableResults").innerHTML, /Fornecedor A/);
+  assert.match(get("tableResults").innerHTML, /class="table-release"/);
+  assert.match(get("tableResults").innerHTML, /href="pedido\.html\?id=/);
+});
+
+test("modo condensado ordena alfabeticamente lote e item, incluindo identificadores numéricos", async () => {
+  const base = { status: "pendente", tenderId: "t1", departmentId: "d1", departmentName: "Saúde",
+    fornecedor: "Fornecedor", codigo_fornecedor: "a".repeat(16) };
+  const { get, click } = await setup({ orders: [
+    { ...base, id: "PED-000001", itens: [
+      { tenderItemId: "i1", lot: "B", number: "1", descricao: "Lote B", quantidade: 1, valor_unitario: 1 },
+      { tenderItemId: "i2", lot: "A", number: "2", descricao: "Item 2", quantidade: 1, valor_unitario: 2 },
+      { tenderItemId: "i3", lot: "A", number: "10", descricao: "Item 10", quantidade: 1, valor_unitario: 3 },
+      { tenderItemId: "i4", lot: "A", number: "1", descricao: "Item 1", quantidade: 1, valor_unitario: 4 },
+      { tenderItemId: "i5", lot: "2", number: "1", descricao: "Lote 2", quantidade: 1, valor_unitario: 5 },
+      { tenderItemId: "i6", lot: "10", number: "1", descricao: "Lote 10", quantidade: 1, valor_unitario: 6 }
+    ] }
+  ] });
+  click("tableModes", { mode: "condensed" });
+  const html = get("tableResults").innerHTML;
+  const positions = ["Lote 10</span>", "Lote 2</span>", "Item 1</span>", "Item 10</span>", "Item 2</span>", "Lote B</span>"].map((label) => html.indexOf(label));
+  assert.ok(positions.every((position) => position >= 0));
+  assert.deepEqual(positions, [...positions].sort((a, b) => a - b));
+  assert.match(html, /table-department-total">R\$ 21\.00/);
+});
+
+test("rolagem horizontal sincroniza fornecedores sem ciclos e respeita os limites", async () => {
+  const { get, click } = await setup();
+  const results = get("tableResults");
+  assert.equal(results.listenerOptions.scroll, true);
+  const scroller = (limit) => {
+    let position = 0;
+    return {
+      matches: (selector) => selector === ".table-supplier > .table-scroll",
+      get scrollLeft() { return position; },
+      set scrollLeft(value) { position = Math.max(0, Math.min(limit, value)); }
+    };
+  };
+  const [first, second, third] = [scroller(300), scroller(100), scroller(300)];
+  results.buttons = [first, second, third];
+  const scroll = (element, position) => {
+    if (position !== undefined) element.scrollLeft = position;
+    results.listeners.scroll({ target: element });
+  };
+  scroll(first, 200);
+  assert.deepEqual([first.scrollLeft, second.scrollLeft, third.scrollLeft], [200, 100, 200]);
+  scroll(second);
+  scroll(third);
+  assert.deepEqual([first.scrollLeft, second.scrollLeft, third.scrollLeft], [200, 100, 200]);
+  scroll(second, 50);
+  assert.deepEqual([first.scrollLeft, second.scrollLeft, third.scrollLeft], [50, 50, 50]);
+  scroll(first);
+  scroll(third);
+  scroll(second, 100);
+  assert.deepEqual([first.scrollLeft, second.scrollLeft, third.scrollLeft], [100, 100, 100]);
+  scroll(first);
+  scroll(third);
+  scroll(first, 0);
+  assert.deepEqual([first.scrollLeft, second.scrollLeft, third.scrollLeft], [0, 0, 0]);
+  click("tableModes", { mode: "condensed" });
+  scroll(first, 75);
+  assert.deepEqual([first.scrollLeft, second.scrollLeft, third.scrollLeft], [75, 0, 0]);
+});
+
 test("agrupa itens por fornecedor e soma departamentos apenas de pedidos ativos", async () => {
   const { get } = await setup();
   const html = get("tableResults").innerHTML;
@@ -129,7 +226,7 @@ test("agrupa itens por fornecedor e soma departamentos apenas de pedidos ativos"
   assert.equal(get("tableTenderTitle").textContent, "01/2026 - Materiais");
   assert.match(html, /Fornecedor A/);
   assert.match(html, /Fornecedor B/);
-  assert.match(html, /<th>Educação<\/th><th>Saúde<\/th>/);
+  assert.match(html, /<th>Educação<\/th><th class="table-department-overdue">Saúde<\/th>/);
   assert.match(html, /Qtd\. pedido/);
   assert.match(html, />17<\/span>/);
   assert.match(html, />3 <span class="table-desdobro">\(456, 789\)/);
@@ -138,7 +235,7 @@ test("agrupa itens por fornecedor e soma departamentos apenas de pedidos ativos"
   assert.match(html, /PED-000002: R\$ 7\.00/);
   assert.doesNotMatch(html, /<th>Desdobro<\/th>|PED-000002: 456/);
   assert.match(html, /data-description="Papel &lt;completo&gt;"/);
-  assert.match(html, /Total por departamento<\/th><td><div class="table-department-total">R\$ 21\.00[\s\S]*?PED-000002[\s\S]*?<\/td><td><div class="table-department-total">R\$ 70\.00[\s\S]*?PED-000001/);
+  assert.match(html, /Total por departamento<\/th><td><div class="table-department-total">R\$ 21\.00[\s\S]*?PED-000002[\s\S]*?<\/td><td class="table-department-overdue"><div class="table-department-total">R\$ 70\.00[\s\S]*?PED-000001/);
   assert.doesNotMatch(html, /<th>AF\/OS por pedido<\/th>/);
   assert.doesNotMatch(html, /PED-00000[6789]/);
 });
@@ -176,6 +273,10 @@ test("descrição completa aparece ao passar o mouse ou focar o ícone", async (
 test("comprador libera somente o pedido selecionado e mantém os demais", async () => {
   const { get, submit, calls } = await setup();
   assert.match(get("tableResults").innerHTML, /<input name="number"[^>]*required/);
+  const form = get("tableResults").innerHTML.match(/<form class="table-release" data-id="PED-000001">[\s\S]*?<\/form>/)?.[0];
+  assert.ok(form);
+  assert.doesNotMatch(form, /<a\b/);
+  assert.match(form, /<input name="number"[^>]*>\s*<button type="submit"[^>]*>✅<\/button><\/div>/);
   await submit("PED-000001");
   assert.deepEqual(calls, [
     { id: "PED-000001", status: "em aberto", versao: 1, tipo_documento: "AF", AF: "99", data_entrega: "2026-12-15" }
@@ -224,6 +325,59 @@ test("rodapé mostra um campo por pedido e soma todos os itens do departamento",
   assert.equal((html.match(/data-id="PED-000001"/g) || []).length, 1);
   assert.match(html, /table-department-total">R\$ 31\.00/);
   assert.equal((html.match(/table-desdobro">\(5948\)/g) || []).length, 2);
+});
+
+test("rodapé mostra AF ou OS identificada uma única vez com o link completo", async () => {
+  const base = { status: "em aberto", tenderId: "t1", departmentId: "d1", data: "2026-03-01",
+    fornecedor: "Fornecedor", codigo_fornecedor: "a".repeat(16), identificado: true,
+    itens: [{ descricao: "Produto", quantidade: 1, valor_unitario: 5 }] };
+  const { get } = await setup({ orders: [
+    { ...base, id: "PED-000001", tipo_documento: "AF", AF: "003164", codigo_documento: "AF3164.2026" },
+    { ...base, id: "PED-000002", tipo_documento: "OS", AF: "42", codigo_documento: "OS42.2026" },
+    { ...base, id: "PED-000003", identificado: false, tipo_documento: "AF", AF: "99" }
+  ] });
+  const html = get("tableResults").innerHTML;
+  assert.match(html, /href="pedido\.html\?id=2026-AF-3164">26 AF 3164<\/a>\s*<span class="deadline-pill">Prazo de entrega: Não informado<\/span><\/div>/);
+  assert.match(html, /href="pedido\.html\?id=2026-OS-42">26 OS 42<\/a>/);
+  assert.match(html, /href="pedido\.html\?id=PED-000003">PED-000003<\/a>: AF 99/);
+});
+
+test("prazo destaca somente a coluna do fornecedor e departamento com pedido atrasado", async () => {
+  const date = new Date();
+  const today = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  const base = { status: "em aberto", tenderId: "t1", departmentId: "d1", departmentName: "Saúde",
+    data: "2026-03-01", fornecedor: "Fornecedor A", codigo_fornecedor: "a".repeat(16), identificado: true,
+    tipo_documento: "AF", AF: "1", codigo_documento: "AF1.2026",
+    itens: [{ tenderItemId: "i1", descricao: "Produto", quantidade: 1, valor_unitario: 5 }] };
+  const { get, click } = await setup({ orders: [
+    { ...base, id: "PED-000001", data_entrega: "2000-01-01" },
+    { ...base, id: "PED-000002", AF: "2", codigo_documento: "AF2.2026", data_entrega: today,
+      itens: [{ tenderItemId: "i2", descricao: "Outro", quantidade: 1, valor_unitario: 5 }] },
+    { ...base, id: "PED-000003", departmentId: "d2", departmentName: "Educação", AF: "3", codigo_documento: "AF3.2026", data_entrega: "2099-01-01" },
+    { ...base, id: "PED-000004", fornecedor: "Fornecedor B", codigo_fornecedor: "b".repeat(16), AF: "4", codigo_documento: "AF4.2026", data_entrega: "2099-01-01" },
+    { ...base, id: "PED-000005", status: "pendente", AF: "", data_entrega: "2000-01-01" }
+  ] });
+  const html = get("tableResults").innerHTML;
+  const [supplierA, supplierB] = html.split('<section class="table-supplier">').slice(1);
+  assert.match(supplierA, /deadline-pill overdue">Prazo de entrega: 01 de janeiro de 2000 · Atrasado/);
+  assert.match(supplierA, new RegExp(`deadline-pill on-time">Prazo de entrega: ${orderDataWindow.OrderData.formatDate(today)}`));
+  assert.match(supplierA, /<th>Educação<\/th><th class="table-department-overdue">Saúde<\/th>/);
+  assert.equal((supplierA.match(/<td class="table-department-overdue">/g) || []).length, 3);
+  assert.doesNotMatch(supplierB, /table-department-overdue/);
+  click("statusFilters", { status: "pendente" });
+  assert.doesNotMatch(get("tableResults").innerHTML, /table-department-overdue|deadline-pill/);
+});
+
+test("prazo inválido não é apresentado como em dia nem como atrasado", async () => {
+  const { get } = await setup({ orders: [{
+    id: "PED-000001", status: "em aberto", tenderId: "t1", departmentId: "d1",
+    data: "2026-03-01", data_entrega: "2000-02-30", fornecedor: "Fornecedor", codigo_fornecedor: "a".repeat(16),
+    identificado: true, tipo_documento: "AF", AF: "1", codigo_documento: "AF1.2026",
+    itens: [{ descricao: "Produto", quantidade: 1, valor_unitario: 5 }]
+  }] });
+  const html = get("tableResults").innerHTML;
+  assert.match(html, /class="deadline-pill">Prazo de entrega: Data inválida/);
+  assert.doesNotMatch(html, /table-department-overdue|deadline-pill (?:overdue|on-time)/);
 });
 
 test("prazo compartilhado considera finais de semana, feriados e virada de ano", () => {

@@ -28,7 +28,7 @@
       <div>
         <p class="eyebrow">CONSULTA</p>
         <h1>Tabela de pedidos</h1>
-        <p class="muted">Itens de pedidos ativos agrupados por pregão e fornecedor.</p>
+        <p class="muted">Itens de pedidos ativos agrupados por pregão.</p>
       </div>
       <a class="btn btn-secondary" href="pedidos.html">Voltar aos pedidos</a>
     </div>
@@ -44,6 +44,11 @@
           <button type="button" class="pill-btn" data-status="pendente" aria-pressed="false">Pendente</button>
           <button type="button" class="pill-btn" data-status="em aberto" aria-pressed="false">Em aberto</button>
           <button type="button" class="pill-btn" data-status="atrasado" aria-pressed="false">Atrasado</button>
+        </div>
+        <h2>Exibição</h2>
+        <div id="tableModes" class="table-filter-group table-mode-filters" role="group" aria-label="Modo de exibição">
+          <button type="button" class="pill-btn active" data-mode="editable" aria-pressed="true">Editável</button>
+          <button type="button" class="pill-btn" data-mode="condensed" aria-pressed="false">Condensado</button>
         </div>
       </div>
       <div class="panel">

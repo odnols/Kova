@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const { loadOrders, request, setStatus, orderIdentifier, money, estimateDeadline } = window.OrderData;
+  const { loadOrders, request, setStatus, orderIdentifier, money, estimateDeadline, formatDate } = window.OrderData;
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g,
     (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   const formatQuantity = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 }).format;
@@ -9,13 +9,15 @@
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   };
-  const overdue = (order) => order.status === "em aberto" && order.data_entrega && order.data_entrega < localDate();
+  const hasValidDeadline = (order) => order.data_entrega && formatDate(order.data_entrega) !== "Data inválida";
+  const overdue = (order) => order.status === "em aberto" && hasValidDeadline(order) && order.data_entrega < localDate();
   const active = (order) => !order.pedidoPai && Boolean(order.tenderId) && ["pendente", "em aberto"].includes(order.status);
   let orders = [];
   let tenders = [];
   let role = "";
   let selectedTender = "";
   let selectedStatus = "";
+  let selectedMode = "editable";
   let loadSequence = 0;
   let saving = false;
 
@@ -38,6 +40,11 @@
       button.classList.toggle("active", selected);
       button.setAttribute("aria-pressed", String(selected));
     });
+    $("tableModes").querySelectorAll(".pill-btn").forEach((button) => {
+      const selected = button.dataset.mode === selectedMode;
+      button.classList.toggle("active", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    });
   };
   const itemKey = (item, order, index) => {
     if (item.tenderItemId) return `tender:${item.tenderItemId}`;
@@ -50,7 +57,7 @@
     for (const order of filtered) {
       const departmentId = order.departmentId || "";
       departments.set(departmentId, order.departmentName || "Departamento não informado");
-      const supplierId = order.codigo_fornecedor || `order:${order.id}`;
+      const supplierId = selectedMode === "condensed" ? "" : order.codigo_fornecedor || `order:${order.id}`;
       if (!suppliers.has(supplierId)) suppliers.set(supplierId, { name: order.fornecedor || "Fornecedor não informado", items: new Map(), totals: new Map(), orders: new Map() });
       const supplier = suppliers.get(supplierId);
       if (!supplier.orders.has(departmentId)) supplier.orders.set(departmentId, new Map());
@@ -78,16 +85,27 @@
     };
   };
   const renderOrderAction = (order) => {
-    const label = escapeHtml(orderIdentifier(order));
+    const identifier = orderIdentifier(order);
+    const documentIdentifier = /^(\d{4})-(AF|OS)-(\d+)$/.exec(identifier);
+    const label = escapeHtml(documentIdentifier
+      ? `${documentIdentifier[1].slice(2)} ${documentIdentifier[2]} ${documentIdentifier[3]}`
+      : identifier);
     const document = order.AF && order.tipo_documento ? `${escapeHtml(order.tipo_documento)} ${escapeHtml(order.AF)}` : "Não informada";
-    const link = `<a href="pedido.html?id=${encodeURIComponent(orderIdentifier(order))}">${label}</a>`;
-    if (order.status !== "pendente" || !["comprador", "administrador"].includes(role)) return `<div>${link}: ${document}</div>`;
+    const link = `<a href="pedido.html?id=${encodeURIComponent(identifier)}">${label}</a>`;
+    if (order.status === "pendente" && !["comprador", "administrador"].includes(role)) {
+      return `<div>${document}</div>`;
+    }
+    if (order.status !== "pendente") {
+      const deadlineClass = hasValidDeadline(order) ? (overdue(order) ? " overdue" : " on-time") : "";
+      return `<div class="table-order-entry">${link}${documentIdentifier ? "" : `: ${document}`}
+        <span class="deadline-pill${deadlineClass}">Prazo de entrega: ${escapeHtml(formatDate(order.data_entrega))}${overdue(order) ? " · Atrasado" : ""}</span></div>`;
+    }
     const type = ["AF", "OS"].includes(order.tipo_documento)
       ? `<span>${escapeHtml(order.tipo_documento)}</span>`
       : `<select name="type" aria-label="Tipo de documento do pedido ${label}" required><option value="">AF/OS</option><option value="AF">AF</option><option value="OS">OS</option></select>`;
-    return `<form class="table-release" data-id="${escapeHtml(order.id)}">${link} ${type}
+    return `<form class="table-release" data-id="${escapeHtml(order.id)}"><div class="table-release-fields">${type}
       <input name="number" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80" required aria-label="Número da AF/OS do pedido ${label}">
-      <button type="submit" class="btn btn-secondary btn-small">OK</button><span class="error table-release-error" role="alert"></span></form>`;
+      <button type="submit" class="btn btn-secondary btn-small" aria-label="Confirmar AF/OS do pedido ${label}" title="Confirmar AF/OS">✅</button></div><span class="error table-release-error" role="alert"></span></form>`;
   };
   const renderTable = () => {
     $("tableDescription").hidden = true;
@@ -102,14 +120,17 @@
     }
     const { departments, suppliers } = buildGroups(filtered);
     $("tableResults").innerHTML = suppliers.map((supplier) => {
+      const overdueDepartments = new Set([...supplier.orders].filter(([, entries]) =>
+        [...entries.values()].some(overdue)).map(([id]) => id));
+      const departmentClass = (id) => overdueDepartments.has(id) ? ' class="table-department-overdue"' : "";
       const rows = [...supplier.items.values()].sort((a, b) =>
-        String([...a.lots][0]).localeCompare(String([...b.lots][0]), "pt-BR", { numeric: true }) ||
-        String([...a.numbers][0]).localeCompare(String([...b.numbers][0]), "pt-BR", { numeric: true }) ||
+        String([...a.lots][0]).localeCompare(String([...b.lots][0]), "pt-BR", { numeric: selectedMode !== "condensed" }) ||
+        String([...a.numbers][0]).localeCompare(String([...b.numbers][0]), "pt-BR", { numeric: selectedMode !== "condensed" }) ||
         a.description.localeCompare(b.description, "pt-BR"));
-      return `<section class="table-supplier"><h3>${escapeHtml(supplier.name)}</h3><div class="table-scroll">
+      return `<section class="table-supplier">${selectedMode === "editable" ? `<h3>${escapeHtml(supplier.name)}</h3>` : ""}<div class="table-scroll">
         <table class="items-table consolidated-table">
           <thead><tr><th>Lote</th><th>Item</th><th>Descrição resumida</th><th>Qtd. pedido</th><th>Preço unitário</th>
-          ${departments.map(([, name]) => `<th>${escapeHtml(name)}</th>`).join("")}</tr></thead>
+          ${departments.map(([id, name]) => `<th${departmentClass(id)}>${escapeHtml(name)}</th>`).join("")}</tr></thead>
           <tbody>${rows.map((row) => {
             const distinctPrices = new Set(row.prices.values());
             const price = distinctPrices.size === 1
@@ -121,14 +142,14 @@
               <td><div class="requested-item-summary"><span>${escapeHtml(row.description)}</span><button type="button" class="item-info" data-description="${escapeHtml(row.fullDescription)}" aria-label="Descrição completa de ${escapeHtml(row.description)}" aria-describedby="tableDescription">i</button></div>${row.unit ? `<span class="requested-item-unit">${escapeHtml(row.unit)}</span>` : ""}</td>
               <td><span class="tender-item-value">${escapeHtml(formatQuantity(row.total))}</span></td>
               <td><span class="tender-item-value">${price}</span></td>
-              ${departments.map(([id]) => `<td><div class="table-department-quantities">${row.quantities.has(id)
+              ${departments.map(([id]) => `<td${departmentClass(id)}><div class="table-department-quantities">${row.quantities.has(id)
                 ? row.quantities.get(id).map((entry) => `<span class="tender-item-value">${escapeHtml(formatQuantity(entry.quantity))}${entry.desdobros.length ? ` <span class="table-desdobro">${escapeHtml(`(${entry.desdobros.join(", ")})`)}</span>` : ""}</span>`).join("")
                 : `<span class="tender-item-value">—</span>`}</div></td>`).join("")}
             </tr>`;
           }).join("")}</tbody>
           <tfoot><tr><th colspan="5" scope="row">Total por departamento</th>${departments.map(([id]) =>
-            `<td><div class="table-department-total">${escapeHtml(money((supplier.totals.get(id) || 0) / 100))}
-              <div class="table-order-entries">${[...(supplier.orders.get(id)?.values() || [])].map(renderOrderAction).join("")}</div></div></td>`).join("")}</tr></tfoot>
+            `<td${departmentClass(id)}><div class="table-department-total">${escapeHtml(money((supplier.totals.get(id) || 0) / 100))}
+              ${selectedMode === "editable" ? `<div class="table-order-entries">${[...(supplier.orders.get(id)?.values() || [])].map(renderOrderAction).join("")}</div>` : ""}</div></td>`).join("")}</tr></tfoot>
         </table></div></section>`;
     }).join("");
   };
@@ -187,6 +208,27 @@
     selectedStatus = button.dataset.status;
     renderTable();
   });
+  $("tableModes").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-mode]");
+    if (!button || !["editable", "condensed"].includes(button.dataset.mode)) return;
+    selectedMode = button.dataset.mode;
+    renderTable();
+  });
+  const synchronizedScrollPositions = new WeakMap();
+  $("tableResults").addEventListener("scroll", (event) => {
+    const source = event.target;
+    if (selectedMode !== "editable" || !source.matches(".table-supplier > .table-scroll")) return;
+    const position = source.scrollLeft;
+    // Ignore programmatic scroll events, including positions clamped by shorter tables.
+    if (synchronizedScrollPositions.get(source) === position) return;
+    synchronizedScrollPositions.delete(source);
+    $("tableResults").querySelectorAll(".table-supplier > .table-scroll").forEach((target) => {
+      if (target === source) return;
+      const previous = target.scrollLeft;
+      target.scrollLeft = position;
+      if (target.scrollLeft !== previous) synchronizedScrollPositions.set(target, target.scrollLeft);
+    });
+  }, true);
   const showDescription = (button) => {
     const detail = $("tableDescription");
     const bounds = button.getBoundingClientRect();
@@ -215,7 +257,7 @@
     const form = event.target.closest("form.table-release");
     if (!form) return;
     event.preventDefault();
-    if (saving || !["comprador", "administrador"].includes(role)) return;
+    if (saving || selectedMode !== "editable" || !["comprador", "administrador"].includes(role)) return;
     let order = orders.find((entry) => entry.id === form.dataset.id && entry.status === "pendente");
     const error = form.querySelector(".table-release-error");
     if (!order) {

@@ -77,6 +77,12 @@ Na criação de pedidos, informe pelo menos um desdobro inteiro positivo; use **
 
 Em **Tabela**, solicitadores e compradores podem consultar pedidos pendentes ou em aberto de um pregão, agrupados por fornecedor e item, com as quantidades solicitadas e seus desdobros por departamento. A tabela respeita o acesso de cada usuário; quantidades e totais por departamento consideram as quantidades originalmente solicitadas, inclusive eventuais cancelamentos. Se os preços unitários diferirem, todos são exibidos. No rodapé de cada fornecedor, o comprador pode informar AF/OS e liberar cada pedido pendente individualmente, junto ao total do departamento; o prazo de entrega é atualizado para sete dias úteis a partir da liberação, seguindo o calendário nacional usado na criação. Publique a API atualizada antes do site para salvar o prazo junto com a liberação.
 
+Na tabela, pedidos em aberto exibem o prazo de entrega sob a AF/OS. Quando há atraso, o prazo e a coluna do departamento no respectivo fornecedor são destacados em vermelho; o destaque acompanha os filtros selecionados.
+
+Em **Exibição**, o modo **Editável** separa os itens por fornecedor e permite a liberação dos pedidos. **Condensado** reúne os itens em uma única tabela, em ordem alfabética de lote e item, com os totais por departamento e sem ações ou links de AF/OS. O destaque de atraso no modo condensado considera os pedidos filtrados de todos os fornecedores.
+
+No modo **Editável**, ao deslocar horizontalmente uma tabela, as demais acompanham até o limite de rolagem de cada uma.
+
 O comprador aprova ou indefere a dispensa; uma solicitação indeferida não pode ser reenviada. Após a aprovação, o comprador seleciona itens, pesquisa e seleciona o fornecedor cadastrado e informa preços finais e número da AF ou OS ao liberá-la como **Em aberto**. Cada formalização gera e libera um pedido separado para aquele fornecedor; os demais itens podem ser formalizados posteriormente. Cada AF/OS gerada possui link público aleatório próprio, exibido nos detalhes. Os itens e o fornecedor dessas AF/OS não podem ser alterados pela edição geral.
 
 Cadastros recém-criados ficam disponíveis nas pesquisas da própria página sem recarregá-la. Ao voltar para uma aba aberta de cadastros, criação de pedido ou formalização de dispensa, as opções são atualizadas preservando os dados preenchidos.
