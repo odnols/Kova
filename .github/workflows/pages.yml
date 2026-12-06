@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url || steps.deployment_final.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - name: Preparar arquivos públicos
@@ -28,4 +28,18 @@ jobs:
         with:
           path: public
       - id: deployment
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: Aguardar antes de tentar novamente
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 10
+      - id: deployment_retry
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: Aguardar antes da última tentativa
+        if: steps.deployment_retry.outcome == 'failure'
+        run: sleep 20
+      - id: deployment_final
+        if: steps.deployment_retry.outcome == 'failure'
         uses: actions/deploy-pages@v4
