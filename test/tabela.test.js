@@ -167,6 +167,16 @@ test("modo condensado reúne fornecedores, respeita filtros e retorna ao modo ed
   assert.match(get("tableResults").innerHTML, /href="pedido\.html\?id=/);
 });
 
+test("descrição resumida usa campo contornado nos dois modos sem alterar a dica completa", async () => {
+  const { get, click } = await setup();
+  for (const mode of ["editable", "condensed"]) {
+    click("tableModes", { mode });
+    const html = get("tableResults").innerHTML;
+    assert.match(html, /class="requested-item-summary"><span class="tender-item-value table-item-description"><span>Papel<\/span><\/span><button/);
+    assert.match(html, /data-description="Papel &lt;completo&gt;" data-unit="UN"/);
+  }
+});
+
 test("modo condensado ordena alfabeticamente lote e item, incluindo identificadores numéricos", async () => {
   const base = { status: "pendente", tenderId: "t1", departmentId: "d1", departmentName: "Saúde",
     fornecedor: "Fornecedor", codigo_fornecedor: "a".repeat(16) };

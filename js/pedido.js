@@ -14,6 +14,7 @@
   let deliveryMapKey = "";
   let catalogDescriptions = new Map();
   const hideDeliveryDescription = bindDescriptionTooltip($("deliveryItems"), $("deliveryItemDescription"));
+  const hideExemptionDescription = bindDescriptionTooltip($("exemptionItems"), $("deliveryItemDescription"));
   const desdobroFields = window.OrderData.bindDesdobroFields(
     $("formalizationAFDesdobro"), $("formalizationAFAdditionalDesdobros"), $("formalizationAFAddDesdobro"));
   const formalizationDesdobrosOS = window.OrderData.bindDesdobroFields(
@@ -56,6 +57,7 @@
   };
   const render = () => {
     hideDeliveryDescription();
+    hideExemptionDescription();
     const editable = ["comprador", "administrador"].includes(role) && order.identificado && !order.pedidoPai;
     $("editOrderLink").classList.toggle("hidden", !editable);
     if (editable) $("editOrderLink").href = `criar.html?id=${encodeURIComponent(order.id)}`;
@@ -207,8 +209,8 @@
     }
     renderCancellations();
     if (order.origem === "dispensa") renderExemption();
-    $("publicLinkSection").classList.toggle("hidden", !order.codigo_publico);
-    if (order.codigo_publico) {
+    $("publicLinkSection").classList.toggle("hidden", order.origem === "dispensa" || Boolean(order.dispensaId) || !order.codigo_publico);
+    if (order.codigo_publico && order.origem !== "dispensa" && !order.dispensaId) {
       const link = new URL("pedidos.html", location.href);
       link.searchParams.set("code", order.codigo_publico);
       $("publicOrderLink").href = link.href;
@@ -244,19 +246,34 @@
     for (const file of exemptionFiles) {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "action-btn";
-      button.textContent = `${labels[file.type]} — ${file.filename}`;
+      button.className = "table-document-link";
+      button.textContent = `🔗 ${labels[file.type]} — ${file.filename}`;
       button.addEventListener("click", async () => {
+        $("detailsError").textContent = "";
+        const preview = window.open("", "_blank");
+        if (!preview) {
+          showError(new Error("Permita janelas pop-up para visualizar o documento."));
+          return;
+        }
+        preview.opener = null;
         button.disabled = true;
+        let url;
         try {
           const blob = await request(`/api/exemptions/${encodeURIComponent(order.id)}/documents/${encodeURIComponent(file.type)}`, { auth: true, blob: true });
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement("a");
-          link.href = url;
-          link.download = file.filename;
-          link.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-        } catch (error) { showError(error); }
+          if (preview.closed) throw new Error("A aba de visualização foi fechada antes de carregar o documento.");
+          url = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
+          preview.location.href = url;
+          const timer = setInterval(() => {
+            if (preview.closed) {
+              clearInterval(timer);
+              URL.revokeObjectURL(url);
+            }
+          }, 1000);
+        } catch (error) {
+          if (url) URL.revokeObjectURL(url);
+          preview.close();
+          showError(error);
+        }
         finally { button.disabled = false; }
       });
       files.appendChild(button);
@@ -266,16 +283,46 @@
     for (const item of order.itens) {
       const row = document.createElement("div");
       row.className = "cancellation-card";
-      const title = document.createElement("p");
+      const fields = document.createElement("div");
+      fields.className = "exemption-item-fields";
+      const addField = (text) => {
+        const field = document.createElement("span");
+        field.className = "tender-item-value";
+        field.textContent = text;
+        fields.appendChild(field);
+      };
+      addField(`Lote: ${item.lot ?? item.lote ?? "—"}`);
+      addField(`Item: ${item.number ?? item.numero ?? "—"}`);
+      const description = document.createElement("div");
+      description.className = "supplier-item-description";
+      const name = document.createElement("span");
+      name.className = "tender-item-value";
+      name.textContent = shortItemDescription(item.descricao);
+      const info = document.createElement("button");
+      info.type = "button";
+      info.className = "tender-description-info";
+      info.dataset.description = item.fullDescription || catalogDescriptions.get(item.catalogItemId) || item.descricao;
+      info.dataset.unit = item.unidade || "";
+      info.setAttribute("aria-label", `Descrição completa de ${item.descricao}`);
+      info.setAttribute("aria-describedby", "deliveryItemDescription");
+      info.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>';
+      description.append(name, info);
+      fields.appendChild(description);
+      addField(`Qtd.: ${item.quantidade}${item.unidade ? ` ${item.unidade}` : ""}`);
+      addField(`Preço estimado: ${window.OrderData.money(item.valor_unitario)}`);
       const documentType = item.formalizacaoTipo || (item.itemType === "servico" ? "OS" : "AF");
-      title.textContent = `${item.descricao} · ${item.quantidade} ${item.unidade || ""} · preço estimado: ${window.OrderData.money(item.valor_unitario)}${item.formalizacaoId ? ` · fornecedor: ${item.supplierName} · preço final: ${window.OrderData.money(item.finalPrice)} · ${documentType}: ${item.formalizacaoId}` : ""}`;
-      row.appendChild(title);
       if (item.formalizacaoId) {
+        addField(`Fornecedor: ${item.supplierName}`);
+        addField(`Preço final: ${window.OrderData.money(item.finalPrice)}`);
         const link = document.createElement("a");
-        link.href = `pedido.html?id=${encodeURIComponent(item.formalizacaoIdentificador || item.formalizacaoId)}`;
-        link.textContent = "Ver AF/OS";
-        row.appendChild(link);
+        const identifier = item.formalizacaoIdentificador || item.formalizacaoId;
+        const documentId = /^(\d{4})-(AF|OS)-(\d+)$/.exec(identifier);
+        link.className = "table-document-link";
+        link.href = `pedido.html?id=${encodeURIComponent(identifier)}`;
+        link.textContent = documentId ? `🔗 ${documentId[2]} ${documentId[3]}` : `🔗 Ver ${documentType}`;
+        fields.appendChild(link);
       }
+      row.appendChild(fields);
       if (buyer && order.status === "aprovado" && !item.formalizacaoId) {
         const checkbox = document.createElement("input");
         checkbox.type = "checkbox";

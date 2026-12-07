@@ -292,13 +292,13 @@ test("consulta esconde pedidos-pai e destaca pedidos em aberto com prazo vencido
 
 test("pedidos finalizados destacam o cartão em verde e exibem a data de finalização", async () => {
   const completed = { ...order, id: "PED-4", identificado: true, tipo_documento: "AF", AF: "42",
-    status: "concluido", completedAt: "2026-12-04T15:10:00.000Z" };
+    data: "2026-12-01", status: "concluido", completedAt: "2026-12-04T15:10:00.000Z" };
   const legacy = { ...order, id: "PED-5", identificado: true, tipo_documento: "OS", AF: "43",
-    status: "concluido", comentarios: [
+    data: "2026-12-01", status: "concluido", comentarios: [
     { texto: "Pedido concluído por comprador.", data: "2026-12-05T10:00:00.000Z" }
   ] };
   const dispensaDocument = { ...order, id: "PED-6", identificado: true, codigo_documento: "2026-AF-44",
-    tipo_documento: "AF", AF: "44", dispensaId: "DISP-1", status: "concluido" };
+    data: "2026-12-01", tipo_documento: "AF", AF: "44", dispensaId: "DISP-1", status: "concluido" };
   const elements = await setup({ orders: [completed, legacy, dispensaDocument] });
   const html = elements.get("ordersList").innerHTML;
   const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
@@ -312,7 +312,8 @@ test("pedidos finalizados destacam o cartão em verde e exibem a data de finaliz
   assert.match(css, /\.order-row\.completed,[\s\S]*?background:\s*#e2f6ec/);
   assert.match(css, /\[data-theme="dark"\] \.order-row\.completed,[\s\S]*?background:\s*#204638/);
   assert.match(css, /\.status-pill\.completion-date-pill\s*\{[^}]*background:\s*#24784c/);
-  assert.match(css, /\[data-theme="dark"\] \.status-pill\.completion-date-pill\s*\{[^}]*background:\s*#204638/);
+  assert.match(css, /\[data-theme="dark"\] \.status-pill\.completion-date-pill\s*\{[^}]*background:\s*#347653/);
+  assert.match(css, /\[data-theme="dark"\] \.order-row \.status-pill\.concluido:not\(\.completion-date-pill\),\s*\[data-theme="dark"\] \.supplier-card \.status-pill\.concluido:not\(\.completion-date-pill\)\s*\{[^}]*background:\s*#315d49/);
 
   const supplier = await setup({ code: "a".repeat(16), orders: [completed] });
   assert.match(supplier.get("ordersList").innerHTML, /class="supplier-card completed"/);

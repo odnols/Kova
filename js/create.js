@@ -127,7 +127,9 @@
       <td class="requested-index-cell" data-label="Lote"><input class="item-lot" aria-label="Lote" maxlength="80" value="${escapeHtml(candidate?.lot ?? item.lote ?? "")}" ${tender ? "disabled" : ""}></td>
       <td class="requested-index-cell" data-label="Item"><input class="item-number" aria-label="Item" maxlength="80" value="${escapeHtml(candidate?.number ?? item.numero ?? "")}" ${tender ? "disabled" : ""}></td>
       <td class="requested-description-cell" data-label="Descrição resumida">
-        <div class="requested-item-summary"><span>${escapeHtml(tender ? shortItemDescription(description) : description)}</span><button type="button" class="item-info" aria-label="Descrição completa de ${escapeHtml(description)}" aria-expanded="false" aria-controls="requested-item-tooltip">i</button></div>
+        <div class="requested-item-summary">${tender
+          ? `<span>${escapeHtml(shortItemDescription(description))}</span>`
+          : `<input type="text" class="requested-description-display" aria-label="Descrição resumida" value="${escapeHtml(shortItemDescription(description, 30))}" readonly>`}<button type="button" class="item-info" aria-label="Descrição completa de ${escapeHtml(description)}" aria-expanded="false" aria-controls="requested-item-tooltip">i</button></div>
         <input type="hidden" class="item-description" value="${escapeHtml(description)}">
         <input type="hidden" class="item-brand" value="${escapeHtml(candidate?.brand || "")}" readonly>
       </td>

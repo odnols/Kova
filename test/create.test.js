@@ -27,7 +27,7 @@ class Element {
     this.children = [];
     if (this.tag !== "tr" || !value) return;
     this.fields = {};
-    for (const name of ["item-description", "item-brand", "item-lot", "item-number", "item-catalog", "item-quantity", "item-delivered", "item-price", "requested-balance"]) {
+    for (const name of ["item-description", "requested-description-display", "item-brand", "item-lot", "item-number", "item-catalog", "item-quantity", "item-delivered", "item-price", "requested-balance"]) {
       const field = new Element("input");
       field.ownerRow = this;
       const match = value.match(new RegExp(`<input[^>]*class="${name}"[^>]*>`));
@@ -685,6 +685,37 @@ test("dispensa pesquisa produtos e permite informar o preço estimado", async ()
   assert.doesNotMatch(elements.get("itemsHeader").innerHTML, /Saldo atual/);
   assert.equal(row.querySelector(".item-lot").readOnly, false);
   assert.equal(row.querySelector(".item-number").readOnly, false);
+});
+
+test("dispensa exibe até 30 caracteres em campo somente leitura e salva o nome completo", async () => {
+  const { elements, document, data, calls } = await setup(null, "solicitador");
+  const names = ["A".repeat(30), `${"B".repeat(29)}📦Z`];
+  data.catalog = names.map((name, index) => ({
+    id: `c${index + 1}`, name, description: `Descrição completa ${index + 1}`, unit: "UN", itemType: "material"
+  }));
+  elements.get("orderOrigin").value = "dispensa";
+  await elements.get("orderOrigin").listeners.change();
+  for (const name of names) {
+    elements.get("itemSearch").value = name;
+    elements.get("itemSearch").listeners.input();
+    elements.get("itemSearchResults").children[0].children[0].listeners.click();
+  }
+  const [short, long] = elements.get("itemsBody").rows;
+  assert.equal(short.querySelector(".requested-description-display").value, names[0]);
+  assert.equal(long.querySelector(".requested-description-display").value, `${"B".repeat(29)}📦...`);
+  assert.equal(long.querySelector(".requested-description-display").readOnly, true);
+  assert.equal(long.querySelector(".requested-description-display").disabled, false);
+  assert.equal(long.querySelector(".item-description").value, names[1]);
+  long.querySelector(".item-info").listeners.focus();
+  const detail = document.body.children.find((element) => element.id === "requested-item-tooltip");
+  assert.equal(detail.children[0].textContent, "Descrição completa 2");
+  assert.equal(detail.children[1].textContent, "UN");
+  elements.get("exemptionTitle").value = "Aquisição";
+  elements.get("exemptionDesdobroAF").value = "17";
+  elements.get("deliveryDeadline").value = "2099-12-31";
+  for (const id of ["exemptionTerm", "exemptionBudget", "exemptionDemand"]) elements.get(id).files = ["arquivo.pdf"];
+  await elements.get("orderForm").listeners.submit({ preventDefault() {} });
+  assert.deepEqual(JSON.parse(calls[0].values.order).itens.map((item) => item.descricao), names);
 });
 
 test("cadastro de item na dispensa carrega naturezas e salva a seleção opcional", async () => {

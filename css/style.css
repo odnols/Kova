@@ -335,8 +335,12 @@ body {
 }
 
 .btn-secondary {
-    background: #edf1fa;
-    color: #304b9a
+    background: #d7dfe6;
+    color: #253f77
+}
+
+:root:not([data-theme="dark"]) .btn-secondary:not(.btn-danger):not([aria-current="page"]):hover:not(:disabled) {
+    background: #c8d3dd
 }
 
 .btn-danger {
@@ -1039,6 +1043,12 @@ body {
     white-space: normal
 }
 
+.order-row .status-pill.concluido:not(.completion-date-pill),
+.supplier-card .status-pill.concluido:not(.completion-date-pill) {
+    background: #cbe8d6;
+    color: #1d603d
+}
+
 .order-number {
     font-size: 12px;
     font-weight: 700;
@@ -1559,6 +1569,39 @@ input {
     margin-top: 12px
 }
 
+.exemption-item-fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px
+}
+
+.exemption-item-fields .supplier-item-description {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    flex: 1 1 240px
+}
+
+.exemption-item-fields .tender-item-value {
+    height: auto;
+    min-height: 35px
+}
+
+#exemptionFiles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px
+}
+
+#exemptionFiles .table-document-link {
+    max-width: 100%;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer
+}
+
 .formalization-document-group {
     display: grid;
     gap: 12px;
@@ -1845,6 +1888,11 @@ input {
 .requested-item-summary > span {
     min-width: 0;
     overflow-wrap: anywhere
+}
+
+.requested-item-summary .requested-description-display {
+    flex: 1;
+    min-width: 0
 }
 
 .requested-item-summary .item-info {
@@ -2600,7 +2648,7 @@ input {
     padding: 6px 12px;
     border: 1px solid #c9d6f1;
     border-radius: 999px;
-    background: #edf1fa;
+    background: #d7dfe6;
     font-size: 14px;
     font-weight: 600;
     color: #304b9a;
@@ -2609,7 +2657,7 @@ input {
 }
 
 .share-code:hover {
-    background: #dce6fa
+    background: #c8d3dd
 }
 
 .share-code:focus-visible {
@@ -2930,8 +2978,14 @@ input {
 }
 
 [data-theme="dark"] .status-pill.completion-date-pill {
-    background: #204638;
-    color: #a3e6ba
+    background: #347653;
+    color: #fff
+}
+
+[data-theme="dark"] .order-row .status-pill.concluido:not(.completion-date-pill),
+[data-theme="dark"] .supplier-card .status-pill.concluido:not(.completion-date-pill) {
+    background: #315d49;
+    color: #bcebc9
 }
 
 [data-theme="dark"] .deadline-pill.on-time {
@@ -3408,8 +3462,8 @@ input {
 }
 
 :root:not([data-theme="dark"]) .admin-tabs [data-tab]:not([aria-current="page"]) {
-  background: #edf0f2;
-  color: #34465b;
+  background: #d7dfe6;
+  color: #253f77;
 }
 
 .admin-tabs [data-tab][aria-current="page"] {
@@ -3419,9 +3473,9 @@ input {
 
 .admin-tabs .admin-import-action {
   margin-left: auto;
-  border: 1px solid #d5c49b;
-  background: #f8f3e8;
-  color: #725b27;
+  border: 1px solid #b8c5d0;
+  background: #d7dfe6;
+  color: #253f77;
 }
 
 [data-theme="dark"] .admin-tabs .admin-import-action {
@@ -3720,6 +3774,16 @@ input {
   max-width: 350px;
 }
 
+.consolidated-table thead th:nth-child(4),
+.consolidated-table tbody td:nth-child(4) {
+  width: 100px;
+}
+
+.consolidated-table thead th:nth-child(5),
+.consolidated-table tbody td:nth-child(5) {
+  width: 120px;
+}
+
 .consolidated-table .tender-item-value {
   justify-content: center;
   white-space: nowrap;
@@ -3731,7 +3795,15 @@ input {
   white-space: normal;
 }
 
-.consolidated-table .requested-item-summary > span {
+.consolidated-table .table-item-description {
+  flex: 1;
+  height: auto;
+  min-height: 35px;
+  justify-content: flex-start;
+  white-space: normal;
+}
+
+.consolidated-table .table-item-description > span {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;

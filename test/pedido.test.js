@@ -41,10 +41,21 @@ class Element {
   }
 }
 
-async function setup(orderOverrides = {}, role = "comprador", { deliveryResponse, shareError, shareCode = "AbCdEf1234" } = {}) {
+async function setup(orderOverrides = {}, role = "comprador", {
+  deliveryResponse, shareError, shareCode = "AbCdEf1234", exemptionDocuments = [], documentError, popupBlocked = false
+} = {}) {
   const elements = new Map();
   const events = {};
   const calls = [];
+  const previews = [];
+  const blobs = [];
+  const revokedUrls = [];
+  const timers = [];
+  const clearedTimers = [];
+  class TestURL extends URL {
+    static createObjectURL(blob) { blobs.push(blob); return "blob:preview"; }
+    static revokeObjectURL(url) { revokedUrls.push(url); }
+  }
   const clipboard = { values: [], fail: false, async writeText(value) {
     if (this.fail) throw new Error("Área de transferência indisponível");
     this.values.push(value);
@@ -67,6 +78,12 @@ async function setup(orderOverrides = {}, role = "comprador", { deliveryResponse
   const window = {
     addEventListener(type, callback) { (events[type] ||= []).push(callback); },
     dispatchEvent() {},
+    open() {
+      if (popupBlocked) return null;
+      const preview = { location: {}, close() { this.closed = true; } };
+      previews.push(preview);
+      return preview;
+    },
     CommentUI: { render() {} },
     DeliveryMap: { render() {} },
     OrderData: {
@@ -89,7 +106,12 @@ async function setup(orderOverrides = {}, role = "comprador", { deliveryResponse
           return { code: shareCode };
         }
         if (url === "/api/suppliers") return [...suppliers];
-        if (url.endsWith("/documents")) return [];
+        if (url.endsWith("/documents")) return exemptionDocuments;
+        if (url.includes("/documents/")) {
+          calls.push({ url, options });
+          if (documentError) throw new Error(documentError);
+          return new Blob(["pdf"], { type: "application/octet-stream" });
+        }
         if (url.endsWith("/cancellation-attachments") || url.endsWith("/invoices")) return [];
         if (url.endsWith("/follow")) return { following: false };
         if (url.endsWith("/delivery")) { calls.push(JSON.parse(options.body)); return deliveryResponse || order; }
@@ -111,11 +133,76 @@ async function setup(orderOverrides = {}, role = "comprador", { deliveryResponse
   }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "pedido.js"), "utf8"), {
     document, window, sessionStorage, location: { search: "?id=PED-000001", href: "https://example.test/pedido.html" },
-    history: { replaceState() {} }, URL, URLSearchParams, Option, Event: class {}, navigator: { clipboard }
+    history: { replaceState() {} }, URL: TestURL, URLSearchParams, Blob, Option, Event: class {}, navigator: { clipboard },
+    setTimeout() {},
+    setInterval(callback, delay) { timers.push({ callback, delay }); return timers.length; },
+    clearInterval(id) { clearedTimers.push(id); }
   });
   await new Promise((resolve) => setImmediate(resolve));
-  return { elements, events, calls, suppliers, clipboard };
+  return { elements, events, calls, suppliers, clipboard, previews, blobs, revokedUrls, timers, clearedTimers };
 }
+
+test("documentos de dispensa abrem PDF autenticado e informam falhas", async () => {
+  const options = { exemptionDocuments: [{ type: "termo", filename: "termo.pdf" }] };
+  const result = await setup({}, "comprador", options);
+  const button = result.elements.get("exemptionFiles").children[0];
+  assert.equal(button.textContent, "🔗 Termo de referência — termo.pdf");
+  assert.equal(button.className, "table-document-link");
+  await button.listeners.click();
+  assert.equal(result.calls[0].url, "/api/exemptions/PED-000001/documents/termo");
+  assert.equal(result.calls[0].options.auth, true);
+  assert.equal(result.calls[0].options.blob, true);
+  assert.equal(result.previews[0].location.href, "blob:preview");
+  assert.equal(result.blobs[0].type, "application/pdf");
+  assert.equal(result.timers[0].delay, 1000);
+  result.timers[0].callback();
+  assert.deepEqual(result.revokedUrls, []);
+  result.previews[0].close();
+  result.timers[0].callback();
+  assert.deepEqual(result.clearedTimers, [1]);
+  assert.deepEqual(result.revokedUrls, ["blob:preview"]);
+
+  const blocked = await setup({}, "comprador", { ...options, popupBlocked: true });
+  await blocked.elements.get("exemptionFiles").children[0].listeners.click();
+  assert.match(blocked.elements.get("detailsError").textContent, /pop-up/);
+  assert.equal(blocked.calls.length, 0);
+  const failure = await setup({}, "comprador", { ...options, documentError: "Documento indisponível" });
+  await failure.elements.get("exemptionFiles").children[0].listeners.click();
+  assert.equal(failure.previews[0].closed, true);
+  assert.equal(failure.elements.get("detailsError").textContent, "Documento indisponível");
+});
+
+test("itens da dispensa usam campos e descrição completos e omitem link público", async () => {
+  const description = "Descrição extensa do produto para teste de visualização";
+  const { elements } = await setup({ status: "formalizado", codigo_publico: "codigo", itens: [{
+    codigo: 1, itemType: "material", lote: 3, numero: 4, descricao: description, fullDescription: "Descrição completa",
+    unidade: "Unidade", quantidade: 2, valor_unitario: 3, supplierName: "Fornecedor",
+    finalPrice: 4, formalizacaoId: "PED-2", formalizacaoIdentificador: "2026-AF-42"
+  }] });
+  const fields = elements.get("exemptionItems").children[0].children[0].children;
+  assert.equal(fields[0].textContent, "Lote: 3");
+  assert.equal(fields[1].textContent, "Item: 4");
+  assert.equal(fields[2].children[0].textContent, "Descrição extensa do produto para t...");
+  assert.equal(fields[2].children[1].dataset.description, "Descrição completa");
+  assert.equal(fields[2].children[1].dataset.unit, "Unidade");
+  assert.equal(fields[3].textContent, "Qtd.: 2 Unidade");
+  assert.equal(fields[4].textContent, "Preço estimado: 3");
+  assert.equal(fields[5].textContent, "Fornecedor: Fornecedor");
+  assert.equal(fields[6].textContent, "Preço final: 4");
+  assert.equal(fields[7].textContent, "🔗 AF 42");
+  assert.equal(fields[7].href, "pedido.html?id=2026-AF-42");
+  const info = fields[2].children[1];
+  info.closest = () => info;
+  info.getBoundingClientRect = () => ({ left: 20, bottom: 40 });
+  elements.get("exemptionItems").listeners.focusin({ target: info });
+  assert.equal(elements.get("deliveryItemDescription").children[0].textContent, "Descrição completa");
+  assert.equal(elements.get("deliveryItemDescription").children[1].textContent, "Unidade");
+  assert.equal(elements.get("publicLinkSection").classList.contains("hidden"), true);
+  const linked = await setup({ origem: "pregao", dispensaId: "PED-PAI", codigo_publico: "codigo" });
+  assert.equal(linked.elements.get("publicLinkSection").classList.contains("hidden"), true);
+  const regular = await setup({ origem: "pregao", codigo_publico: "codigo" });
+  assert.equal(regular.elements.get("publicLinkSection").classList.contains("hidden"), false);
+});
 
 test("AF copia o link do fornecedor e mantém a pílula em novas renderizações", async () => {
   const code = "AbCdEf1234";

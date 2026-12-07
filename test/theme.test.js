@@ -41,3 +41,20 @@ test("ícone de tema mantém identificação acessível e alterna a preferência
   assert.equal(stored.kova_theme, "light");
   assert.equal(button.attributes["aria-pressed"], "false");
 });
+
+test("botões secundários têm fundo distinto no tema claro e preservam o tema escuro", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
+  assert.match(css, /\.btn-secondary\s*\{[^}]*background:\s*#d7dfe6/);
+  assert.match(css, /:root:not\(\[data-theme="dark"\]\) \.btn-secondary:not\(\.btn-danger\):not\(\[aria-current="page"\]\):hover:not\(:disabled\)\s*\{[^}]*background:\s*#c8d3dd/);
+  assert.match(css, /\.share-code\s*\{[^}]*background:\s*#d7dfe6/);
+  assert.match(css, /\[data-theme="dark"\] \.btn-secondary,[\s\S]*?background:\s*#2a3950/);
+  assert.match(css, /\[data-theme="dark"\] \.share-code\s*\{[^}]*background:\s*#263f5a/);
+});
+
+test("guias inativas e importações em cadastros usam o mesmo cinza dos botões secundários", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
+  assert.match(css, /:root:not\(\[data-theme="dark"\]\) \.admin-tabs \[data-tab\]:not\(\[aria-current="page"\]\)\s*\{[^}]*background:\s*#d7dfe6/);
+  assert.match(css, /\.admin-tabs \.admin-import-action\s*\{[^}]*background:\s*#d7dfe6/);
+  assert.match(css, /\.admin-tabs \[data-tab\]\[aria-current="page"\]\s*\{[^}]*background:\s*var\(--blue\)/);
+  assert.match(css, /\[data-theme="dark"\] \.admin-tabs \.admin-import-action\s*\{[^}]*background:\s*#3b3426/);
+});
