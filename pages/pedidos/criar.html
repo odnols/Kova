@@ -63,12 +63,15 @@
                   <option value="">Selecione um local</option>
                 </select><span id="deliveryLocationStatus" class="field-hint" role="status"></span></div>
               <div class="field"><label for="orderDate">Data</label><input id="orderDate" type="date" required></div>
-              <div class="field">
+              <div id="standardDesdobroField" class="field">
                 <label for="desdobro">Desdobro</label>
                 <input id="desdobro" type="text" inputmode="numeric" pattern="[0-9]+" required>
                 <div id="additionalDesdobros" class="additional-desdobros"></div>
                 <button id="addDesdobro" class="btn btn-secondary btn-small add-desdobro" type="button">＋ Adicionar desdobro</button>
                 <span class="field-hint">Informe números inteiros positivos, sem repetição.</span>
+              </div>
+              <div id="exemptionTitleField" class="field hidden"><label for="exemptionTitle">Título da contratação</label>
+                <input id="exemptionTitle" type="text" maxlength="180" placeholder="Ex.: Aquisição de materiais de expediente">
               </div>
               <div class="field"><label for="orderDescription">Descrição do pedido</label><input id="orderDescription"
                   type="text" maxlength="180" placeholder="Ex.: Aquisição de materiais" required></div>
@@ -98,6 +101,22 @@
               <div class="field"><label for="deliveryDeadline">Prazo para entrega</label><input id="deliveryDeadline"
                   type="date" required><span class="field-hint">Estimado em 7 dias úteis após a data do pedido, sem
                   feriados nacionais. Você pode alterar o prazo; mudar a data do pedido recalcula a estimativa.</span>
+              </div>
+            </div>
+            <div id="exemptionDesdobros" class="form-grid hidden">
+              <div id="exemptionDesdobrosAFField" class="field" hidden>
+                <label for="exemptionDesdobroAF">Desdobros AF — materiais e patrimônio</label>
+                <input id="exemptionDesdobroAF" type="text" inputmode="numeric" pattern="[0-9]+" disabled>
+                <div id="exemptionAdditionalDesdobrosAF" class="additional-desdobros"></div>
+                <button id="exemptionAddDesdobroAF" class="btn btn-secondary btn-small add-desdobro" type="button" disabled>＋ Adicionar desdobro AF</button>
+                <span class="field-hint">Informe números inteiros positivos, sem repetição.</span>
+              </div>
+              <div id="exemptionDesdobrosOSField" class="field" hidden>
+                <label for="exemptionDesdobroOS">Desdobros OS — serviços</label>
+                <input id="exemptionDesdobroOS" type="text" inputmode="numeric" pattern="[0-9]+" disabled>
+                <div id="exemptionAdditionalDesdobrosOS" class="additional-desdobros"></div>
+                <button id="exemptionAddDesdobroOS" class="btn btn-secondary btn-small add-desdobro" type="button" disabled>＋ Adicionar desdobro OS</button>
+                <span class="field-hint">Informe números inteiros positivos, sem repetição.</span>
               </div>
             </div>
             <div id="exemptionDocuments" class="form-grid hidden">

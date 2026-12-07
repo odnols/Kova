@@ -109,7 +109,10 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
     natures: [{ id: "n1", name: "Materiais de expediente" }],
     natureError: "",
     candidates,
-    catalog: [{ id: "c1", name: "Lápis", description: "Lápis preto", unit: "UN" }]
+    catalog: [
+      { id: "c1", name: "Lápis", description: "Lápis preto", unit: "UN", itemType: "material" },
+      { id: "c2", name: "Diária", description: "Serviço de diária", unit: "DIA", itemType: "servico" }
+    ]
   };
   const orderDataWindow = {};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), {
@@ -303,6 +306,29 @@ test("edição de AF identifica o documento, copia o link e distingue o autor Si
   assert.match(failure.elements.get("supplierShareStatus").textContent, /Fornecedor não cadastrado/);
   assert.equal(failure.elements.get("supplierShareLink").hidden, true);
   assert.equal(failure.elements.get("pageTitle").textContent, "26 AF 4974");
+});
+
+test("edição de AF finalizada de dispensa preserva itens e local de entrega", async () => {
+  const order = {
+    id: "PED-000002", identificado: true, codigo_documento: "2026-AF-12", tipo_documento: "AF", AF: "12",
+    versao: 2, status: "concluido", dispensaId: "PED-000001", data: "2026-12-04", data_entrega: "2026-12-15",
+    descricao: "Pedido de material", fornecedor: "Fornecedor A", codigo_fornecedor: "a".repeat(16),
+    deliveryLocationId: "l1", desdobros: [17], comentarios: [],
+    itens: [{ codigo: 1, catalogItemId: "c1", descricao: "Lápis", quantidade: 2, quantidade_entregue: 2, valor_unitario: 5 }]
+  };
+  const { elements, calls } = await setup(order);
+  const row = elements.get("itemsBody").rows[0];
+  assert.equal(elements.get("deleteOrder").hidden, true);
+  assert.equal(elements.get("deliveryLocation").value, "l1");
+  assert.equal(row.querySelector(".item-quantity").readOnly, true);
+  assert.equal(row.querySelector(".item-delivered").readOnly, true);
+  assert.equal(row.querySelector(".complete-item").disabled, true);
+
+  await elements.get("orderForm").listeners.submit({ preventDefault() {} });
+  assert.equal(elements.get("formError").textContent, "");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].deliveryLocationId, "l1");
+  assert.deepEqual(Array.from(calls[0].itens, (item) => [item.quantidade, item.quantidade_entregue]), [[2, 2]]);
 });
 
 test("edição limita nomes a 20 caracteres e preserva a descrição completa ao salvar", async () => {
@@ -772,18 +798,52 @@ test("dispensa não envia fornecedor e mantém preço estimado do item", async (
   row.querySelector(".item-price").value = "3";
   row.querySelector(".item-lot").value = "Lote 3";
   row.querySelector(".item-number").value = "7";
-  elements.get("orderDescription").value = "Pedido";
+  elements.get("exemptionTitle").value = "Aquisição de material";
+  elements.get("exemptionDesdobroAF").value = "17";
   elements.get("deliveryDeadline").value = "2099-12-31";
   for (const id of ["exemptionTerm", "exemptionBudget", "exemptionDemand"]) elements.get(id).files = ["arquivo.pdf"];
   await elements.get("orderForm").listeners.submit({ preventDefault() {} });
   const body = JSON.parse(calls[0].values.order);
   assert.notEqual(elements.get("orderSlipsDialog").open, true);
-  assert.deepEqual(body.desdobros, [17]);
+  assert.equal(body.titulo, "Aquisição de material");
+  assert.deepEqual(body.desdobrosAF, [17]);
+  assert.deepEqual(body.desdobrosOS, []);
   assert.equal(Object.hasOwn(body, "fornecedor"), false);
   assert.equal(Object.hasOwn(body, "codigo_fornecedor"), false);
   assert.equal(body.itens[0].valor_unitario, 3);
   assert.equal(body.itens[0].lote, "Lote 3");
   assert.equal(body.itens[0].numero, "7");
+});
+
+test("dispensa mista exige título e desdobros separados para AF e OS", async () => {
+  const { elements, calls } = await setup(null, "solicitador");
+  elements.get("orderOrigin").value = "dispensa";
+  await elements.get("orderOrigin").listeners.change();
+  const search = elements.get("itemSearch");
+  for (const name of ["lápis", "diária"]) {
+    search.value = name;
+    search.listeners.input();
+    elements.get("itemSearchResults").children[0].children[0].listeners.click();
+  }
+  assert.equal(elements.get("exemptionDesdobrosAFField").hidden, false);
+  assert.equal(elements.get("exemptionDesdobrosOSField").hidden, false);
+  elements.get("exemptionDesdobroAF").value = "11";
+  elements.get("exemptionDesdobroOS").value = "22";
+  elements.get("orderDepartment").value = "d1";
+  elements.get("deliveryLocation").value = "l1";
+  elements.get("deliveryDeadline").value = "2099-12-31";
+  for (const id of ["exemptionTerm", "exemptionBudget", "exemptionDemand"]) elements.get(id).files = ["arquivo.pdf"];
+  const form = elements.get("orderForm");
+  await form.listeners.submit({ preventDefault() {} });
+  assert.match(elements.get("formError").textContent, /título da contratação/);
+  assert.equal(calls.length, 0);
+
+  elements.get("exemptionTitle").value = "Contratação mista";
+  await form.listeners.submit({ preventDefault() {} });
+  const body = JSON.parse(calls[0].values.order);
+  assert.deepEqual(body.desdobrosAF, [11]);
+  assert.deepEqual(body.desdobrosOS, [22]);
+  assert.deepEqual(body.itens.map((item) => item.catalogItemId), ["c1", "c2"]);
 });
 
 test("ao retornar atualiza opções e pesquisa sem perder itens ou seleções", async () => {

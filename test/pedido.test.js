@@ -52,7 +52,7 @@ async function setup(orderOverrides = {}, role = "comprador", { deliveryResponse
   const suppliers = [{ id: "s1", name: "Fornecedor A" }, { id: "s2", name: "Empresa Açúcar" }];
   const order = { id: "PED-000001", origem: "dispensa", status: "aprovado", versao: 1, data_entrega: "2099-01-01", desdobros: [17],
     descricao: "Pedido", departmentName: "Saúde", comentarios: [], itens: [
-      { codigo: 1, descricao: "Papel", quantidade: 5, valor_unitario: 3 }
+      { codigo: 1, itemType: "material", descricao: "Papel", quantidade: 5, valor_unitario: 3 }
     ], ...orderOverrides };
   const document = {
     getElementById(id) { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); },
@@ -93,7 +93,14 @@ async function setup(orderOverrides = {}, role = "comprador", { deliveryResponse
         if (url.endsWith("/cancellation-attachments") || url.endsWith("/invoices")) return [];
         if (url.endsWith("/follow")) return { following: false };
         if (url.endsWith("/delivery")) { calls.push(JSON.parse(options.body)); return deliveryResponse || order; }
-        if (url.endsWith("/formalizations")) { calls.push(JSON.parse(options.body)); return { id: "PED-000002" }; }
+        if (url.endsWith("/formalizations")) {
+          calls.push(JSON.parse(options.body));
+          return { children: [{ id: "PED-000002", tipo_documento: "AF", AF: "123" }] };
+        }
+        if (url.endsWith("/title")) {
+          calls.push(JSON.parse(options.body));
+          return { ...order, titulo: JSON.parse(options.body).titulo, versao: order.versao + 1 };
+        }
         throw new Error(`Rota inesperada: ${url}`);
       }
     }
@@ -355,56 +362,57 @@ test("entregas limitam o nome a 35 caracteres sem alterar a descrição completa
 
 test("formalização pesquisa fornecedor sem acentos e exige selecionar um resultado", async () => {
   const { elements, calls } = await setup();
-  assert.equal(elements.get("formalizationDesdobroField").hidden, true);
-  assert.equal(elements.get("formalizationDesdobro").disabled, true);
+  assert.equal(elements.get("formalizationAFDesdobroField").hidden, true);
+  assert.equal(elements.get("formalizationAFDesdobro").disabled, true);
   const row = elements.get("exemptionItems").children[0];
   assert.equal(row.children[2].value, "3.00");
   row.children[1].checked = true;
   row.children[2].value = "8";
-  elements.get("formalizationType").value = "AF";
-  elements.get("formalizationNumber").value = "123";
-  const input = elements.get("formalizationSupplier");
+  elements.get("formalizationAFNumber").value = "123";
+  const input = elements.get("formalizationAFSupplier");
   input.value = "acucar";
   input.listeners.input();
-  assert.equal(elements.get("formalizationSupplierResults").children[0].textContent, "Empresa Açúcar");
+  assert.equal(elements.get("formalizationAFSupplierResults").children[0].textContent, "Empresa Açúcar");
   const form = elements.get("formalizationForm");
   await form.listeners.submit({ preventDefault() {}, currentTarget: form });
   assert.match(elements.get("detailsError").textContent, /selecione um fornecedor/);
   assert.equal(calls.length, 0);
-  elements.get("formalizationSupplierResults").children[0].listeners.click();
+  elements.get("formalizationAFSupplierResults").children[0].listeners.click();
   await form.listeners.submit({ preventDefault() {}, currentTarget: form });
-  assert.equal(calls[0].supplierId, "s2");
-  assert.equal(calls[0].itens[0].preco, 8);
-  assert.equal(Object.hasOwn(calls[0], "desdobros"), false);
+  assert.equal(calls[0].formalizacoes[0].supplierId, "s2");
+  assert.equal(calls[0].formalizacoes[0].numero, "123");
+  assert.equal(calls[0].formalizacoes[0].itens[0].preco, 8);
+  assert.equal(Object.hasOwn(calls[0].formalizacoes[0], "desdobros"), false);
 });
 
 test("formalização de dispensa antiga exige e envia os desdobros informados", async () => {
   const { elements, calls } = await setup({ desdobros: undefined });
-  assert.equal(elements.get("formalizationDesdobroField").hidden, false);
-  assert.equal(elements.get("formalizationDesdobro").disabled, false);
+  assert.equal(elements.get("formalizationAFDesdobroField").hidden, false);
+  assert.equal(elements.get("formalizationAFDesdobro").disabled, false);
   const row = elements.get("exemptionItems").children[0];
   row.children[1].checked = true;
-  const supplier = elements.get("formalizationSupplier");
+  elements.get("formalizationAFNumber").value = "42";
+  const supplier = elements.get("formalizationAFSupplier");
   supplier.value = "fornecedor";
   supplier.listeners.input();
-  elements.get("formalizationSupplierResults").children[0].listeners.click();
+  elements.get("formalizationAFSupplierResults").children[0].listeners.click();
   const form = elements.get("formalizationForm");
   await form.listeners.submit({ preventDefault() {}, currentTarget: form });
   assert.match(elements.get("detailsError").textContent, /desdobros em números inteiros positivos/);
   assert.equal(calls.length, 0);
-  elements.get("formalizationDesdobro").value = "12";
-  elements.get("formalizationAddDesdobro").listeners.click();
-  elements.get("formalizationAdditionalDesdobros").children[0].children[0].value = "34";
+  elements.get("formalizationAFDesdobro").value = "12";
+  elements.get("formalizationAFAddDesdobro").listeners.click();
+  elements.get("formalizationAFAdditionalDesdobros").children[0].children[0].value = "34";
   await form.listeners.submit({ preventDefault() {}, currentTarget: form });
-  assert.deepEqual(calls[0].desdobros, [12, 34]);
+  assert.deepEqual(calls[0].formalizacoes[0].desdobros, [12, 34]);
 });
 
 test("atualização de fornecedores preserva a formalização e invalida seleção removida", async () => {
   const { elements, events, suppliers } = await setup();
-  const input = elements.get("formalizationSupplier");
+  const input = elements.get("formalizationAFSupplier");
   input.value = "fornecedor";
   input.listeners.input();
-  elements.get("formalizationSupplierResults").children[0].listeners.click();
+  elements.get("formalizationAFSupplierResults").children[0].listeners.click();
   const row = elements.get("exemptionItems").children[0];
   row.children[1].checked = true;
   row.children[2].value = "8";
@@ -415,12 +423,62 @@ test("atualização de fornecedores preserva a formalização e invalida seleç�
   assert.equal(row.children[2].value, "8");
   input.value = "novo";
   input.listeners.input();
-  assert.equal(elements.get("formalizationSupplierResults").children[0].textContent, "Fornecedor novo");
-  elements.get("formalizationSupplierResults").children[0].listeners.click();
+  assert.equal(elements.get("formalizationAFSupplierResults").children[0].textContent, "Fornecedor novo");
+  elements.get("formalizationAFSupplierResults").children[0].listeners.click();
   suppliers.pop();
   await events.focus[0]();
   assert.equal(input.dataset.id, "");
   assert.match(elements.get("detailsError").textContent, /não está mais disponível/);
+});
+
+test("formalização mista cria AF e OS com fornecedor, número e itens independentes", async () => {
+  const { elements, calls } = await setup({
+    desdobros: [11, 22], desdobrosAF: [11], desdobrosOS: [22],
+    itens: [
+      { codigo: 1, itemType: "material", descricao: "Papel", quantidade: 2, valor_unitario: 3 },
+      { codigo: 2, itemType: "servico", descricao: "Diária", quantidade: 1, valor_unitario: 10 }
+    ]
+  });
+  assert.equal(elements.get("formalizationAFGroup").hidden, false);
+  assert.equal(elements.get("formalizationOSGroup").hidden, false);
+  const [afItem, osItem] = elements.get("exemptionItems").children;
+  afItem.children[1].checked = true;
+  osItem.children[1].checked = true;
+  afItem.children[2].value = "4";
+  osItem.children[2].value = "12";
+  elements.get("formalizationAFNumber").value = "101";
+  elements.get("formalizationOSNumber").value = "202";
+  for (const [type, query] of [["AF", "fornecedor"], ["OS", "açúcar"]]) {
+    const input = elements.get(`formalization${type}Supplier`);
+    input.value = query;
+    input.listeners.input();
+    elements.get(`formalization${type}SupplierResults`).children[0].listeners.click();
+  }
+  await elements.get("formalizationForm").listeners.submit({
+    preventDefault() {}, currentTarget: elements.get("formalizationForm")
+  });
+
+  assert.deepEqual(calls[0].formalizacoes.map(({ supplierId, numero, itens }) => [supplierId, numero, itens]), [
+    ["s1", "101", [{ codigo: 1, preco: 4 }]],
+    ["s2", "202", [{ codigo: 2, preco: 12 }]]
+  ]);
+});
+
+test("comprador edita o título compartilhado e abre a edição de AF/OS de dispensa finalizada", async () => {
+  const { elements, calls } = await setup({
+    dispensaId: "PED-PAI", identificado: true, tipo_documento: "AF", AF: "42", status: "concluido",
+    titulo: "Título anterior"
+  });
+  const editLink = elements.get("editOrderLink");
+  assert.equal(editLink.classList.contains("hidden"), false);
+  assert.equal(editLink.href, "criar.html?id=PED-000001");
+  const titleForm = elements.get("exemptionTitleForm");
+  assert.equal(titleForm.classList.contains("hidden"), false);
+  elements.get("exemptionTitle").value = "Título revisado";
+  await titleForm.listeners.submit({ preventDefault() {} });
+  assert.equal(calls[0].versao, 1);
+  assert.equal(calls[0].titulo, "Título revisado");
+  assert.equal(elements.get("exemptionTitle").value, "Título revisado");
 });
 
 test("detalhes omitem relações entre pedidos e mantêm espaçamento entre blocos", async () => {

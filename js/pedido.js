@@ -15,7 +15,9 @@
   let catalogDescriptions = new Map();
   const hideDeliveryDescription = bindDescriptionTooltip($("deliveryItems"), $("deliveryItemDescription"));
   const desdobroFields = window.OrderData.bindDesdobroFields(
-    $("formalizationDesdobro"), $("formalizationAdditionalDesdobros"), $("formalizationAddDesdobro"));
+    $("formalizationAFDesdobro"), $("formalizationAFAdditionalDesdobros"), $("formalizationAFAddDesdobro"));
+  const formalizationDesdobrosOS = window.OrderData.bindDesdobroFields(
+    $("formalizationOSDesdobro"), $("formalizationOSAdditionalDesdobros"), $("formalizationOSAddDesdobro"));
   const path = () => `/api/orders/${encodeURIComponent(order.id)}`;
   const showError = (error) => { $("detailsError").textContent = error.message; };
   const supplierShare = window.OrderData.bindSupplierShare({
@@ -54,10 +56,13 @@
   };
   const render = () => {
     hideDeliveryDescription();
-    const editable = ["comprador", "administrador"].includes(role) && order.identificado &&
-      order.origem !== "dispensa" && !order.dispensaId && !order.pedidoPai;
+    const editable = ["comprador", "administrador"].includes(role) && order.identificado && !order.pedidoPai;
     $("editOrderLink").classList.toggle("hidden", !editable);
     if (editable) $("editOrderLink").href = `criar.html?id=${encodeURIComponent(order.id)}`;
+    const canEditExemptionTitle = ["comprador", "administrador"].includes(role) &&
+      (order.origem === "dispensa" || Boolean(order.dispensaId));
+    $("exemptionTitleForm").classList.toggle("hidden", !canEditExemptionTitle);
+    $("exemptionTitle").value = order.titulo || "";
     if (Object.hasOwn(order, "deliveryLocation")) {
       const mapKey = JSON.stringify(order.deliveryLocation);
       if (deliveryMapKey !== mapKey) {
@@ -82,7 +87,7 @@
     const isOverdue = order.status === "em aberto" && hasDeadline && order.data_entrega < localDate();
     const isOnTime = hasDeadline && order.data_entrega >= localDate();
     
-    const descriptionParts = [order.descricao, order.origem === "dispensa" ? "Dispensa de licitação" : order.fornecedor, deadline];
+    const descriptionParts = [order.titulo || order.descricao, order.origem === "dispensa" ? "Dispensa de licitação" : order.fornecedor, deadline];
     $("orderDescription").replaceChildren();
     descriptionParts.forEach((value, index) => {
       if (index) {
@@ -218,9 +223,21 @@
     $("exemptionStatus").textContent = `Situação: ${order.status}`;
     $("exemptionDecision").classList.toggle("hidden", !buyer || order.status !== "pendente");
     $("formalizationForm").classList.toggle("hidden", !buyer || order.status !== "aprovado");
-    const needsDesdobros = !order.desdobros?.length;
-    $("formalizationDesdobroField").hidden = !needsDesdobros;
-    desdobroFields.setEnabled(needsDesdobros);
+    const pendingItems = order.itens.filter((item) => !item.formalizacaoId);
+    const hasAF = pendingItems.some((item) => item.itemType === "material" || item.itemType === "patrimonio");
+    const hasOS = pendingItems.some((item) => item.itemType === "servico");
+    const afDesdobros = order.desdobrosAF?.length ? order.desdobrosAF : (!hasOS ? order.desdobros : []);
+    const osDesdobros = order.desdobrosOS?.length ? order.desdobrosOS : (!hasAF ? order.desdobros : []);
+    $("formalizationAFGroup").hidden = !hasAF;
+    $("formalizationOSGroup").hidden = !hasOS;
+    $("formalizationAFSupplier").required = hasAF;
+    $("formalizationAFNumber").required = hasAF;
+    $("formalizationOSSupplier").required = hasOS;
+    $("formalizationOSNumber").required = hasOS;
+    $("formalizationAFDesdobroField").hidden = !hasAF || Boolean(afDesdobros?.length);
+    $("formalizationOSDesdobroField").hidden = !hasOS || Boolean(osDesdobros?.length);
+    desdobroFields.setEnabled(hasAF && !afDesdobros?.length);
+    formalizationDesdobrosOS.setEnabled(hasOS && !osDesdobros?.length);
     const files = $("exemptionFiles");
     files.replaceChildren();
     const labels = { termo: "Termo de referência", reserva: "Reserva orçamentária", demanda: "Formalização de demanda" };
@@ -250,7 +267,8 @@
       const row = document.createElement("div");
       row.className = "cancellation-card";
       const title = document.createElement("p");
-      title.textContent = `${item.descricao} · ${item.quantidade} ${item.unidade || ""} · preço estimado: ${window.OrderData.money(item.valor_unitario)}${item.formalizacaoId ? ` · fornecedor: ${item.supplierName} · preço final: ${window.OrderData.money(item.finalPrice)} · AF/OS: ${item.formalizacaoId}` : ""}`;
+      const documentType = item.formalizacaoTipo || (item.itemType === "servico" ? "OS" : "AF");
+      title.textContent = `${item.descricao} · ${item.quantidade} ${item.unidade || ""} · preço estimado: ${window.OrderData.money(item.valor_unitario)}${item.formalizacaoId ? ` · fornecedor: ${item.supplierName} · preço final: ${window.OrderData.money(item.finalPrice)} · ${documentType}: ${item.formalizacaoId}` : ""}`;
       row.appendChild(title);
       if (item.formalizacaoId) {
         const link = document.createElement("a");
@@ -262,6 +280,7 @@
         const checkbox = document.createElement("input");
         checkbox.type = "checkbox";
         checkbox.value = String(item.codigo);
+        checkbox.dataset.documentType = item.itemType === "servico" ? "OS" : "AF";
         checkbox.setAttribute("aria-label", `Selecionar ${item.descricao}`);
         const price = document.createElement("input");
         price.type = "number";
@@ -274,13 +293,16 @@
       }
       list.appendChild(row);
     }
-    $("formalizationSupplier").value = "";
-    $("formalizationSupplier").dataset.id = "";
-    $("formalizationSupplierResults").replaceChildren();
+    for (const type of ["AF", "OS"]) {
+      const input = $(`formalization${type}Supplier`);
+      input.value = "";
+      input.dataset.id = "";
+      $(`formalization${type}SupplierResults`).replaceChildren();
+    }
   };
-  const renderSupplierResults = () => {
-    const input = $("formalizationSupplier");
-    const results = $("formalizationSupplierResults");
+  const renderSupplierResults = (type) => {
+    const input = $(`formalization${type}Supplier`);
+    const results = $(`formalization${type}SupplierResults`);
     results.replaceChildren();
     const query = window.OrderData.supplierKey(input.value);
     if (!query || input.dataset.id) return;
@@ -304,10 +326,12 @@
       results.appendChild(button);
     });
   };
-  $("formalizationSupplier").addEventListener("input", () => {
-    $("formalizationSupplier").dataset.id = "";
-    renderSupplierResults();
-  });
+  for (const type of ["AF", "OS"]) {
+    $(`formalization${type}Supplier`).addEventListener("input", () => {
+      $(`formalization${type}Supplier`).dataset.id = "";
+      renderSupplierResults(type);
+    });
+  }
   const refreshSuppliers = async () => {
     if (!order || order.origem !== "dispensa" || !["comprador", "administrador"].includes(role) || !sessionStorage.getItem("kova_token")) return;
     const sequence = ++supplierRefreshSequence;
@@ -315,16 +339,18 @@
       const updated = await request("/api/suppliers", { auth: true });
       if (sequence !== supplierRefreshSequence || !sessionStorage.getItem("kova_token")) return;
       suppliers = updated;
-      const input = $("formalizationSupplier");
-      if (input.dataset.id) {
-        const selected = suppliers.find((supplier) => supplier.id === input.dataset.id);
-        if (selected) input.value = selected.name;
-        else {
-          input.dataset.id = "";
-          showError(new Error("O fornecedor selecionado não está mais disponível. Pesquise e selecione outro fornecedor."));
+      for (const type of ["AF", "OS"]) {
+        const input = $(`formalization${type}Supplier`);
+        if (input.dataset.id) {
+          const selected = suppliers.find((supplier) => supplier.id === input.dataset.id);
+          if (selected) input.value = selected.name;
+          else {
+            input.dataset.id = "";
+            showError(new Error("O fornecedor selecionado não está mais disponível. Pesquise e selecione outro fornecedor."));
+          }
         }
+        renderSupplierResults(type);
       }
-      renderSupplierResults();
     } catch (error) {
       if (sequence === supplierRefreshSequence) showError(error);
     }
@@ -473,6 +499,13 @@
     catalogDescriptions = new Map(order.itens.filter((item) => item.catalogItemId && item.fullDescription)
       .map((item) => [item.catalogItemId, item.fullDescription]));
     const isExemption = order.origem === "dispensa";
+    if (isExemption && order.itens.some((item) => !item.itemType && item.catalogItemId)) {
+      const catalogItems = await request("/api/catalog-items", { auth: true });
+      const itemTypes = new Map(catalogItems.map((item) => [item.id, item.itemType]));
+      order.itens = order.itens.map((item) => ({
+        ...item, itemType: item.itemType || itemTypes.get(item.catalogItemId)
+      }));
+    }
     const isGroup = Boolean(order.pedidoPai);
     $("exemptionSection").classList.toggle("hidden", !isExemption);
     $("statusSection").classList.toggle("hidden", isExemption || isGroup || !["comprador", "administrador"].includes(role));
@@ -502,6 +535,24 @@
       finally { button.disabled = false; }
     });
   };
+  $("exemptionTitleForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    $("detailsError").textContent = "";
+    $("detailsStatus").textContent = "";
+    const button = $("saveExemptionTitle");
+    button.disabled = true;
+    try {
+      order = await request(`/api/exemptions/${encodeURIComponent(order.id)}/title`, {
+        method: "PATCH", auth: true, body: JSON.stringify({ versao: order.versao, titulo: $("exemptionTitle").value.trim() })
+      });
+      render();
+      $("detailsStatus").textContent = "Título da contratação atualizado.";
+    } catch (error) {
+      showError(error);
+    } finally {
+      button.disabled = false;
+    }
+  });
   $("orderStatus").addEventListener("change", updateStatusFields);
   const decideExemption = async (decision) => {
     $("detailsError").textContent = "";
@@ -518,23 +569,40 @@
   $("approveExemption").addEventListener("click", () => decideExemption("aprovado"));
   $("rejectExemption").addEventListener("click", () => decideExemption("indeferido"));
   submit("formalizationForm", async () => {
-    const itens = [...$("exemptionItems").querySelectorAll('input[type="checkbox"]:checked')].map((checkbox) => {
+    const selected = [...$("exemptionItems").querySelectorAll('input[type="checkbox"]:checked')].map((checkbox) => {
       const input = checkbox.parentElement.querySelector('input[type="number"]');
       if (!input.value || !input.validity.valid) throw new Error("Informe um preço final válido para cada item selecionado.");
-      return { codigo: Number(checkbox.value), preco: Number(input.value) };
+      return { codigo: Number(checkbox.value), preco: Number(input.value), tipo_documento: checkbox.dataset.documentType };
     });
-    if (!itens.length) throw new Error("Selecione pelo menos um item.");
-    const supplierId = $("formalizationSupplier").dataset.id;
-    if (!supplierId || !suppliers.some((supplier) => supplier.id === supplierId)) {
-      throw new Error("Pesquise e selecione um fornecedor cadastrado.");
+    if (!selected.length) throw new Error("Selecione pelo menos um item.");
+    const pendingItems = order.itens.filter((item) => !item.formalizacaoId);
+    const hasAF = pendingItems.some((item) => item.itemType === "material" || item.itemType === "patrimonio");
+    const hasOS = pendingItems.some((item) => item.itemType === "servico");
+    const afDesdobros = order.desdobrosAF?.length ? order.desdobrosAF : (!hasOS ? order.desdobros : []);
+    const osDesdobros = order.desdobrosOS?.length ? order.desdobrosOS : (!hasAF ? order.desdobros : []);
+    const formalizacoes = [];
+    for (const type of ["AF", "OS"]) {
+      const itens = selected.filter((item) => item.tipo_documento === type)
+        .map(({ codigo, preco }) => ({ codigo, preco }));
+      if (!itens.length) continue;
+      const supplier = $(`formalization${type}Supplier`);
+      const supplierId = supplier.dataset.id;
+      if (!supplierId || !suppliers.some((entry) => entry.id === supplierId)) {
+        throw new Error(`Pesquise e selecione o fornecedor da ${type}.`);
+      }
+      const number = $(`formalization${type}Number`).value.trim();
+      if (!/^\d{1,80}$/.test(number)) throw new Error(`Informe o número da ${type} usando apenas dígitos.`);
+      const hasDesdobros = type === "AF" ? afDesdobros?.length : osDesdobros?.length;
+      const group = { supplierId, numero: number, itens };
+      if (!hasDesdobros) group.desdobros = type === "AF" ? desdobroFields.read() : formalizationDesdobrosOS.read();
+      formalizacoes.push(group);
     }
-    const child = await request(`/api/exemptions/${encodeURIComponent(order.id)}/formalizations`, {
-      method: "POST", auth: true, body: JSON.stringify({ versao: order.versao, supplierId,
-        tipo_documento: $("formalizationType").value, AF: $("formalizationNumber").value.trim(), itens,
-        ...(!order.desdobros?.length ? { desdobros: desdobroFields.read() } : {}) })
+    const result = await request(`/api/exemptions/${encodeURIComponent(order.id)}/formalizations`, {
+      method: "POST", auth: true, body: JSON.stringify({ versao: order.versao, formalizacoes })
     });
     await refresh();
-    $("detailsStatus").textContent = `AF/OS gerada no pedido ${child.id} e enviada ao fornecedor.`;
+    $("detailsStatus").textContent = `${result.children.map((child) =>
+      `${child.tipo_documento} ${child.AF}`).join(" e ")} gerada(s) e enviada(s) ao(s) fornecedor(es).`;
   });
   submit("statusForm", async () => {
     const status = $("orderStatus").value;

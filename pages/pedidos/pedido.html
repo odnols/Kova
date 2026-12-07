@@ -36,6 +36,12 @@
           <label for="supplierShareUrl">Link para cópia manual</label>
           <input id="supplierShareUrl" type="text" readonly>
         </div>
+        <form id="exemptionTitleForm" class="field hidden">
+          <label for="exemptionTitle">Título da contratação</label>
+          <div class="code-copy"><input id="exemptionTitle" type="text" maxlength="180" required>
+            <button id="saveExemptionTitle" class="btn btn-secondary btn-small" type="submit">Salvar título</button>
+          </div>
+        </form>
         <p id="orderDescription" class="muted"></p>
         <p id="orderDepartment" class="muted" hidden></p>
         <p id="orderDesdobros" class="muted"></p>
@@ -95,24 +101,40 @@
             </div>
             <form id="formalizationForm" class="hidden">
               <h3>Formalizar itens selecionados</h3>
-              <p class="muted small">Selecione os itens acima, informe o fornecedor e o preço final para liberar a AF/OS como em aberto.</p>
-              <div class="field">
-                <label for="formalizationSupplier">Pesquisar fornecedor</label>
-                <input id="formalizationSupplier" type="search" placeholder="Digite o nome do fornecedor" autocomplete="off" required>
-                <div id="formalizationSupplierResults" class="department-options" aria-live="polite"></div>
+              <p class="muted small">Selecione os itens acima e informe o fornecedor e o preço final de cada item. Materiais e patrimônio geram AF; serviços geram OS.</p>
+              <div id="formalizationAFGroup" class="formalization-document-group" hidden>
+                <h4>AF — materiais e patrimônio</h4>
+                <div class="field">
+                  <label for="formalizationAFSupplier">Pesquisar fornecedor da AF</label>
+                  <input id="formalizationAFSupplier" type="search" placeholder="Digite o nome do fornecedor" autocomplete="off">
+                  <div id="formalizationAFSupplierResults" class="department-options" aria-live="polite"></div>
+                </div>
+                <div class="field"><label for="formalizationAFNumber">Número da AF</label><input id="formalizationAFNumber" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80"></div>
+                <div id="formalizationAFDesdobroField" class="field" hidden>
+                  <label for="formalizationAFDesdobro">Desdobros AF</label>
+                  <input id="formalizationAFDesdobro" type="text" inputmode="numeric" pattern="[0-9]+" disabled>
+                  <div id="formalizationAFAdditionalDesdobros" class="additional-desdobros"></div>
+                  <button id="formalizationAFAddDesdobro" class="btn btn-secondary btn-small add-desdobro" type="button" disabled>＋ Adicionar desdobro AF</button>
+                  <span class="field-hint">Informe números inteiros positivos, sem repetição.</span>
+                </div>
               </div>
-              <div class="field"><label for="formalizationType">Tipo de documento</label><select id="formalizationType" required>
-                <option value="">Selecione AF ou OS</option><option value="AF">AF</option><option value="OS">OS</option>
-              </select></div>
-              <div class="field"><label for="formalizationNumber">Número da AF/OS</label><input id="formalizationNumber" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80" required></div>
-              <div id="formalizationDesdobroField" class="field" hidden>
-                <label for="formalizationDesdobro">Desdobro</label>
-                <input id="formalizationDesdobro" type="text" inputmode="numeric" pattern="[0-9]+" required disabled>
-                <div id="formalizationAdditionalDesdobros" class="additional-desdobros"></div>
-                <button id="formalizationAddDesdobro" class="btn btn-secondary btn-small add-desdobro" type="button" disabled>＋ Adicionar desdobro</button>
-                <span class="field-hint">Informe números inteiros positivos, sem repetição. Eles serão associados à dispensa e aos pedidos gerados.</span>
+              <div id="formalizationOSGroup" class="formalization-document-group" hidden>
+                <h4>OS — serviços</h4>
+                <div class="field">
+                  <label for="formalizationOSSupplier">Pesquisar fornecedor da OS</label>
+                  <input id="formalizationOSSupplier" type="search" placeholder="Digite o nome do fornecedor" autocomplete="off">
+                  <div id="formalizationOSSupplierResults" class="department-options" aria-live="polite"></div>
+                </div>
+                <div class="field"><label for="formalizationOSNumber">Número da OS</label><input id="formalizationOSNumber" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80"></div>
+                <div id="formalizationOSDesdobroField" class="field" hidden>
+                  <label for="formalizationOSDesdobro">Desdobros OS</label>
+                  <input id="formalizationOSDesdobro" type="text" inputmode="numeric" pattern="[0-9]+" disabled>
+                  <div id="formalizationOSAdditionalDesdobros" class="additional-desdobros"></div>
+                  <button id="formalizationOSAddDesdobro" class="btn btn-secondary btn-small add-desdobro" type="button" disabled>＋ Adicionar desdobro OS</button>
+                  <span class="field-hint">Informe números inteiros positivos, sem repetição.</span>
+                </div>
               </div>
-              <div class="dialog-actions"><button class="btn btn-primary" type="submit">Liberar AF/OS em aberto</button></div>
+              <div class="dialog-actions"><button class="btn btn-primary" type="submit">Gerar AF/OS em aberto</button></div>
             </form>
           </section>
         </div>

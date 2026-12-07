@@ -1124,6 +1124,12 @@ body {
     color: #24784c
 }
 
+.status-pill.completion-date-pill {
+    background: #24784c;
+    color: #fff;
+    white-space: normal
+}
+
 .empty-state {
     text-align: center;
     padding: 48px 10px;
@@ -1551,6 +1557,19 @@ input {
     border-radius: 8px;
     padding: 14px;
     margin-top: 12px
+}
+
+.formalization-document-group {
+    display: grid;
+    gap: 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 14px;
+    margin-top: 12px
+}
+
+.formalization-document-group h4 {
+    margin: 0
 }
 
 .cancellation-card p {
@@ -2906,6 +2925,11 @@ input {
 [data-theme="dark"] .status-pill.concluido,
 [data-theme="dark"] .status-pill.aprovado,
 [data-theme="dark"] .complete-item {
+    background: #204638;
+    color: #a3e6ba
+}
+
+[data-theme="dark"] .status-pill.completion-date-pill {
     background: #204638;
     color: #a3e6ba
 }
