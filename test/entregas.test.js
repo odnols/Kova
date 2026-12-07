@@ -47,9 +47,12 @@ test("agrupa por endereço, mostra até três itens e destaca prazos", async () 
       deliveryLocationId: "z", deliveryLocation: { name: "Zeta", description: "Rua <Z>" } },
     { ...base, id: "PED-2", identifier: "2026-OS-42", data_entrega: "2099-12-31",
       deliveryLocationId: "a", deliveryLocation: { name: "Alfa", description: "Rua A" } },
-    { ...base, id: "PED-3", status: "concluido", deliveryLocation: null },
+    { ...base, id: "PED-3", identifier: "2026-AF-43", status: "concluido", deliveryLocation: null },
     { ...base, id: "PED-7", identifier: "2026-AF-3950", deliveryLocationId: "a",
       deliveryLocation: { name: "Alfa", description: "Rua A" } },
+    { ...base, id: "PED-8", identifier: "2026-AF-3951", deliveryLocation: null },
+    { ...base, id: "PED-9", status: "formalizado", tipo_documento: "AF", AF: "5092" },
+    { ...base, id: "PED-10" },
     { ...base, id: "PED-4", status: "pendente" },
     { ...base, id: "PED-5", status: "indeferido" },
     { ...base, id: "PED-6", pedidoPai: true }
@@ -71,7 +74,7 @@ test("agrupa por endereço, mostra até três itens e destaca prazos", async () 
   assert.match(html, /aria-label="Lote L&lt;1"[^>]*>L&lt;1<\/span><span[^>]*aria-label="Item 2"[^>]*>2<\/span>/);
   assert.match(html, /class="tender-item-value delivery-item-quantity">Qtd\.: 2/);
   assert.match(html, /data-unit="Caixa &quot;grande&quot;"/);
-  assert.doesNotMatch(html, /Caderno|PED-4|PED-5|PED-6/);
+  assert.doesNotMatch(html, /Caderno|PED-3|PED-4|PED-5|PED-6|PED-9|PED-10/);
 });
 
 test("resumo mostra apenas AFs em aberto do endereço e totais das AFs", async () => {

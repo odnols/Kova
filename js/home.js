@@ -28,9 +28,9 @@
   let today = "";
   let loading = false;
   let loadError = "";
-  const expirationInfo = (today, expiresOn) => {
+  const expirationInfo = (today, expiresOn, fracassado = false) => {
     if (!expiresOn) return { label: "Data de expiração não informada", tone: "" };
-    if (expiresOn <= today) return { label: "Expirado", tone: "expired" };
+    if (expiresOn <= today) return { label: fracassado ? "Fracassado" : "Expirado", tone: "expired" };
     const start = new Date(`${today}T00:00:00Z`);
     const end = new Date(`${expiresOn}T00:00:00Z`);
     const days = Math.round((end - start) / 86400000);
@@ -163,7 +163,7 @@
       name.title = tender.name;
       card.appendChild(name);
       if (tender.number) card.appendChild(makeElement("span", `Número: ${tender.number}`, "muted small"));
-      const expiration = expirationInfo(today, tender.expiresOn);
+      const expiration = expirationInfo(today, tender.expiresOn, tender.fracassado);
       card.appendChild(makeElement("span", `${expiration.label}${tender.incompleta ? " · Aguardando limites" : ""}`,
         `deadline-pill${expiration.tone ? ` ${expiration.tone}` : ""}`));
       const actions = makeElement("div", undefined, "home-tender-actions");

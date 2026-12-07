@@ -21,6 +21,13 @@
   const formatItemIndex = (value) => escapeHtml(value === "" ? "—" : value ?? "—");
   const statusName = (status) => ({ concluido: "Finalizado", pendente: "Pendente", aprovado: "Aprovado",
     indeferido: "Indeferido", formalizado: "Formalizado", "em aberto": "Em aberto" })[status] || status;
+  const statusLabel = (order) => {
+    if (order.status !== "concluido") return statusName(order.status);
+    const completionComment = [...(order.comentarios || [])].reverse()
+      .find((comment) => typeof comment.texto === "string" && comment.texto.startsWith("Pedido concluído por "));
+    const completedAt = order.completedAt || completionComment?.data;
+    return `Finalizado em: ${completedAt ? formatDate(String(completedAt).slice(0, 10)) : "Não informado"}`;
+  };
   const localDate = () => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -86,7 +93,7 @@
     const supplierName = supplierKey($("supplierNameSearch").value);
     const query = $("searchInput").value.trim().toLocaleLowerCase("pt-BR");
     const status = currentStatusFilter;
-    let filtered = orders;
+    let filtered = orders.filter((order) => order.origem !== "dispensa" || order.status !== "aprovado");
     if (urlTenderId) filtered = filtered.filter((order) => order.tenderId === urlTenderId);
     if (supplierName) filtered = filtered.filter((order) => supplierKey(order.fornecedor).includes(supplierName));
     if (code) {
@@ -149,9 +156,10 @@
     $("ordersList").innerHTML = filtered.map((order) => {
       const deptColor = getDepartmentColor(order.departmentId);
       const overdue = isOverdue(order);
+      const completed = order.status === "concluido";
       const colorStyle = deptColor ? `style="border-left: ${overdue ? 8 : 4}px solid ${escapeHtml(deptColor)}"` : "";
       return `
-      <article class="order-row${overdue ? " overdue" : ""}" ${colorStyle}>
+      <article class="order-row${overdue ? " overdue" : ""}${completed ? " completed" : ""}" ${colorStyle}>
         <div><div class="order-number">${renderOrderLabel(order)}</div><div class="order-meta">Emissão: ${escapeHtml(formatDate(order.data))}</div></div>
         <div>
           <div class="order-description">${escapeHtml(order.descricao)}</div>
@@ -159,7 +167,7 @@
           <div class="order-meta"><span class="deadline-pill${deadlineClass(order)}">Prazo de entrega: ${escapeHtml(formatDate(order.data_entrega))}</span></div>
           ${order.desdobros?.length ? `<div class="order-meta">Desdobro${order.desdobros.length > 1 ? "s" : ""}: ${escapeHtml(order.desdobros.join(", "))}</div>` : ""}
         </div>
-        <div><span class="status-pill ${order.status === "concluido" ? "concluido" : ""}">${statusName(order.status)}</span><div class="order-meta">${order.itens.length} item(ns)</div></div>
+        <div><span class="status-pill ${completed ? "concluido" : ""}">${statusLabel(order)}</span><div class="order-meta">${order.itens.length} item(ns)</div></div>
         <div class="order-financial">${order.tipo_documento === "AF" ? "" : `<span>Total: ${money(order.total)}</span><span>Entregue: ${money(order.valor_entregue)}</span>`}<strong>Em aberto: ${money(order.valor_aberto)}</strong></div>
         ${orderActions(order)}
       </article>`;
@@ -187,14 +195,15 @@
         </div>
         <div class="supplier-cards">${filtered.map((order) => {
       const overdue = isOverdue(order);
+      const completed = order.status === "concluido";
       const isAF = order.tipo_documento === "AF";
       const displayItems = order.itens.slice(0, 3);
       const hasMoreItems = order.itens.length > 3;
       return `
-            <article class="supplier-card${overdue ? " overdue" : ""}">
+            <article class="supplier-card${overdue ? " overdue" : ""}${completed ? " completed" : ""}">
               <div class="supplier-card-head">
                 <div><p class="eyebrow">${renderOrderLabel(order)} · Emissão: ${escapeHtml(formatDate(order.data))}</p><h3>${escapeHtml(order.descricao)}</h3></div>
-                <div class="supplier-card-badges"><span class="status-pill ${order.status === "concluido" ? "concluido" : ""}">${statusName(order.status)}</span></div>
+                <div class="supplier-card-badges"><span class="status-pill ${completed ? "concluido" : ""}">${statusLabel(order)}</span></div>
               </div>
               <div class="supplier-order-meta">
                 ${!order.identificado && order.AF ? `<span>${escapeHtml(order.tipo_documento || "AF/OS")}: <strong>${escapeHtml(order.AF)}</strong></span>` : ""}

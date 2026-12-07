@@ -8,6 +8,8 @@
   const hideDescription = bindDescriptionTooltip(results, $("deliveryDescription"));
   let sequence = 0;
   const isAF = (order) => order.tipo_documento === "AF" || /^(\d{4})-AF-\d+$/.test(orderIdentifier(order));
+  const isIssuedDocument = (order) => Boolean(order.identificado && order.tipo_documento && order.AF && order.codigo_documento) ||
+    /^(\d{4})-(AF|OS)-\d+$/.test(orderIdentifier(order));
   const formatItemIndex = (value) => escapeHtml(value === "" ? "—" : value ?? "—");
   const totalOrders = (orders) => money(orders.reduce((sum, order) => sum + order.valor_aberto, 0));
   const orderLink = (order) => {
@@ -42,7 +44,7 @@
   const render = (orders) => {
     hideDescription();
     const groups = new Map();
-    orders.filter((order) => !order.pedidoPai && !["pendente", "indeferido"].includes(order.status)).forEach((order) => {
+    orders.filter((order) => !order.pedidoPai && order.status === "em aberto" && isIssuedDocument(order)).forEach((order) => {
       const location = order.deliveryLocation;
       const key = location && order.deliveryLocationId ? order.deliveryLocationId : "";
       if (!groups.has(key)) groups.set(key, { name: location?.name || "Endereço não informado", description: location?.description || "", orders: [] });

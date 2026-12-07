@@ -11,17 +11,16 @@
   const emailInput = document.getElementById("editUserEmail");
   const roleSelect = document.getElementById("editUserRole");
   const departmentField = document.getElementById("editUserDepartments");
-  const departmentSearch = document.getElementById("editUserDepartmentSearch");
-  const departmentStatus = document.getElementById("editUserDepartmentStatus");
   const departmentOptions = document.getElementById("editUserDepartmentOptions");
+  const departmentEmpty = document.getElementById("editUserDepartmentsEmpty");
   const saveButton = document.getElementById("saveUser");
   const cancelButton = document.getElementById("cancelUserEdit");
   let editingUser = null;
   let editingDepartments = [];
   let selectedDepartmentIds = new Set();
+  let originalDepartmentIds = new Set();
   const changes = window.FormChanges(editForm,
-    () => [...selectedDepartmentIds].sort(),
-    (field) => field.type === "checkbox");
+    () => [...selectedDepartmentIds].sort());
 
   const roleName = (role) => ({
     solicitador: "Solicitador",
@@ -34,44 +33,42 @@
     editingUser = null;
     editingDepartments = [];
     selectedDepartmentIds = new Set();
+    originalDepartmentIds = new Set();
     editForm.reset();
     roleSelect.replaceChildren();
-    departmentSearch.value = "";
-    departmentStatus.textContent = "Digite para pesquisar departamentos.";
     departmentOptions.replaceChildren();
+    departmentEmpty.hidden = true;
     departmentField.classList.add("hidden");
     editPanel.hidden = true;
     editError.textContent = "";
     changes.mark();
   };
 
-  const normalize = (value) => (value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const updateDepartmentStatus = (query, matchCount) => {
-    if (!query) {
-      departmentStatus.textContent = selectedDepartmentIds.size
-        ? `${selectedDepartmentIds.size} departamento(s) selecionado(s). Digite para pesquisar e alterar a seleção.`
-        : "Digite para pesquisar departamentos.";
-    } else if (!matchCount) {
-      departmentStatus.textContent = "Nenhum departamento encontrado.";
-    } else {
-      departmentStatus.textContent = `${matchCount} departamento(s) encontrado(s) · ${selectedDepartmentIds.size} selecionado(s).`;
-    }
-  };
   const renderDepartmentChoices = () => {
-    departmentOptions.replaceChildren();
-    const query = normalize(departmentSearch.value.trim());
-    if (!query) {
-      updateDepartmentStatus(query, 0);
-      return;
-    }
-
-    const matches = editingDepartments.filter((department) => normalize(department.name).includes(query));
-    if (!matches.length) {
-      updateDepartmentStatus(query, 0);
-      return;
-    }
-    window.DepartmentData.renderChoices(departmentOptions, matches, Array.from(selectedDepartmentIds));
-    updateDepartmentStatus(query, matches.length);
+    const sortedDepartments = [...editingDepartments].sort((first, second) =>
+      first.name.localeCompare(second.name, "pt-BR", { sensitivity: "base" }) || first.id.localeCompare(second.id));
+    departmentOptions.replaceChildren(...sortedDepartments.map((department) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "tender-department-chip";
+      button.textContent = department.name;
+      button.dataset.departmentId = department.id;
+      button.dataset.selected = String(selectedDepartmentIds.has(department.id));
+      button.dataset.originalSelected = String(originalDepartmentIds.has(department.id));
+      button.dataset.saved = "true";
+      button.dataset.pending = String(button.dataset.selected !== button.dataset.originalSelected);
+      button.setAttribute("aria-pressed", button.dataset.selected);
+      button.addEventListener("click", () => {
+        const selected = button.dataset.selected !== "true";
+        button.dataset.selected = String(selected);
+        button.dataset.pending = String(selected !== originalDepartmentIds.has(department.id));
+        button.setAttribute("aria-pressed", String(selected));
+        if (selected) selectedDepartmentIds.add(department.id);
+        else selectedDepartmentIds.delete(department.id);
+      });
+      return button;
+    }));
+    departmentEmpty.hidden = sortedDepartments.length > 0;
   };
 
   const updateDepartmentVisibility = () => {
@@ -83,26 +80,16 @@
     }
   };
   roleSelect.addEventListener("change", updateDepartmentVisibility);
-  departmentSearch.addEventListener("input", renderDepartmentChoices);
-  departmentOptions.addEventListener("change", (event) => {
-    const input = event.target;
-    if (!input || input.type !== "checkbox") return;
-    if (input.checked) selectedDepartmentIds.add(input.value);
-    else selectedDepartmentIds.delete(input.value);
-    const query = normalize(departmentSearch.value.trim());
-    const matchCount = editingDepartments.filter((department) => normalize(department.name).includes(query)).length;
-    updateDepartmentStatus(query, matchCount);
-  });
 
   const editUser = async (user) => {
     editingUser = user;
     selectedDepartmentIds = new Set(user.departmentIds || []);
+    originalDepartmentIds = new Set(user.departmentIds || []);
     editError.textContent = "";
     saveButton.textContent = "Salvar";
     editTitle.textContent = `Editar usuário: ${user.displayName} (${user.username})`;
     emailInput.value = user.email || "";
     emailInput.disabled = user.role === "administrador" && sessionStorage.getItem("kova_role") !== "administrador";
-    departmentSearch.value = "";
     roleSelect.replaceChildren();
     for (const [value, label] of [["solicitador", "Solicitador"], ["comprador", "Comprador"]]) {
       const option = document.createElement("option");
@@ -185,23 +172,26 @@
     editError.textContent = "";
     const emailChanged = !emailInput.disabled && emailInput.value !== (editingUser.email || "");
     const roleChanged = !roleSelect.disabled && roleSelect.value !== editingUser.role;
-    if (!emailChanged && !roleChanged) {
+    const departmentsChanged = JSON.stringify([...selectedDepartmentIds].sort()) !==
+      JSON.stringify([...originalDepartmentIds].sort());
+    if (!emailChanged && !roleChanged && !departmentsChanged) {
       editError.textContent = "Nenhuma alteração foi feita.";
       return;
     }
 
     let selectedDepartments;
-    if (roleChanged && roleSelect.value === "solicitador") {
+    if (roleSelect.value === "solicitador" && (roleChanged || departmentsChanged)) {
       selectedDepartments = Array.from(selectedDepartmentIds);
       if (!selectedDepartments || !selectedDepartments.length) {
-        editError.textContent = "Selecione pelo menos um departamento para mudar o tipo para solicitador.";
+        editError.textContent = "Selecione pelo menos um departamento para o perfil de solicitador.";
         return;
       }
     }
 
     const changes = [
       ...(emailChanged ? ["o e-mail"] : []),
-      ...(roleChanged ? ["o perfil"] : [])
+      ...(roleChanged ? ["o perfil"] : []),
+      ...(departmentsChanged && roleSelect.value === "solicitador" ? ["os departamentos"] : [])
     ];
     if (!window.confirm(`Salvar ${changes.join(" e ")} da conta ${editingUser.username}?`)) return;
 
@@ -212,8 +202,8 @@
       if (emailChanged) body.email = emailInput.value;
       if (roleChanged) {
         body.role = roleSelect.value;
-        if (selectedDepartments) body.departmentIds = selectedDepartments;
       }
+      if (selectedDepartments) body.departmentIds = selectedDepartments;
       await request(`/api/users/${encodeURIComponent(editingUser.username)}`, {
         method: "PATCH", auth: true, body: JSON.stringify(body)
       });

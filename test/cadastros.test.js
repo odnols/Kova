@@ -578,63 +578,45 @@ test("um único salvamento atualiza e-mail e perfil do usuário", async () => {
   assert.equal(info.children[0].textContent, "Aprovado");
 });
 
-test("pesquisa de departamentos mostra somente correspondências e preserva seleções ao refiltrar", async () => {
-  const account = { username: "comprador", displayName: "Comprador", role: "comprador", accountStatus: "approved", email: "comprador@example.test" };
+test("vínculos de departamentos listam todos os departamentos e salvam alterações sem mudar o perfil", async () => {
+  const account = { username: "solicitador", displayName: "Solicitador", role: "solicitador", accountStatus: "approved",
+    email: "solicitador@example.test", departmentIds: ["d1"] };
   const departments = [
     { id: "d1", name: "Finanças" },
     { id: "d2", name: "Operações" }
   ];
-  const { elements, window, calls } = await setup("", null, {
+  const { elements, calls } = await setup("", null, {
     departments,
     request: async (url, options) => {
       if (url === "/api/users") return [account];
-      if (url === "/api/users/comprador") {
+      if (url === "/api/users/solicitador") {
         Object.assign(account, JSON.parse(options.body));
         return { ...account, departmentIds: account.departmentIds || [] };
       }
       return [];
     }
   });
-  window.DepartmentData.renderChoices = (container, matches, selected = []) => {
-    container.replaceChildren(...matches.map((department) => {
-      const label = new Element();
-      const input = new Element();
-      input.type = "checkbox";
-      input.value = department.id;
-      input.checked = selected.includes(department.id);
-      label.textContent = department.name;
-      label.appendChild(input);
-      return label;
-    }));
-  };
   await elements.get("usersList").children[0].children[1].listeners.click();
-  elements.get("editUserRole").value = "solicitador";
-  elements.get("editUserRole").listeners.change();
-  assert.equal(elements.get("editUserDepartmentOptions").children.length, 0);
-
-  const search = elements.get("editUserDepartmentSearch");
-  search.value = "FINANCAS";
-  search.listeners.input();
-  assert.equal(elements.get("editUserDepartmentOptions").children.length, 1);
-  assert.equal(elements.get("editUserDepartmentOptions").children[0].children[0].value, "d1");
-
-  search.value = "oper";
-  search.listeners.input();
-  const operations = elements.get("editUserDepartmentOptions").children[0].children[0];
-  assert.equal(operations.value, "d2");
-  operations.checked = true;
-  elements.get("editUserDepartmentOptions").listeners.change({ target: operations });
-
-  search.value = "fin";
-  search.listeners.input();
-  assert.equal(elements.get("editUserDepartmentOptions").children.length, 1);
-  search.value = "oper";
-  search.listeners.input();
-  assert.equal(elements.get("editUserDepartmentOptions").children[0].children[0].checked, true);
+  const choices = elements.get("editUserDepartmentOptions").children;
+  assert.deepEqual(choices.map((choice) => choice.textContent), ["Finanças", "Operações"]);
+  const finance = choices[0];
+  const operations = choices[1];
+  assert.equal(finance.dataset.selected, "true");
+  assert.equal(finance.dataset.pending, "false");
+  assert.equal(finance["aria-pressed"], "true");
+  assert.equal(operations.dataset.selected, "false");
+  assert.equal(operations.dataset.pending, "false");
+  finance.listeners.click();
+  operations.listeners.click();
+  assert.equal(finance.dataset.pending, "true");
+  assert.equal(operations.dataset.pending, "true");
+  finance.listeners.click();
+  assert.equal(finance.dataset.pending, "false");
 
   await submit(elements.get("userEditForm"));
-  const update = calls.find((call) => call.url === "/api/users/comprador" && call.options.method === "PATCH");
-  assert.deepEqual(JSON.parse(update.options.body).departmentIds, ["d2"]);
+  const update = calls.find((call) => call.url === "/api/users/solicitador" && call.options.method === "PATCH");
+  assert.deepEqual(JSON.parse(update.options.body).departmentIds, ["d1", "d2"]);
+  assert.equal(JSON.parse(update.options.body).role, undefined);
 });
 
 for (const scenario of [

@@ -301,12 +301,10 @@
               </div>
               <fieldset id="editUserDepartments" class="field department-field hidden">
                 <legend>Departamentos</legend>
-                <div class="field">
-                  <label for="editUserDepartmentSearch">Pesquisar departamento</label>
-                  <input id="editUserDepartmentSearch" type="search" placeholder="Digite o nome do departamento">
-                </div>
-                <p id="editUserDepartmentStatus" class="field-hint" role="status">Digite para pesquisar departamentos.</p>
-                <div id="editUserDepartmentOptions" class="department-options"></div>
+                <p class="field-hint">Selecione os departamentos vinculados ao usuário.</p>
+                <div id="editUserDepartmentOptions" class="user-department-options" role="group"
+                  aria-label="Departamentos vinculados ao usuário"></div>
+                <p id="editUserDepartmentsEmpty" class="field-hint" hidden>Nenhum departamento cadastrado.</p>
               </fieldset>
               <div class="dialog-actions">
                 <button id="cancelUserEdit" class="btn btn-secondary btn-small" type="button">Descartar alterações</button>

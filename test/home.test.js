@@ -41,7 +41,8 @@ async function setup(summaryError = "") {
       { id: "d", name: "Antigo" },
       { id: "e", name: "Prazo longo", expiresOn: "2027-04-04" },
       { id: "f", name: "Um mês", expiresOn: "2027-01-04" },
-      { id: "g", name: "Três meses", expiresOn: "2027-03-04" }
+      { id: "g", name: "Três meses", expiresOn: "2027-03-04" },
+      { id: "h", name: "Fracassado", expiresOn: "2026-12-03", fracassado: true }
     ],
     items: [
       { description: "Papel", fullDescription: "Papel sulfite branco A4", unit: "UN", lot: 1, number: 2, total: 2.5, supplierId: "s1", supplierName: "Loja", price: 4 },
@@ -105,6 +106,10 @@ test("início lista pregões, filtra nome e número e restringe o início do ped
   assert.equal(expirationClass("Prazo longo"), "deadline-pill on-time");
   assert.equal(expirationClass("Um mês"), "deadline-pill warning");
   assert.equal(expirationClass("Três meses"), "deadline-pill warning");
+  const failed = list.children.find((row) => row.children[0].textContent === "Fracassado");
+  const failedStatus = failed.children.find((child) => String(child.className || "").startsWith("deadline-pill"));
+  assert.equal(failedStatus.textContent, "Fracassado");
+  assert.equal(failedStatus.className, "deadline-pill expired");
   const expiredActions = list.children.find((row) => row.children[0].textContent === "Vence hoje").children.at(-1);
   assert.ok(!expiredActions.children.some((child) => child.tag === "a"));
   assert.equal(expiredActions.children.at(-1).textContent, "Indisponível para novo pedido");

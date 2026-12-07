@@ -1028,6 +1028,17 @@ body {
     background: #fff0f0
 }
 
+.order-row.completed,
+.supplier-card.completed {
+    border-color: #c3e8d1;
+    background: #e2f6ec
+}
+
+.order-row .status-pill.concluido,
+.supplier-card .status-pill.concluido {
+    white-space: normal
+}
+
 .order-number {
     font-size: 12px;
     font-weight: 700;
@@ -2881,6 +2892,12 @@ input {
     outline-color: #c65a65
 }
 
+[data-theme="dark"] .order-row.completed,
+[data-theme="dark"] .supplier-card.completed {
+    background: #204638;
+    border-color: #37664f
+}
+
 [data-theme="dark"] .status-pill {
     background: #49391e;
     color: #f3cf86
@@ -3430,6 +3447,15 @@ input {
 }
 
 #tenderDepartments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  max-height: 300px;
+  overflow: auto;
+}
+
+#editUserDepartmentOptions {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
