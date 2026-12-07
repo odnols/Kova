@@ -44,6 +44,9 @@
       const requestedSupplier = nextOrder.codigo_fornecedor;
       try {
         const result = await request(`/api/orders/${encodeURIComponent(orderId)}/supplier-share-code`, { method: "POST", auth: true });
+        if (/^[a-f0-9]{64}$/i.test(result?.code || "")) {
+          throw new Error("A API publicada ainda está na versão antiga. Publique a versão atualizada do KovAPI e tente novamente.");
+        }
         if (!/^[A-Za-z0-9]{10}$/.test(result?.code || "")) throw new Error("A API retornou um código de compartilhamento inválido.");
         if (order?.id !== orderId || order.codigo_fornecedor !== requestedSupplier) return;
         code = result.code;

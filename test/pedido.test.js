@@ -159,6 +159,13 @@ test("erro no link do fornecedor não esconde os detalhes e pedido não identifi
   assert.equal(pending.elements.get("supplierShareLink").hidden, true);
 });
 
+test("informa quando a API ainda retorna o código antigo de 64 caracteres", async () => {
+  const af = { origem: "pregao", status: "em aberto", identificado: true, tipo_documento: "AF", AF: "42", data: "2026-01-01" };
+  const outdatedApi = await setup(af, "comprador", { shareCode: "a".repeat(64) });
+  assert.match(outdatedApi.elements.get("detailsError").textContent, /API publicada ainda está na versão antiga/);
+  assert.equal(outdatedApi.elements.get("supplierShareLink").hidden, true);
+});
+
 test("cabeçalho separa departamento e omite o nome repetido da licitação", async () => {
   const { elements } = await setup({
     origem: "pregao", status: "em aberto", descricao: "018/2026 - Limpeza", fornecedor: "Empresa",
