@@ -44,7 +44,7 @@
       const requestedSupplier = nextOrder.codigo_fornecedor;
       try {
         const result = await request(`/api/orders/${encodeURIComponent(orderId)}/supplier-share-code`, { method: "POST", auth: true });
-        if (!/^[a-f0-9]{64}$/.test(result?.code || "")) throw new Error("A API retornou um código de compartilhamento inválido.");
+        if (!/^[A-Za-z0-9]{10}$/.test(result?.code || "")) throw new Error("A API retornou um código de compartilhamento inválido.");
         if (order?.id !== orderId || order.codigo_fornecedor !== requestedSupplier) return;
         code = result.code;
         supplierCode = requestedSupplier;

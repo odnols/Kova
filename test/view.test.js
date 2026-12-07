@@ -76,6 +76,21 @@ test("link de fornecedor consulta o código público com e sem sessão e mantém
   assert.match(invalid.get("ordersList").innerHTML, /Código inválido/);
 });
 
+test("código curto preserva maiúsculas na consulta pública e na pesquisa", async () => {
+  const code = "AbCdEf1234";
+  for (const authenticated of [false, true]) {
+    const elements = await setup({ code, authenticated, role: authenticated ? "comprador" : "" });
+    assert.equal(elements.requestedCodes[0], code);
+    assert.match(elements.get("ordersList").innerHTML, /PED-1/);
+    if (authenticated) {
+      elements.get("supplierCodeSearch").value = "aBcDeF1234";
+      elements.get("supplierCodeSearch").listeners.input();
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(elements.requestedCodes.at(-1), "aBcDeF1234");
+    }
+  }
+});
+
 test("compradores, administradores e solicitadores pesquisam fornecedores por nome", async () => {
   const orders = [
     { ...order, id: "PED-A", fornecedor: "Papelaria São José", status: "em aberto", data_entrega: "2099-01-01" },

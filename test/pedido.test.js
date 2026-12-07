@@ -41,7 +41,7 @@ class Element {
   }
 }
 
-async function setup(orderOverrides = {}, role = "comprador", { deliveryResponse, shareError, shareCode = "a".repeat(64) } = {}) {
+async function setup(orderOverrides = {}, role = "comprador", { deliveryResponse, shareError, shareCode = "AbCdEf1234" } = {}) {
   const elements = new Map();
   const events = {};
   const calls = [];
@@ -111,7 +111,7 @@ async function setup(orderOverrides = {}, role = "comprador", { deliveryResponse
 }
 
 test("AF copia o link do fornecedor e mantém a pílula em novas renderizações", async () => {
-  const code = "c".repeat(64);
+  const code = "AbCdEf1234";
   const af = { origem: "pregao", status: "em aberto", identificado: true, tipo_documento: "AF", AF: "42", data: "2026-01-01" };
   const { elements, clipboard } = await setup(af, "comprador", { shareCode: code });
   const link = elements.get("supplierShareLink");
@@ -132,7 +132,7 @@ test("AF copia o link do fornecedor e mantém a pílula em novas renderizações
 });
 
 test("falha ao copiar disponibiliza o link completo para cópia manual", async () => {
-  const code = "d".repeat(64);
+  const code = "XyZabc9876";
   const af = { origem: "pregao", status: "em aberto", identificado: true, tipo_documento: "AF", AF: "42", data: "2026-01-01" };
   const { elements, clipboard } = await setup(af, "comprador", { shareCode: code });
   clipboard.fail = true;

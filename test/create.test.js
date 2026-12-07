@@ -139,7 +139,7 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
         if (url === "/api/me") return { username: "teste", displayName: "Teste", role, departmentIds: ["d1"] };
         if (url.endsWith("/supplier-share-code")) {
           if (deleteOptions.shareError) throw new Error(deleteOptions.shareError);
-          return { code: "c".repeat(64) };
+          return { code: "AbCdEf1234" };
         }
         if (url === "/api/tenders") {
           data.tenderRequests++;
@@ -284,9 +284,9 @@ test("edição de AF identifica o documento, copia o link e distingue o autor Si
   assert.equal(elements.get("orderCreatorName").textContent, "Sistema");
   const share = elements.get("supplierShareLink");
   assert.equal(share.hidden, false);
-  assert.equal(share.textContent, `🔗 ${"c".repeat(64)}`);
+  assert.equal(share.textContent, "🔗 AbCdEf1234");
   await share.listeners.click();
-  assert.equal(clipboard.copied[0], `https://example.test/pedidos.html?code=${"c".repeat(64)}`);
+  assert.equal(clipboard.copied[0], "https://example.test/pedidos.html?code=AbCdEf1234");
   assert.equal(elements.get("supplierShareStatus").textContent, "Link copiado.");
   clipboard.fail = true;
   await share.listeners.click();

@@ -13,6 +13,9 @@
   let loadSequence = 0;
   let currentStatusFilter = "";
   let loadedShareCode = "";
+  let shortShareMode = false;
+  const isShortShareCode = (code) => /^[A-Za-z0-9]{10}$/.test(code);
+  const isLegacyCode = (code) => /^(?:[0-9a-f]{16}|[0-9a-f]{32}|[0-9a-f]{64})$/i.test(code);
 
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   const formatItemIndex = (value) => escapeHtml(value === "" ? "—" : value ?? "—");
@@ -78,7 +81,8 @@
   };
   
   const getFilteredOrders = () => {
-    const code = $("supplierCodeSearch").value.trim().toLowerCase();
+    const rawCode = $("supplierCodeSearch").value.trim();
+    const code = isShortShareCode(rawCode) ? rawCode : rawCode.toLowerCase();
     const supplierName = supplierKey($("supplierNameSearch").value);
     const query = $("searchInput").value.trim().toLocaleLowerCase("pt-BR");
     const status = currentStatusFilter;
@@ -86,13 +90,14 @@
     if (urlTenderId) filtered = filtered.filter((order) => order.tenderId === urlTenderId);
     if (supplierName) filtered = filtered.filter((order) => supplierKey(order.fornecedor).includes(supplierName));
     if (code) {
-      const isHexCode = /^(?:[0-9a-f]{16}|[0-9a-f]{32}|[0-9a-f]{64})$/.test(code);
+      const isHexCode = isLegacyCode(code);
+      const isShareCode = isShortShareCode(code);
       const isTaxDoc = /^(?:\d{11}|[0-9a-z]{14})$/.test(code);
       
-      if (!isHexCode && !isTaxDoc) return { orders: [], code, invalidCode: true };
+      if (!isHexCode && !isShareCode && !isTaxDoc) return { orders: [], code, invalidCode: true };
       
       filtered = filtered.filter((order) => {
-        if (isHexCode) {
+        if (isHexCode || isShareCode) {
           if (code === loadedShareCode) return true;
           return authenticated
             ? order.codigo_fornecedor === code || order.codigo_publico === code
@@ -222,11 +227,11 @@
   };
   const renderOrders = () => {
     hideItemDescription();
-    const urlCodeLower = urlCode.trim().toLowerCase();
-    const isHexCode = /^(?:[0-9a-f]{16}|[0-9a-f]{32}|[0-9a-f]{64})$/.test(urlCodeLower);
-    const isTaxDoc = /^(?:\d{11}|[0-9a-z]{14})$/.test(urlCodeLower);
+    const urlCodeValue = urlCode.trim();
+    const isHexCode = isLegacyCode(urlCodeValue);
+    const isTaxDoc = /^(?:\d{11}|[0-9a-z]{14})$/i.test(urlCodeValue);
     
-    if (!authenticated && urlCodeLower && !isHexCode && !isTaxDoc) {
+    if (!authenticated && urlCodeValue && !isHexCode && !isShortShareCode(urlCodeValue) && !isTaxDoc) {
       updateStats([]);
       $("ordersList").innerHTML = '<div class="empty-state"><strong>Código inválido.</strong><p>Verifique o link recebido ou <a href="#login" data-login data-login-next="pedidos.html">entre no sistema</a>.</p></div>';
       return;
@@ -245,23 +250,26 @@
   };
   const load = async () => {
     const sequence = ++loadSequence;
-    const code = $("supplierCodeSearch").value.trim().toLowerCase();
-    const isHexCode = /^(?:[0-9a-f]{16}|[0-9a-f]{32}|[0-9a-f]{64})$/.test(code);
+    const rawCode = $("supplierCodeSearch").value.trim();
+    const isShortCode = isShortShareCode(rawCode);
+    const code = isShortCode ? rawCode : rawCode.toLowerCase();
+    const isHexCode = isLegacyCode(code);
     const isTaxDoc = /^(?:\d{11}|[0-9a-z]{14})$/.test(code);
+    shortShareMode = isShortCode;
     
-    if (!authenticated && code && !isHexCode && !isTaxDoc) {
+    if (!authenticated && code && !isHexCode && !isShortCode && !isTaxDoc) {
       orders = [];
       renderOrders();
       return;
     }
     try {
       const [loaded, depts] = await Promise.all([
-        loadOrders(authenticated && code.length !== 64 ? "" : code),
+        loadOrders(authenticated && !isShortCode && code.length !== 64 ? "" : code),
         authenticated ? window.DepartmentData.load() : Promise.resolve([])
       ]);
       if (sequence !== loadSequence) return;
       orders = loaded;
-      loadedShareCode = code.length === 64 && isHexCode ? code : "";
+      loadedShareCode = isShortCode || (code.length === 64 && isHexCode) ? code : "";
       departments = depts;
       const withoutCode = orders.find((order) => order.fornecedor && !order.codigo_fornecedor);
       if (withoutCode) {
@@ -299,7 +307,14 @@
   if (!authenticated) $("supplierCodeSearch").placeholder = "Código informado no link";
   $("searchInput").addEventListener("input", renderOrders);
   $("supplierNameSearch").addEventListener("input", renderOrders);
-  $("supplierCodeSearch").addEventListener("input", renderOrders);
+  $("supplierCodeSearch").addEventListener("input", () => {
+    const code = $("supplierCodeSearch").value.trim();
+    if (authenticated && (isShortShareCode(code) || shortShareMode)) {
+      load();
+    } else {
+      renderOrders();
+    }
+  });
   initializeFilterUI();
   const hideItemDescription = bindDescriptionTooltip($("ordersList"), $("itemDescription"));
   $("ordersList").addEventListener("click", async (event) => {
