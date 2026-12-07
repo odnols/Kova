@@ -24,7 +24,8 @@ class Element {
   appendChild(child) { this.append(child); }
   replaceChildren(...children) { this.children = []; this.append(...children); }
   remove() { this.parentElement.children = this.parentElement.children.filter((child) => child !== this); }
-  focus() {}
+  focus() { this.focused = true; }
+  select() { this.selected = true; }
   addEventListener(type, callback) { this.listeners[type] = callback; }
   setAttribute(name, value) { this[name] = value; }
   querySelector(selector) {
@@ -40,10 +41,14 @@ class Element {
   }
 }
 
-async function setup(orderOverrides = {}, role = "comprador", { deliveryResponse } = {}) {
+async function setup(orderOverrides = {}, role = "comprador", { deliveryResponse, shareError, shareCode = "a".repeat(64) } = {}) {
   const elements = new Map();
   const events = {};
   const calls = [];
+  const clipboard = { values: [], fail: false, async writeText(value) {
+    if (this.fail) throw new Error("Área de transferência indisponível");
+    this.values.push(value);
+  } };
   const suppliers = [{ id: "s1", name: "Fornecedor A" }, { id: "s2", name: "Empresa Açúcar" }];
   const order = { id: "PED-000001", origem: "dispensa", status: "aprovado", versao: 1, data_entrega: "2099-01-01", desdobros: [17],
     descricao: "Pedido", departmentName: "Saúde", comentarios: [], itens: [
@@ -56,7 +61,9 @@ async function setup(orderOverrides = {}, role = "comprador", { deliveryResponse
   const html = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
   for (const match of html.matchAll(/\bid="([^"]+)"/g)) document.getElementById(match[1]);
   const orderDataWindow = { innerWidth: 800, innerHeight: 600 };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), { window: orderDataWindow, document });
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), {
+    window: orderDataWindow, document, URL, location: { href: "https://example.test/pedido.html" }, navigator: { clipboard }
+  });
   const window = {
     addEventListener(type, callback) { (events[type] ||= []).push(callback); },
     dispatchEvent() {},
@@ -64,6 +71,8 @@ async function setup(orderOverrides = {}, role = "comprador", { deliveryResponse
     DeliveryMap: { render() {} },
     OrderData: {
       bindUnitPriceInput: orderDataWindow.OrderData.bindUnitPriceInput,
+      bindSupplierShare: orderDataWindow.OrderData.bindSupplierShare,
+      displayOrderLabel: orderDataWindow.OrderData.displayOrderLabel,
       shortItemDescription: orderDataWindow.OrderData.shortItemDescription,
       bindDescriptionTooltip: orderDataWindow.OrderData.bindDescriptionTooltip,
       bindDesdobroFields: orderDataWindow.OrderData.bindDesdobroFields,
@@ -75,6 +84,10 @@ async function setup(orderOverrides = {}, role = "comprador", { deliveryResponse
       },
       supplierKey: (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase(),
       request: async (url, options) => {
+        if (url.endsWith("/supplier-share-code")) {
+          if (shareError) throw new Error(shareError);
+          return { code: shareCode };
+        }
         if (url === "/api/suppliers") return [...suppliers];
         if (url.endsWith("/documents")) return [];
         if (url.endsWith("/cancellation-attachments") || url.endsWith("/invoices")) return [];
@@ -91,11 +104,60 @@ async function setup(orderOverrides = {}, role = "comprador", { deliveryResponse
   }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "pedido.js"), "utf8"), {
     document, window, sessionStorage, location: { search: "?id=PED-000001", href: "https://example.test/pedido.html" },
-    history: { replaceState() {} }, URL, URLSearchParams, Option, Event: class {}
+    history: { replaceState() {} }, URL, URLSearchParams, Option, Event: class {}, navigator: { clipboard }
   });
   await new Promise((resolve) => setImmediate(resolve));
-  return { elements, events, calls, suppliers };
+  return { elements, events, calls, suppliers, clipboard };
 }
+
+test("AF copia o link do fornecedor e mantém a pílula em novas renderizações", async () => {
+  const code = "c".repeat(64);
+  const af = { origem: "pregao", status: "em aberto", identificado: true, tipo_documento: "AF", AF: "42", data: "2026-01-01" };
+  const { elements, clipboard } = await setup(af, "comprador", { shareCode: code });
+  const link = elements.get("supplierShareLink");
+  assert.equal(link.hidden, false);
+  assert.equal(link.textContent, `🔗 ${code}`);
+  assert.match(link["aria-label"], /Copiar link/);
+  const page = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
+  assert.match(page, /<button id="supplierShareLink"[^>]*type="button"/);
+  await link.listeners.click();
+  assert.deepEqual(clipboard.values, [`https://example.test/pedidos.html?code=${code}`]);
+  assert.equal(elements.get("supplierShareStatus").textContent, "Link copiado.");
+  assert.equal(elements.get("supplierShareFallback").hidden, true);
+  elements.get("orderStatus").value = "indeferido";
+  const form = elements.get("statusForm");
+  await form.listeners.submit({ preventDefault() {}, currentTarget: form });
+  assert.equal(elements.get("supplierShareLink"), link);
+  assert.equal(link.textContent, `🔗 ${code}`);
+});
+
+test("falha ao copiar disponibiliza o link completo para cópia manual", async () => {
+  const code = "d".repeat(64);
+  const af = { origem: "pregao", status: "em aberto", identificado: true, tipo_documento: "AF", AF: "42", data: "2026-01-01" };
+  const { elements, clipboard } = await setup(af, "comprador", { shareCode: code });
+  clipboard.fail = true;
+  await elements.get("supplierShareLink").listeners.click();
+  const input = elements.get("supplierShareUrl");
+  assert.equal(elements.get("supplierShareFallback").hidden, false);
+  assert.equal(input.value, `https://example.test/pedidos.html?code=${code}`);
+  assert.equal(input.focused, true);
+  assert.equal(input.selected, true);
+  assert.match(elements.get("supplierShareStatus").textContent, /manualmente/);
+  clipboard.fail = false;
+  await elements.get("supplierShareLink").listeners.click();
+  assert.equal(elements.get("supplierShareFallback").hidden, true);
+  assert.equal(elements.get("supplierShareStatus").textContent, "Link copiado.");
+});
+
+test("erro no link do fornecedor não esconde os detalhes e pedido não identificado não mostra link", async () => {
+  const af = { origem: "pregao", status: "em aberto", identificado: true, tipo_documento: "AF", AF: "42", data: "2026-01-01" };
+  const failure = await setup(af, "comprador", { shareError: "Fornecedor não cadastrado." });
+  assert.match(failure.elements.get("detailsError").textContent, /Fornecedor não cadastrado/);
+  assert.equal(failure.elements.get("detailsContent").classList.contains("hidden"), false);
+  assert.equal(failure.elements.get("supplierShareLink").hidden, true);
+  const pending = await setup({ origem: "pregao", status: "pendente" });
+  assert.equal(pending.elements.get("supplierShareLink").hidden, true);
+});
 
 test("cabeçalho separa departamento e omite o nome repetido da licitação", async () => {
   const { elements } = await setup({
@@ -157,6 +219,30 @@ test("mapa mostra o endereço cadastrado mesmo quando não é possível carregar
   assert.equal(container.children[1].textContent, "Endereço não disponível para exibir o mapa.");
 });
 
+test("mapa do pedido aproxima o endereço encontrado", async () => {
+  let view, markerPoint, loaded;
+  const mapLoaded = new Promise((resolve) => { loaded = resolve; });
+  const map = { setView(point, zoom) { view = { point, zoom }; return this; } };
+  const window = { L: {
+    map: () => map,
+    tileLayer: () => ({ addTo() {} }),
+    marker: (point) => { markerPoint = point; return { addTo() { loaded(); } }; }
+  } };
+  const document = { createElement: () => new Element() };
+  const fetch = async () => ({ ok: true, json: async () => [{ lat: "-23.55", lon: "-46.63" }] });
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "delivery-map.js"), "utf8"), {
+    window, document, fetch, setTimeout
+  });
+  const container = new Element();
+  container.isConnected = true;
+  window.DeliveryMap.render(container, { name: "Prefeitura", description: "Rua A, Cidade" });
+  await mapLoaded;
+  assert.deepEqual(Array.from(view.point), [-23.55, -46.63]);
+  assert.ok(view.zoom >= 18);
+  assert.deepEqual(Array.from(markerPoint), [-23.55, -46.63]);
+  assert.equal(container.children[3].hidden, false);
+});
+
 test("comprador pode indeferir pedido de pregão sem exigir número de AF ou OS", async () => {
   const { elements, calls } = await setup({ origem: "pregao", tenderId: "t1", status: "em aberto" });
   const page = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
@@ -193,7 +279,7 @@ test("entrega e cancelamento usam quantidades inteiras sem enviar o campo de can
 });
 
 test("entregas mostram lote, item e descrição com dica acessível, inclusive após atualização", async () => {
-  const item = { codigo: 1, catalogItemId: "c1", lot: 2, number: 12, descricao: "Papel", fullDescription: "Papel completo",
+  const item = { codigo: 1, catalogItemId: "c1", lot: 2, number: 12, descricao: "Papel", fullDescription: "Papel completo", unidade: "Pacote",
     quantidade: 5, quantidade_entregue: 2, valor_unitario: 3 };
   const { fullDescription, ...savedItem } = item;
   const { elements } = await setup({ status: "em aberto", itens: [item] }, "fornecedor", {
@@ -214,7 +300,9 @@ test("entregas mostram lote, item e descrição com dica acessível, inclusive a
   const list = elements.get("deliveryItems");
   list.listeners.pointerover({ target: button });
   assert.equal(detail.hidden, false);
-  assert.equal(detail.textContent, fullDescription);
+  assert.equal(detail.children[0].textContent, fullDescription);
+  assert.equal(detail.children[1].textContent, "Pacote");
+  assert.equal(detail.children[1].className, "requested-item-unit");
   list.listeners.pointerout({ target: button });
   assert.equal(detail.hidden, true);
   list.listeners.focusin({ target: button });
@@ -225,6 +313,7 @@ test("entregas mostram lote, item e descrição com dica acessível, inclusive a
   await form.listeners.submit({ preventDefault() {}, currentTarget: form });
   row = elements.get("deliveryItems").children[0];
   assert.equal(row.children[2].children[0].children[1].dataset.description, fullDescription);
+  assert.equal(row.children[2].children[0].children[1].dataset.unit, "Pacote");
 
   const page = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
   assert.match(page, /<th>Lote<\/th><th>Item<\/th><th>Descrição do item<\/th><th>Qtd\. total<\/th><th>Qtd\. entregue<\/th>/);

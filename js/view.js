@@ -12,6 +12,7 @@
   const urlTenderId = new URLSearchParams(location.search).get("tender") || "";
   let loadSequence = 0;
   let currentStatusFilter = "";
+  let loadedShareCode = "";
 
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   const formatItemIndex = (value) => escapeHtml(value === "" ? "—" : value ?? "—");
@@ -85,13 +86,14 @@
     if (urlTenderId) filtered = filtered.filter((order) => order.tenderId === urlTenderId);
     if (supplierName) filtered = filtered.filter((order) => supplierKey(order.fornecedor).includes(supplierName));
     if (code) {
-      const isHexCode = /^(?:[0-9a-f]{16}|[0-9a-f]{32})$/.test(code);
+      const isHexCode = /^(?:[0-9a-f]{16}|[0-9a-f]{32}|[0-9a-f]{64})$/.test(code);
       const isTaxDoc = /^(?:\d{11}|[0-9a-z]{14})$/.test(code);
       
       if (!isHexCode && !isTaxDoc) return { orders: [], code, invalidCode: true };
       
       filtered = filtered.filter((order) => {
         if (isHexCode) {
+          if (code === loadedShareCode) return true;
           return authenticated
             ? order.codigo_fornecedor === code || order.codigo_publico === code
             : (order.codigo_publico || order.codigo_fornecedor) === code;
@@ -153,7 +155,7 @@
           ${order.desdobros?.length ? `<div class="order-meta">Desdobro${order.desdobros.length > 1 ? "s" : ""}: ${escapeHtml(order.desdobros.join(", "))}</div>` : ""}
         </div>
         <div><span class="status-pill ${order.status === "concluido" ? "concluido" : ""}">${statusName(order.status)}</span><div class="order-meta">${order.itens.length} item(ns)</div></div>
-        <div class="order-financial"><span>Total: ${money(order.total)}</span><span>Entregue: ${money(order.valor_entregue)}</span><strong>Em aberto: ${money(order.valor_aberto)}</strong></div>
+        <div class="order-financial">${order.tipo_documento === "AF" ? "" : `<span>Total: ${money(order.total)}</span><span>Entregue: ${money(order.valor_entregue)}</span>`}<strong>Em aberto: ${money(order.valor_aberto)}</strong></div>
         ${orderActions(order)}
       </article>`;
     }).join("");
@@ -180,6 +182,7 @@
         </div>
         <div class="supplier-cards">${filtered.map((order) => {
       const overdue = isOverdue(order);
+      const isAF = order.tipo_documento === "AF";
       const displayItems = order.itens.slice(0, 3);
       const hasMoreItems = order.itens.length > 3;
       return `
@@ -195,21 +198,21 @@
               </div>
               <div class="table-scroll">
                 <table class="items-table supplier-items">
-                  <thead><tr><th>Lote</th><th>Item</th><th>Descrição do item</th><th>Qtd. total</th><th>Qtd. entregue</th><th>Valor total</th><th>Entregue</th><th>Em aberto</th></tr></thead>
+                  <thead><tr><th>Lote</th><th>Item</th><th>Descrição do item</th><th>Qtd. total</th><th>Qtd. entregue</th>${isAF ? "" : "<th>Valor total</th><th>Entregue</th>"}<th>Em aberto</th></tr></thead>
                   <tbody>${displayItems.map((item) => `<tr>
                     <td><span class="tender-item-value">${formatItemIndex(item.lot ?? item.lote)}</span></td>
                     <td><span class="tender-item-value">${formatItemIndex(item.number ?? item.numero)}</span></td>
-                    <td><div class="supplier-item-description"><span class="tender-item-value">${escapeHtml(shortItemDescription(item.descricao))}</span><button type="button" class="tender-description-info" data-description="${escapeHtml(item.fullDescription || item.descricao)}" aria-label="Descrição completa de ${escapeHtml(item.descricao)}" aria-describedby="itemDescription"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg></button></div></td>
+                    <td><div class="supplier-item-description"><span class="tender-item-value">${escapeHtml(shortItemDescription(item.descricao))}</span><button type="button" class="tender-description-info" data-description="${escapeHtml(item.fullDescription || item.descricao)}" data-unit="${escapeHtml(item.unidade || "")}" aria-label="Descrição completa de ${escapeHtml(item.descricao)}" aria-describedby="itemDescription"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg></button></div></td>
                     <td><span class="tender-item-value">${item.quantidade}${item.quantidade_cancelada ? ` (cancelado: ${item.quantidade_cancelada})` : ""}</span></td>
                     <td><span class="tender-item-value">${item.quantidade_entregue}</span></td>
-                    <td><span class="tender-item-value">${money(item.valor_total)}</span></td>
-                    <td><span class="tender-item-value">${money(item.valor_entregue)}</span></td>
+                    ${isAF ? "" : `<td><span class="tender-item-value">${money(item.valor_total)}</span></td>
+                    <td><span class="tender-item-value">${money(item.valor_entregue)}</span></td>`}
                     <td><span class="tender-item-value">${money(item.valor_aberto)}</span></td>
                   </tr>`).join("")}</tbody>
                 </table>
               </div>
               <div class="supplier-card-bottom">
-                <div class="supplier-card-totals"><span>Total <strong>${money(order.total)}</strong></span><span>Entregue <strong>${money(order.valor_entregue)}</strong></span><span>Em aberto <strong>${money(order.valor_aberto)}</strong></span></div>
+                <div class="supplier-card-totals">${isAF ? "" : `<span>Total <strong>${money(order.total)}</strong></span><span>Entregue <strong>${money(order.valor_entregue)}</strong></span>`}<span>Em aberto <strong>${money(order.valor_aberto)}</strong></span></div>
                 ${hasMoreItems ? `<div class="items-count">+${order.itens.length - 3} item(ns)</div>` : ""}
               </div>
               ${orderActions(order)}
@@ -220,7 +223,7 @@
   const renderOrders = () => {
     hideItemDescription();
     const urlCodeLower = urlCode.trim().toLowerCase();
-    const isHexCode = /^(?:[0-9a-f]{16}|[0-9a-f]{32})$/.test(urlCodeLower);
+    const isHexCode = /^(?:[0-9a-f]{16}|[0-9a-f]{32}|[0-9a-f]{64})$/.test(urlCodeLower);
     const isTaxDoc = /^(?:\d{11}|[0-9a-z]{14})$/.test(urlCodeLower);
     
     if (!authenticated && urlCodeLower && !isHexCode && !isTaxDoc) {
@@ -243,7 +246,7 @@
   const load = async () => {
     const sequence = ++loadSequence;
     const code = $("supplierCodeSearch").value.trim().toLowerCase();
-    const isHexCode = /^(?:[0-9a-f]{16}|[0-9a-f]{32})$/.test(code);
+    const isHexCode = /^(?:[0-9a-f]{16}|[0-9a-f]{32}|[0-9a-f]{64})$/.test(code);
     const isTaxDoc = /^(?:\d{11}|[0-9a-z]{14})$/.test(code);
     
     if (!authenticated && code && !isHexCode && !isTaxDoc) {
@@ -253,11 +256,12 @@
     }
     try {
       const [loaded, depts] = await Promise.all([
-        loadOrders(authenticated ? "" : code),
+        loadOrders(authenticated && code.length !== 64 ? "" : code),
         authenticated ? window.DepartmentData.load() : Promise.resolve([])
       ]);
       if (sequence !== loadSequence) return;
       orders = loaded;
+      loadedShareCode = code.length === 64 && isHexCode ? code : "";
       departments = depts;
       const withoutCode = orders.find((order) => order.fornecedor && !order.codigo_fornecedor);
       if (withoutCode) {

@@ -21,7 +21,7 @@
     <a class="brand" href="../../index.html" aria-label="Kovarex - Início"><span class="brand-mark" aria-hidden="true">K</span></a>
     <nav class="main-nav" aria-label="Navegação principal">
       <a class="nav-link create-link" href="criar.html">Novo pedido</a>
-      <a class="nav-link" href="pedidos.html">Pedidos</a>
+      <a class="nav-link active" href="pedidos.html" aria-current="location">Pedidos</a>
       <a class="nav-link nav-table-link create-link hidden" href="tabela.html">Tabela</a>
       <a id="authButton" class="nav-link" href="#login">Entrar</a>
     </nav>
@@ -30,7 +30,12 @@
     <div class="page-heading">
       <div>
         <p class="eyebrow">PEDIDO</p>
-        <h1 id="orderTitle">Detalhes do pedido</h1>
+        <div class="order-title-row"><h1 id="orderTitle">Detalhes do pedido</h1><button id="supplierShareLink" class="share-code" type="button" hidden></button></div>
+        <span id="supplierShareStatus" class="field-hint" role="status"></span>
+        <div id="supplierShareFallback" class="field" hidden>
+          <label for="supplierShareUrl">Link para cópia manual</label>
+          <input id="supplierShareUrl" type="text" readonly>
+        </div>
         <p id="orderDescription" class="muted"></p>
         <p id="orderDepartment" class="muted" hidden></p>
         <p id="orderDesdobros" class="muted"></p>

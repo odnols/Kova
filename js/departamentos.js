@@ -4,27 +4,55 @@
   const form = document.getElementById("departmentForm");
   const nameInput = document.getElementById("departmentName");
   const colorInput = document.getElementById("departmentColor");
+  const locationInput = document.getElementById("departmentLocation");
   const save = document.getElementById("saveDepartment");
   const cancel = document.getElementById("cancelDepartment");
   const list = document.getElementById("departmentList");
   const listPanel = document.getElementById("departmentListPanel");
   const error = document.getElementById("departmentError");
   const status = document.getElementById("departmentStatus");
+  const changes = window.FormChanges(form);
   let editingId = "";
   let loadSequence = 0;
+  let locations = [];
+  const colors = ["#7a7a7a", "#e6b098", "#37c85b", "#fbff00"];
+  const updateColor = () => {
+    colorInput.style.backgroundColor = colorInput.value;
+    colorInput.style.color = colorInput.value ? "#111" : "";
+  };
+  const renderLocations = (selected = locationInput.value) => {
+    const makeOption = (label, value) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      return option;
+    };
+    locationInput.replaceChildren(makeOption("Sem endereço padrão", ""), ...locations.map((location) =>
+      makeOption(window.OrderData.deliveryLocationLabel(location), location.id)));
+    if (selected && !locations.some((location) => location.id === selected)) {
+      locationInput.appendChild(makeOption("Endereço anterior indisponível", selected));
+    }
+    locationInput.value = selected;
+  };
+  colorInput.addEventListener("change", updateColor);
+  updateColor();
   const canManage = () => Boolean(sessionStorage.getItem("kova_token")) && ["comprador", "administrador"].includes(sessionStorage.getItem("kova_role"));
   const reset = () => {
     editingId = "";
     form.reset();
+    updateColor();
     save.textContent = "Adicionar";
-    cancel.classList.add("hidden");
+    error.textContent = "";
+    changes.mark();
   };
   const editDepartment = (department) => {
     editingId = department.id;
     nameInput.value = department.name;
-    colorInput.value = department.color || "#000000";
+    colorInput.value = colors.includes(department.color) ? department.color : "";
+    updateColor();
+    renderLocations(department.defaultDeliveryLocationId || "");
     save.textContent = "Salvar";
-    cancel.classList.remove("hidden");
+    changes.mark();
     nameInput.focus();
   };
   window.DepartmentAdmin = { edit: editDepartment };
@@ -39,14 +67,21 @@
     status.textContent = "Carregando departamentos...";
     list.replaceChildren();
     try {
-      const [departments, blockers] = await Promise.all([
+      const [departments, blockers, availableLocations] = await Promise.all([
         window.DepartmentData.load(),
-        window.OrderData.request("/api/catalog/deletion-blockers", { auth: true })
+        window.OrderData.request("/api/catalog/deletion-blockers", { auth: true }),
+        window.OrderData.request("/api/delivery-locations", { auth: true })
       ]);
       if (sequence !== loadSequence) return;
       if (!blockers || !blockers.departments || typeof blockers.departments !== "object" || Array.isArray(blockers.departments)) {
         throw new Error("A API retornou informações de vínculos inválidas.");
       }
+      if (!Array.isArray(availableLocations) || availableLocations.some((location) =>
+        !location || typeof location.id !== "string" || typeof location.name !== "string")) {
+        throw new Error("A API retornou uma lista de locais inválida.");
+      }
+      locations = availableLocations;
+      renderLocations();
       listPanel.hidden = !departments.length;
       status.textContent = departments.length ? "" : "Nenhum departamento cadastrado.";
       departments.slice(0, 10).forEach((department) => {
@@ -110,14 +145,23 @@
       error.textContent = failure.message;
     }
   };
-  cancel.addEventListener("click", reset);
+  cancel.addEventListener("click", () => {
+    if (changes.confirmDiscard()) reset();
+  });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (save.disabled) return;
     save.disabled = true;
+    cancel.disabled = true;
     error.textContent = "";
     try {
       const path = editingId ? `/api/departments/${encodeURIComponent(editingId)}` : "/api/departments";
-      await window.OrderData.request(path, { method: editingId ? "PATCH" : "POST", auth: true, body: JSON.stringify({ name: nameInput.value, color: colorInput.value }) });
+      const defaultDeliveryLocationId = locationInput.value;
+      const saved = await window.OrderData.request(path, { method: editingId ? "PATCH" : "POST", auth: true,
+        body: JSON.stringify({ name: nameInput.value, color: colorInput.value, defaultDeliveryLocationId }) });
+      if (saved?.defaultDeliveryLocationId !== defaultDeliveryLocationId) {
+        throw new Error("A API não confirmou o endereço padrão. Atualize a API e verifique o cadastro.");
+      }
       reset();
       await load();
       window.dispatchEvent(new Event("departmentschange"));
@@ -125,6 +169,7 @@
       error.textContent = failure.message;
     } finally {
       save.disabled = false;
+      cancel.disabled = false;
     }
   });
   window.addEventListener("authchange", () => {

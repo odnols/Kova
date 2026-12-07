@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const { money, estimateDeadline, loadOrders, saveOrder, request, supplierCodeFromDocument, supplierKey, formatTaxDocumentInput } = window.OrderData;
+  const { money, shortItemDescription, estimateDeadline, loadOrders, saveOrder, request, supplierCodeFromDocument, supplierKey, formatTaxDocumentInput } = window.OrderData;
   let orders = [];
   const editingId = new URLSearchParams(location.search).get("id");
   const initialTenderId = new URLSearchParams(location.search).get("tender");
@@ -13,6 +13,8 @@
   let availabilitySequence = 0;
   let editingOrder = null;
   let deliveryLocations = [];
+  let knownDepartments = [];
+  let automaticLocation = "";
   let knownTenders = [];
   let exemption = false;
   let catalogReady = false;
@@ -53,6 +55,14 @@
     }
   };
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+  const supplierShare = window.OrderData.bindSupplierShare({
+    button: $("supplierShareLink"), status: $("supplierShareStatus"), fallback: $("supplierShareFallback"),
+    input: $("supplierShareUrl"), request, onError: (error) => { $("supplierShareStatus").textContent = error.message; }
+  });
+  const itemDescription = (row) => {
+    const input = row.querySelector(".item-description");
+    return input.dataset.fullDescription ?? input.value;
+  };
   const desdobroFields = window.OrderData.bindDesdobroFields($("desdobro"), $("additionalDesdobros"), $("addDesdobro"));
   const isNewCatalogOrder = () => !editingOrder && (linkedOrder || exemption);
   const isBulkTenderOrder = () => !editingOrder && linkedOrder;
@@ -87,16 +97,7 @@
       clearTimeout(tooltipHideTimer);
       if (activeItemInfo && activeItemInfo !== info) activeItemInfo.setAttribute("aria-expanded", "false");
       activeItemInfo = info;
-      detail.replaceChildren();
-      const detailText = document.createElement("p");
-      detailText.textContent = typeof fullDescription === "function" ? fullDescription() : fullDescription;
-      detail.appendChild(detailText);
-      if (unit) {
-        const detailUnit = document.createElement("span");
-        detailUnit.className = "requested-item-unit";
-        detailUnit.textContent = unit;
-        detail.appendChild(detailUnit);
-      }
+      window.OrderData.renderItemDescription(detail, typeof fullDescription === "function" ? fullDescription() : fullDescription, unit);
       detail.hidden = false;
       info.setAttribute("aria-expanded", "true");
       placeDetail(x, y);
@@ -124,8 +125,8 @@
     const candidate = availableItems.find((entry) => entry.id === itemId);
     const summary = tender ? candidate?.description : candidate?.name;
     const description = String(summary || item.descricao || "");
-    const fullDescription = String((tender ? candidate?.fullDescription : candidate?.description) || description);
-    const unit = String(candidate?.unit || "");
+    const fullDescription = String((tender ? candidate?.fullDescription : candidate?.description) || item.fullDescription || description);
+    const unit = String(candidate?.unit || item.unidade || "");
     const quantity = item.quantidade ?? (tender ? "" : 1);
     const price = item.valor_unitario ?? candidate?.price ?? 0;
     const balance = Number(candidate?.available) || 0;
@@ -135,7 +136,7 @@
       <td class="requested-index-cell" data-label="Lote"><input class="item-lot" aria-label="Lote" maxlength="80" value="${escapeHtml(candidate?.lot ?? item.lote ?? "")}" ${tender ? "disabled" : ""}></td>
       <td class="requested-index-cell" data-label="Item"><input class="item-number" aria-label="Item" maxlength="80" value="${escapeHtml(candidate?.number ?? item.numero ?? "")}" ${tender ? "disabled" : ""}></td>
       <td class="requested-description-cell" data-label="Descrição resumida">
-        <div class="requested-item-summary"><span>${escapeHtml(description)}</span><button type="button" class="item-info" aria-label="Descrição completa de ${escapeHtml(description)}" aria-expanded="false" aria-controls="requested-item-tooltip">i</button></div>
+        <div class="requested-item-summary"><span>${escapeHtml(tender ? shortItemDescription(description) : description)}</span><button type="button" class="item-info" aria-label="Descrição completa de ${escapeHtml(description)}" aria-expanded="false" aria-controls="requested-item-tooltip">i</button></div>
         <input type="hidden" class="item-description" value="${escapeHtml(description)}">
         <input type="hidden" class="item-brand" value="${escapeHtml(candidate?.brand || "")}" readonly>
       </td>
@@ -204,8 +205,8 @@
       const fullDescription = linkedOrder ? candidate?.fullDescription : candidate?.description;
       bindItemTooltip(
         row.querySelector(".item-info"),
-        () => String(fullDescription || row.querySelector(".item-description").value || "Descrição completa não cadastrada."),
-        String(candidate?.unit || "")
+        () => String(fullDescription || item.fullDescription || itemDescription(row) || "Descrição completa não cadastrada."),
+        String(candidate?.unit || item.unidade || "")
       );
     }
     if (linkedOrder || exemption) {
@@ -228,6 +229,16 @@
       row.querySelectorAll("input").forEach((input) => { input.readOnly = true; });
       row.querySelector(".complete-item").disabled = true;
       row.querySelector(".remove-item").disabled = true;
+    }
+    if (editingOrder) {
+      const description = row.querySelector(".item-description");
+      description.dataset.fullDescription = description.value;
+      description.value = shortItemDescription(description.value, 20);
+      if (!description.readOnly) {
+        description.addEventListener("focus", () => { description.value = description.dataset.fullDescription; });
+        description.addEventListener("input", () => { description.dataset.fullDescription = description.value; });
+        description.addEventListener("blur", () => { description.value = shortItemDescription(description.dataset.fullDescription, 20); });
+      }
     }
     $("itemsBody").appendChild(row);
     window.OrderData.bindUnitPriceInput(row.querySelector(".item-price"));
@@ -356,11 +367,13 @@
       info.setAttribute("aria-label", `Descrição completa de ${exemption ? candidate.name : candidate.description}`);
       info.setAttribute("aria-expanded", "false");
       info.setAttribute("aria-controls", `item-search-description-${index}`);
-      const detail = document.createElement("p");
+      const detail = document.createElement("div");
       detail.id = `item-search-description-${index}`;
       detail.className = "item-search-description";
       detail.hidden = true;
-      detail.textContent = (exemption ? candidate.description : candidate.fullDescription) || "Descrição completa não cadastrada.";
+      window.OrderData.renderItemDescription(detail,
+        (exemption ? candidate.description : candidate.fullDescription) || (exemption ? candidate.name : candidate.description) || "Descrição completa não cadastrada.",
+        candidate.unit);
       info.addEventListener("click", () => {
         detail.hidden = !detail.hidden;
         info.setAttribute("aria-expanded", String(!detail.hidden));
@@ -413,7 +426,9 @@
     $("copySupplierCode").disabled = !order.codigo_fornecedor;
     $("afNumber").value = order.AF;
     $("documentType").value = order.tipo_documento;
-    $("orderCreatorName").textContent = order.creatorName || "Criador não informado";
+    const systemCreator = order.creatorName === "🤖 Sistema";
+    $("orderCreatorIcon").textContent = systemCreator ? "🤖" : "👤";
+    $("orderCreatorName").textContent = systemCreator ? "Sistema" : (order.creatorName || "Criador não informado");
     $("orderCreatorDepartment").textContent = order.departmentName || "Departamento não informado";
     $("orderCreator").classList.remove("hidden");
     $("itemsBody").innerHTML = "";
@@ -515,8 +530,10 @@
     const tenderUnavailable = setCatalogOptions($("orderTender"), "Selecione uma licitação",
       tenderOptions(tenders, order, selectedDepartment));
     const allowed = user.role === "solicitador" ? departments.filter((department) => user.departmentIds.includes(department.id)) : departments;
+    knownDepartments = allowed;
     const departmentUnavailable = setCatalogOptions($("orderDepartment"), "Selecione um departamento", allowed);
-    const locationUnavailable = setCatalogOptions($("deliveryLocation"), "Selecione um local", locations);
+    const locationUnavailable = setCatalogOptions($("deliveryLocation"), "Selecione um local",
+      locations.map((location) => ({ ...location, name: window.OrderData.deliveryLocationLabel(location) })));
     return tenderUnavailable || departmentUnavailable || locationUnavailable;
   };
   const updateTenderOptionsForDepartment = () => {
@@ -602,7 +619,7 @@
           $("addItemBtn").disabled = true;
         }
         updateItemSearchMode();
-        $("pageTitle").textContent = `Editar ${window.OrderData.orderLabel(order)}`;
+        $("pageTitle").textContent = order.identificado ? window.OrderData.displayOrderLabel(order) : `Editar ${window.OrderData.orderLabel(order)}`;
         $("submitOrder").textContent = "Salvar alterações";
         $("deleteOrder").hidden = false;
         if (linkedOrder) await initializeCatalog(user, order);
@@ -634,6 +651,7 @@
       $("accessMessage").classList.add("hidden");
       $("createPanel").classList.remove("hidden");
       catalogReady = true;
+      if (editingOrder) await supplierShare.load(editingOrder);
     } catch (error) {
       $("accessMessage").textContent = error.message || "Não foi possível verificar o acesso.";
     }
@@ -660,7 +678,7 @@
           const item = candidates.find((candidate) => candidate.id === row.querySelector(".item-catalog")?.value);
           return !item || (!isExemption && (item.price !== Number(row.querySelector(".item-price").value) ||
             (item.brand || "") !== row.querySelector(".item-brand").value ||
-            item.description !== row.querySelector(".item-description").value || (editingOrder && item.supplierCode !== $("supplierCode").value)));
+            item.description !== itemDescription(row) || (editingOrder && item.supplierCode !== $("supplierCode").value)));
         });
         if (changed) $("availabilityStatus").textContent = "Os dados de um item foram alterados ou removidos. Revise os itens antes de salvar.";
         else $("availabilityStatus").textContent = isExemption ? "Pesquise e adicione itens; informe o preço unitário estimado para cada um."
@@ -714,7 +732,23 @@
     if (!exemption && updateTenderOptionsForDepartment()) refreshAvailability();
   });
   $("orderDepartment").addEventListener("change", () => {
+    if (!editingOrder) {
+      const locationId = knownDepartments.find((department) => department.id === $("orderDepartment").value)?.defaultDeliveryLocationId;
+      $("deliveryLocationStatus").textContent = "";
+      if (locationId && deliveryLocations.some((location) => location.id === locationId)) {
+        $("deliveryLocation").value = locationId;
+        automaticLocation = locationId;
+      } else {
+        if (automaticLocation && $("deliveryLocation").value === automaticLocation) $("deliveryLocation").value = "";
+        automaticLocation = "";
+        if (locationId) $("deliveryLocationStatus").textContent = "O endereço padrão deste departamento não está disponível. Selecione outro local.";
+      }
+    }
     if (!exemption && updateTenderOptionsForDepartment()) refreshAvailability();
+  });
+  $("deliveryLocation").addEventListener("change", () => {
+    automaticLocation = "";
+    $("deliveryLocationStatus").textContent = "";
   });
   $("createCatalogItem").addEventListener("click", async () => {
     $("catalogItemError").textContent = "";
@@ -737,10 +771,13 @@
     $("catalogItemError").textContent = "";
     try {
       const name = $("catalogItemName").value.trim();
+      const itemType = $("catalogItemType").value;
+      if (!["material", "servico", "patrimonio"].includes(itemType)) throw new Error("Selecione o tipo do item.");
       const item = await request("/api/catalog-items", { method: "POST", auth: true, body: JSON.stringify({
         name, abbreviation: name.slice(0, 20), unitId: $("catalogItemUnit").value,
-        natureId: $("catalogItemNature").value, description: $("catalogItemDescription").value.trim()
+        natureId: $("catalogItemNature").value, description: $("catalogItemDescription").value.trim(), itemType
       }) });
+      if (item?.itemType !== itemType) throw new Error("A API não confirmou o tipo do item. Atualize a API e verifique o cadastro.");
       availableItems.push(item);
       $("itemSearch").value = item.name;
       renderItemSearch();
@@ -779,6 +816,8 @@
   });
   const resetForm = () => {
     $("orderForm").reset();
+    automaticLocation = "";
+    $("deliveryLocationStatus").textContent = "";
     desdobroFields.set();
     $("orderDate").value = localDate();
     $("deliveryDeadline").value = estimateDeadline($("orderDate").value);
@@ -794,6 +833,65 @@
     $("itemSearchResults").replaceChildren();
     $("availabilityStatus").textContent = "Selecione a licitação e o departamento para escolher os itens.";
   };
+  const showOrderSlips = (saved, tender, location, createdDate) => {
+    if (!tender || !location || !saved.departmentName || !Array.isArray(saved.desdobros) ||
+      !Array.isArray(saved.subPedidosDetalhes) || !saved.subPedidosDetalhes.length ||
+      saved.subPedidosDetalhes.some((child) => !child.fornecedor || !Number.isFinite(child.total) ||
+        !Array.isArray(child.itens) || !child.itens.length || child.itens.some((item) =>
+          !item.descricao || !Number.isSafeInteger(item.quantidade) || item.quantidade <= 0 ||
+          !Number.isFinite(item.valor_unitario) || !Number.isFinite(item.valor_total)))) {
+      throw new Error("Dados necessários da comanda não estão disponíveis.");
+    }
+    const list = $("orderSlips");
+    list.replaceChildren();
+    saved.subPedidosDetalhes.forEach((child) => {
+      const section = document.createElement("section");
+      section.className = "order-slip";
+      const heading = document.createElement("h3");
+      heading.textContent = child.fornecedor;
+      const text = document.createElement("textarea");
+      text.readOnly = true;
+      text.setAttribute("aria-label", `Comanda de ${child.fornecedor}`);
+      text.value = [
+        `COMANDA - ${child.fornecedor}`,
+        `Pedido: ${child.id} (grupo ${saved.id})`,
+        "Situação: Pendente de liberação",
+        `Pregão: ${saved.tenderName || tender.name}`,
+        `Número do pregão: ${tender.number || "Não informado"}`,
+        `Departamento: ${saved.departmentName}`,
+        `Desdobro(s): ${saved.desdobros.join(", ")}`,
+        `Local de entrega: ${window.OrderData.deliveryLocationLabel(location)}`,
+        `Data de criação da comanda: ${createdDate.split("-").reverse().join("/")}`,
+        "",
+        "ITENS",
+        ...child.itens.map((item) => `Lote: ${item.lot ?? "—"} | Item: ${item.number ?? "—"} | ${item.descricao} | Quantidade: ${item.quantidade} | Valor unitário: ${money(item.valor_unitario)} | Valor total: ${money(item.valor_total)}`),
+        "",
+        `VALOR TOTAL: ${money(child.total)}`
+      ].join("\n");
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "btn btn-secondary btn-small";
+      copy.textContent = "Copiar comanda";
+      const status = document.createElement("span");
+      status.className = "field-hint";
+      status.setAttribute("role", "status");
+      copy.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(text.value);
+          status.textContent = "Comanda copiada.";
+        } catch {
+          text.focus();
+          text.select();
+          status.textContent = "Não foi possível copiar. O texto foi selecionado para cópia manual.";
+        }
+      });
+      section.append(heading, text, copy, status);
+      list.appendChild(section);
+    });
+    $("orderSlipsDialog").showModal();
+  };
+  $("closeOrderSlips").addEventListener("click", () => $("orderSlipsDialog").close());
+  $("finishOrderSlips").addEventListener("click", () => $("orderSlipsDialog").close());
   $("orderForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     $("formError").textContent = "";
@@ -835,7 +933,7 @@
           lote: row.querySelector(".item-lot")?.value.trim() || "",
           numero: row.querySelector(".item-number")?.value.trim() || ""
         } : {}),
-        descricao: row.querySelector(".item-description").value.trim(),
+        descricao: itemDescription(row).trim(),
         quantidade: Number(row.querySelector(".item-quantity").value),
         quantidade_entregue: Number(row.querySelector(".item-delivered").value),
         valor_unitario: Number(row.querySelector(".item-price").value)
@@ -873,14 +971,20 @@
         return;
       }
       if (linkedOrder && !editingId) {
+        const tender = tenderOption($("orderTender").value);
+        const location = deliveryLocations.find((entry) => entry.id === $("deliveryLocation").value);
         const saved = await request("/api/order-groups", { method: "POST", auth: true, body: JSON.stringify({
           data: $("orderDate").value, data_entrega: deliveryDeadline, descricao: orderDescription,
           tipo_documento: $("documentType").value, tenderId: $("orderTender").value, departmentId: $("orderDepartment").value,
           deliveryLocationId: $("deliveryLocation").value, desdobros, novos_comentarios: newComments.map((comment) => comment.texto), itens: items
         }) });
-        const children = (saved.subPedidosDetalhes || []).map((child) => child.id);
-        window.alert(`Pedido ${saved.id} criado com ${children.length} sub-pedido(s): ${children.join(", ")}.`);
+        const createdDate = localDate();
         resetForm();
+        try {
+          showOrderSlips(saved, tender, location, createdDate);
+        } catch (error) {
+          $("formError").textContent = `Pedido ${saved.id} criado, mas não foi possível gerar as comandas: ${error.message}`;
+        }
         return;
       }
       const supplierName = $("supplier").value.trim();

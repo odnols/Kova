@@ -66,7 +66,7 @@
         const point = await lookup(query);
         if (maps.get(container) !== state || !container.isConnected) return;
         canvas.hidden = false;
-        state.map = window.L.map(canvas).setView(point, 16);
+        state.map = window.L.map(canvas).setView(point, 18);
         window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
           attribution: "© OpenStreetMap contributors", maxZoom: 19
         }).addTo(state.map);

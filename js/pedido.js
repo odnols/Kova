@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const { loadOrders, request, setStatus, orderLabel, orderIdentifier, matchesOrderIdentifier, shortItemDescription, formatDate, bindDescriptionTooltip } = window.OrderData;
+  const { loadOrders, request, setStatus, displayOrderLabel, orderIdentifier, matchesOrderIdentifier, shortItemDescription, formatDate, bindDescriptionTooltip } = window.OrderData;
   const requestedId = new URLSearchParams(location.search).get("id");
   const role = sessionStorage.getItem("kova_role");
   let order;
@@ -18,6 +18,10 @@
     $("formalizationDesdobro"), $("formalizationAdditionalDesdobros"), $("formalizationAddDesdobro"));
   const path = () => `/api/orders/${encodeURIComponent(order.id)}`;
   const showError = (error) => { $("detailsError").textContent = error.message; };
+  const supplierShare = window.OrderData.bindSupplierShare({
+    button: $("supplierShareLink"), status: $("supplierShareStatus"), fallback: $("supplierShareFallback"),
+    input: $("supplierShareUrl"), request, onError: showError
+  });
   const setFollowing = (value) => {
     following = value;
     $("followOrder").textContent = value ? "Deixar de acompanhar" : "Acompanhar pedido";
@@ -61,21 +65,9 @@
         window.DeliveryMap.render($("deliveryMap"), order.deliveryLocation);
       }
     }
-    $("orderTitle").textContent = (() => {
-      if (order.identificado && order.tipo_documento && order.AF) {
-        const year = order.data.slice(2, 4);
-        const number = order.AF.replace(/^0+(?=\d)/, "");
-        return `${year} ${order.tipo_documento} ${number}`;
-      }
-      return orderLabel(order);
-    })();
+    $("orderTitle").textContent = displayOrderLabel(order);
     
-    if (order.codigo_compartilhamento) {
-      const codeElement = document.createElement("span");
-      codeElement.className = "share-code";
-      codeElement.textContent = `🔗 ${order.codigo_compartilhamento}`;
-      $("orderTitle").parentElement.insertBefore(codeElement, $("orderTitle").nextSibling);
-    }
+    supplierShare.render(order);
     
     const url = new URL(location.href);
     url.searchParams.set("id", orderIdentifier(order));
@@ -139,6 +131,7 @@
         info.type = "button";
         info.className = "tender-description-info";
         info.dataset.description = item.fullDescription || catalogDescriptions.get(item.catalogItemId) || item.descricao;
+        info.dataset.unit = item.unidade || "";
         info.setAttribute("aria-label", `Descrição completa de ${item.descricao}`);
         info.setAttribute("aria-describedby", "deliveryItemDescription");
         info.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>';
@@ -496,6 +489,7 @@
     render();
     if (!isExemption && !isGroup) await loadInvoices();
     $("detailsContent").classList.remove("hidden");
+    await supplierShare.load(order);
   };
   const submit = (formId, handler, errorId = "detailsError", statusId = "detailsStatus") => {
     $(formId).addEventListener("submit", async (event) => {
@@ -551,6 +545,7 @@
     order = await setStatus(order, status, document);
     render();
     $("detailsStatus").textContent = "Status atualizado.";
+    await supplierShare.load(order);
   });
   submit("deadlineForm", async () => {
     order = await request(`${path()}/deadline`, { method: "PATCH", auth: true, body: JSON.stringify({ data_entrega: $("deadline").value, versao: order.versao }) });

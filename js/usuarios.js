@@ -19,6 +19,9 @@
   let editingUser = null;
   let editingDepartments = [];
   let selectedDepartmentIds = new Set();
+  const changes = window.FormChanges(editForm,
+    () => [...selectedDepartmentIds].sort(),
+    (field) => field.type === "checkbox");
 
   const roleName = (role) => ({
     solicitador: "Solicitador",
@@ -39,6 +42,7 @@
     departmentField.classList.add("hidden");
     editPanel.hidden = true;
     editError.textContent = "";
+    changes.mark();
   };
 
   const normalize = (value) => (value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -118,6 +122,7 @@
 
     editingDepartments = await window.DepartmentData.load();
     updateDepartmentVisibility();
+    changes.mark();
     editPanel.hidden = false;
     emailInput.focus();
   };
@@ -171,7 +176,9 @@
     }
   };
 
-  cancelButton.addEventListener("click", resetEditor);
+  cancelButton.addEventListener("click", () => {
+    if (changes.confirmDiscard()) resetEditor();
+  });
   editForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!editingUser) return;
@@ -199,6 +206,7 @@
     if (!window.confirm(`Salvar ${changes.join(" e ")} da conta ${editingUser.username}?`)) return;
 
     saveButton.disabled = true;
+    cancelButton.disabled = true;
     try {
       const body = {};
       if (emailChanged) body.email = emailInput.value;
@@ -218,6 +226,7 @@
       editError.textContent = failure.message;
     } finally {
       saveButton.disabled = false;
+      cancelButton.disabled = false;
     }
   });
 

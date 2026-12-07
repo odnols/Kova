@@ -94,8 +94,8 @@
               <button type="button" id="addTenderItem" class="btn btn-secondary">Adicionar item</button>
             </section>
             <div class="dialog-actions">
+              <button type="button" id="cancelTender" class="btn btn-secondary">Descartar alterações</button>
               <button type="submit" class="btn btn-primary">Salvar licitação</button>
-              <button type="button" id="cancelTender" class="btn btn-secondary" hidden>Sair da edição</button>
             </div>
           </form>
           <p id="tenderStatus" class="muted" role="status"></p>
@@ -112,6 +112,12 @@
             <div class="form-grid">
               <div class="field"><label for="itemName">Nome abreviado</label><input id="itemName" minlength="2"
                   maxlength="100" required></div>
+              <div class="field"><label for="itemType">Tipo de item</label><select id="itemType" required>
+                  <option value="">Selecione o tipo</option>
+                  <option value="material">Material</option>
+                  <option value="servico">Serviço</option>
+                  <option value="patrimonio">Patrimônio</option>
+                </select></div>
               <div class="field"><label for="itemUnit">Unidade de medida</label><select id="itemUnit" required></select>
               </div>
               <div class="field"><label for="itemNature">Natureza do item (opcional)</label><select id="itemNature"></select></div>
@@ -119,8 +125,8 @@
             <div class="field"><label for="itemDescription">Descrição completa</label><textarea id="itemDescription"
                 maxlength="2000" rows="2"></textarea></div>
             <div class="dialog-actions">
+              <button id="cancelItem" class="btn btn-secondary btn-small" type="button">Descartar alterações</button>
               <button id="saveItem" class="btn btn-primary btn-small" type="submit">Adicionar</button>
-              <button id="cancelItem" class="btn btn-secondary btn-small" type="button" hidden>Cancelar edição</button>
             </div>
           </form>
           <p id="itemStatus" class="muted" role="status"></p>
@@ -136,9 +142,11 @@
           <form id="natureForm" class="department-form">
             <div class="field"><label for="natureName">Nome da natureza</label><input id="natureName"
                 minlength="2" maxlength="120" required></div>
+            <div class="field"><label for="natureEmoji">Emoji (opcional)</label><input id="natureEmoji"
+                maxlength="32" placeholder="Ex.: 📦"></div>
             <div class="dialog-actions">
+              <button id="cancelNature" class="btn btn-secondary btn-small" type="button">Descartar alterações</button>
               <button id="saveNature" class="btn btn-primary btn-small" type="submit">Adicionar</button>
-              <button id="cancelNature" class="btn btn-secondary btn-small" type="button" hidden>Cancelar edição</button>
             </div>
           </form>
         </div>
@@ -156,8 +164,8 @@
             <div class="field"><label for="unitAbbreviation">Sigla</label><input id="unitAbbreviation" minlength="1"
                 maxlength="20" required></div>
             <div class="dialog-actions">
+              <button id="cancelUnit" class="btn btn-secondary btn-small" type="button">Descartar alterações</button>
               <button id="saveUnit" class="btn btn-primary btn-small" type="submit">Adicionar</button>
-              <button id="cancelUnit" class="btn btn-secondary btn-small" type="button" hidden>Cancelar edição</button>
             </div>
           </form>
           <p id="unitStatus" class="muted" role="status"></p>
@@ -175,11 +183,20 @@
             <form id="departmentForm" class="department-form">
               <div class="field"><label for="departmentName">Nome do departamento</label><input id="departmentName"
                   minlength="2" maxlength="120" required></div>
-              <div class="field"><label for="departmentColor">Cor de destaque</label><input id="departmentColor"
-                  type="color"></div>
-              <button id="saveDepartment" class="btn btn-primary btn-small" type="submit">Adicionar</button>
-              <button id="cancelDepartment" class="btn btn-secondary btn-small hidden" type="button">Cancelar
-                edição</button>
+              <div class="field"><label for="departmentLocation">Endereço padrão (opcional)</label><select id="departmentLocation">
+                  <option value="">Sem endereço padrão</option>
+                </select></div>
+              <div class="field department-color-field"><label for="departmentColor">Cor de destaque</label><select id="departmentColor" required>
+                  <option value="">Selecione</option>
+                  <option value="#7a7a7a" selected>Cinza</option>
+                  <option value="#e6b098">Salmão</option>
+                  <option value="#37c85b">Verde</option>
+                  <option value="#fbff00">Amarelo</option>
+                </select></div>
+              <div class="registration-actions">
+                <button id="cancelDepartment" class="btn btn-secondary btn-small" type="button">Descartar alterações</button>
+                <button id="saveDepartment" class="btn btn-primary btn-small" type="submit">Adicionar</button>
+              </div>
             </form>
             <p id="departmentError" class="error" role="alert"></p>
             <p id="departmentStatus" class="muted" role="status"></p>
@@ -197,9 +214,10 @@
             <div class="field"><label for="locationName">Descrição</label><input id="locationName"
                 placeholder="Nome do local" minlength="2" maxlength="120" required></div>
             <div class="field"><label for="locationCEP">CEP</label><input id="locationCEP" placeholder="00000-000"
-                maxlength="9" required></div>
+                inputmode="numeric" maxlength="9" required><span id="locationCepStatus" class="field-hint" role="status"></span></div>
             <div class="field"><label for="locationNumber">Número</label><input id="locationNumber" type="number"
                 min="0" required></div>
+            <div class="field"><label for="locationAddress">Endereço</label><input id="locationAddress" maxlength="300"></div>
             <div class="field"><label for="locationComplement">Complemento</label><input id="locationComplement"
                 maxlength="120"></div>
             <button class="btn btn-secondary btn-small" type="button" id="searchLocationBtn">Buscar</button>
@@ -207,9 +225,11 @@
               style="display: none; margin-top: 12px; padding: 12px; background: var(--bg-secondary); border-radius: 4px;">
               <p id="locationAddressDisplay"></p>
             </div>
-            <button class="btn btn-primary btn-small" type="submit" id="confirmLocationBtn" hidden>Confirmar e
-              Adicionar</button>
-            <button class="btn btn-secondary btn-small" type="button" id="cancelLocation" hidden>Cancelar edição</button>
+            <div class="registration-actions">
+              <button class="btn btn-secondary btn-small" type="button" id="cancelLocation">Descartar alterações</button>
+              <button class="btn btn-primary btn-small" type="submit" id="confirmLocationBtn" hidden>Confirmar e
+                Adicionar</button>
+            </div>
           </form>
           <p id="locationStatus" class="muted" role="status"></p>
           <div id="locationMapContainer" style="display: none;">
@@ -235,13 +255,17 @@
                   maxlength="30" required></div>
               <div class="field"><label for="supplierEmail">E-mail</label><input id="supplierEmail" type="email"
                   maxlength="254" required></div>
+            </div>
+            <h3 class="supplier-address-heading">Endereço</h3>
+            <div class="form-grid">
               <div class="field"><label for="supplierCep">CEP</label><input id="supplierCep" inputmode="numeric"
-                  autocomplete="off" placeholder="00000-000" pattern="[0-9]{5}-?[0-9]{3}" maxlength="9"></div>
+                  autocomplete="off" placeholder="00000-000" pattern="[0-9]{5}-?[0-9]{3}" maxlength="9">
+                <span id="supplierCepStatus" class="field-hint" role="status"></span></div>
               <div class="field"><label for="supplierNumber">Número</label><input id="supplierNumber" maxlength="30"
                   autocomplete="off" placeholder="Ex.: 123 ou S/N"></div>
-              <div class="field supplier-field-wide"><label for="supplierAddress">Endereço</label><input
+              <div class="field"><label for="supplierAddress">Endereço</label><input
                   id="supplierAddress" maxlength="300" autocomplete="off" required></div>
-              <div class="field supplier-field-wide"><label for="supplierComplement">Complemento</label><input
+              <div class="field"><label for="supplierComplement">Complemento</label><input
                   id="supplierComplement" maxlength="120" autocomplete="off"></div>
               <div class="field supplier-field-wide"><label for="supplierObservation">Observação</label><textarea
                   id="supplierObservation" maxlength="500" rows="3"
@@ -255,8 +279,7 @@
               <div id="supplierMap" style="height: 300px; border-radius: 4px;"></div>
             </div>
             <div class="dialog-actions">
-              <button id="cancelSupplier" class="btn btn-secondary btn-small" type="button" hidden>Cancelar
-                edição</button>
+              <button id="cancelSupplier" class="btn btn-secondary btn-small" type="button">Descartar alterações</button>
               <button class="btn btn-primary btn-small" type="submit">Salvar fornecedor</button>
             </div>
           </form>
@@ -286,8 +309,8 @@
                 <div id="editUserDepartmentOptions" class="department-options"></div>
               </fieldset>
               <div class="dialog-actions">
+                <button id="cancelUserEdit" class="btn btn-secondary btn-small" type="button">Descartar alterações</button>
                 <button id="saveUser" class="btn btn-primary btn-small" type="submit">Salvar</button>
-                <button id="cancelUserEdit" class="btn btn-secondary btn-small" type="button">Cancelar edição</button>
               </div>
             </form>
           </div>
@@ -322,20 +345,10 @@
   <script src="../../js/auth-ui.js"></script>
   <script src="../../js/import-ui.js"></script>
   <script src="../../js/notifications-ui.js"></script>
+  <script src="../../js/form-changes.js"></script>
   <script src="../../js/departamentos.js"></script>
   <script src="../../js/cadastros.js"></script>
   <script src="../../js/usuarios.js"></script>
-  <script>
-    // Formatar CEP automaticamente
-    document.getElementById("locationCEP").addEventListener("input", (e) => {
-      let value = e.target.value.replace(/\D/g, "");
-      if (value.length <= 5) {
-        e.target.value = value;
-      } else {
-        e.target.value = value.slice(0, 5) + "-" + value.slice(5, 8);
-      }
-    });
-  </script>
 </body>
 
 </html>

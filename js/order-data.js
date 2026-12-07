@@ -2,10 +2,62 @@
   "use strict";
   const roundMoney = (value) => Number(value.toFixed(2));
   const money = (value) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value) || 0);
-  const shortItemDescription = (value) => {
+  const shortItemDescription = (value, limit = 35) => {
     const characters = Array.from(value);
-    return characters.length > 35 ? `${characters.slice(0, 35).join("")}...` : value;
+    return characters.length > limit ? `${characters.slice(0, limit).join("")}...` : value;
   };
+  const bindSupplierShare = ({ button, status, fallback, input, request, onError }) => {
+    let order;
+    let code = "";
+    let supplierCode = "";
+    const render = (nextOrder) => {
+      order = nextOrder;
+      button.hidden = !order?.identificado || order.pedidoPai || !code || supplierCode !== order.codigo_fornecedor;
+      if (button.hidden) {
+        fallback.hidden = true;
+        status.textContent = "";
+      } else {
+        button.textContent = `🔗 ${code}`;
+        button.setAttribute("aria-label", `Copiar link de pedidos do fornecedor: ${code}`);
+        button.title = "Copiar link da consulta pública do fornecedor";
+      }
+    };
+    button.addEventListener("click", async () => {
+      const link = new URL("pedidos.html", location.href);
+      link.searchParams.set("code", code);
+      try {
+        await navigator.clipboard.writeText(link.href);
+        fallback.hidden = true;
+        status.textContent = "Link copiado.";
+      } catch {
+        input.value = link.href;
+        fallback.hidden = false;
+        input.focus();
+        input.select();
+        status.textContent = "Não foi possível copiar. Copie o link selecionado manualmente.";
+      }
+    });
+    const load = async (nextOrder) => {
+      render(nextOrder);
+      if (!nextOrder.identificado || nextOrder.pedidoPai || (!button.hidden && code)) return;
+      const orderId = nextOrder.id;
+      const requestedSupplier = nextOrder.codigo_fornecedor;
+      try {
+        const result = await request(`/api/orders/${encodeURIComponent(orderId)}/supplier-share-code`, { method: "POST", auth: true });
+        if (!/^[a-f0-9]{64}$/.test(result?.code || "")) throw new Error("A API retornou um código de compartilhamento inválido.");
+        if (order?.id !== orderId || order.codigo_fornecedor !== requestedSupplier) return;
+        code = result.code;
+        supplierCode = requestedSupplier;
+        render(order);
+      } catch (error) {
+        if (order?.id === orderId && order.codigo_fornecedor === requestedSupplier) {
+          onError(new Error(`Não foi possível gerar o link do fornecedor: ${error.message}`));
+        }
+      }
+    };
+    return { render, load };
+  };
+  const deliveryLocationLabel = (location) => [location.name, location.description].filter(Boolean).join(" — ");
   const nationalHolidays = (year) => {
     const a = year % 19;
     const b = Math.floor(year / 100);
@@ -57,11 +109,22 @@
     format();
     input.addEventListener("blur", format);
   };
+  const renderItemDescription = (detail, description, unit) => {
+    const text = document.createElement("p");
+    text.textContent = description;
+    detail.replaceChildren(text);
+    if (unit) {
+      const label = document.createElement("span");
+      label.className = "requested-item-unit";
+      label.textContent = unit;
+      detail.appendChild(label);
+    }
+  };
   const bindDescriptionTooltip = (container, detail) => {
     const hide = () => { detail.hidden = true; };
     const show = (button) => {
       const bounds = button.getBoundingClientRect();
-      detail.textContent = button.dataset.description;
+      renderItemDescription(detail, button.dataset.description, button.dataset.unit);
       detail.hidden = false;
       detail.style.left = `${Math.max(8, Math.min(bounds.left, window.innerWidth - detail.offsetWidth - 8))}px`;
       detail.style.top = `${Math.max(8, Math.min(bounds.bottom + 8, window.innerHeight - detail.offsetHeight - 8))}px`;
@@ -75,6 +138,23 @@
       });
     }
     return hide;
+  };
+  const bindSynchronizedScroll = (container, selector, enabled = () => true) => {
+    const positions = new WeakMap();
+    container.addEventListener("scroll", (event) => {
+      const source = event.target;
+      if (!enabled() || !source.matches(selector)) return;
+      const position = source.scrollLeft;
+      // Programmatic scroll events may report a position clamped by a shorter table.
+      if (positions.get(source) === position) return;
+      positions.delete(source);
+      container.querySelectorAll(selector).forEach((target) => {
+        if (target === source) return;
+        const previous = target.scrollLeft;
+        target.scrollLeft = position;
+        if (target.scrollLeft !== previous) positions.set(target, target.scrollLeft);
+      });
+    }, true);
   };
   const bindDesdobroFields = (primary, additional, addButton) => {
     const inputs = () => [primary, ...additional.querySelectorAll("input")];
@@ -136,6 +216,55 @@
   const formatCep = (value) => {
     const digits = String(value || "").replace(/\D/g, "").slice(0, 8);
     return digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits;
+  };
+  const lookupCep = async (value) => {
+    const digits = String(value).replace(/\D/g, "");
+    if (digits.length !== 8) throw new Error("CEP deve ter 8 dígitos.");
+    const response = await fetch(`https://viacep.com.br/ws/${digits}/json/`);
+    if (!response.ok) throw new Error(`Consulta de CEP indisponível (HTTP ${response.status}).`);
+    const data = await response.json();
+    if (data.erro) throw new Error("CEP não encontrado.");
+    return data;
+  };
+  const cepAddress = (data) => [data.logradouro, data.bairro, [data.localidade, data.uf].filter(Boolean).join(" - ")].filter(Boolean).join(", ");
+  const bindCepAddress = (input, address, status, onResolved = () => {}, onFailure = () => {}) => {
+    let sequence = 0;
+    let lastFilled = "";
+    const invalidate = () => { sequence++; lastFilled = ""; status.textContent = ""; };
+    input.addEventListener("input", async () => {
+      const current = ++sequence;
+      input.value = formatCep(input.value);
+      if (lastFilled && address.value === lastFilled) address.value = "";
+      lastFilled = "";
+      status.textContent = "";
+      if (input.value.replace(/\D/g, "").length !== 8) return;
+      const originalAddress = address.value;
+      status.textContent = "Consultando CEP...";
+      try {
+        const data = await lookupCep(input.value);
+        if (sequence !== current) return;
+        if (!data.logradouro) {
+          status.textContent = "CEP sem logradouro. Informe o endereço manualmente.";
+          onFailure(new Error("CEP sem logradouro."));
+          return;
+        }
+        if (address.value !== originalAddress) {
+          status.textContent = "Endereço alterado durante a consulta; confira os dados.";
+          return;
+        }
+        lastFilled = cepAddress(data);
+        address.value = lastFilled;
+        address.dispatchEvent(new Event("input", { bubbles: true }));
+        status.textContent = "Endereço preenchido pelo CEP; confira os dados.";
+        onResolved(data);
+      } catch (error) {
+        if (sequence === current) {
+          status.textContent = `${error.message} Informe o endereço manualmente.`;
+          onFailure(error);
+        }
+      }
+    });
+    return invalidate;
   };
   const supplierContactSummary = (contact) => [
     contact.address, contact.number && `Nº ${contact.number}`, contact.complement, contact.cep && `CEP ${contact.cep}`,
@@ -343,6 +472,9 @@
   const orderIdentifier = (order) => order.identificado && order.tipo_documento && order.AF && order.codigo_documento
     ? `${order.data.slice(0, 4)}-${order.tipo_documento}-${order.AF.replace(/^0+(?=\d)/, "")}` : order.id;
   const orderLabel = orderIdentifier;
+  const displayOrderLabel = (order) => order.identificado && order.tipo_documento && order.AF
+    ? `${order.data.slice(2, 4)} ${order.tipo_documento} ${order.AF.replace(/^0+(?=\d)/, "")}`
+    : orderLabel(order);
   const matchesOrderIdentifier = (order, value) => {
     if (order.id === value || orderIdentifier(order) === value) return true;
     if (!order.identificado) return false;
@@ -370,5 +502,5 @@
       method: "PATCH", auth: true, body: JSON.stringify(updateData)
     }));
   };
-  window.OrderData = Object.freeze({ money, shortItemDescription, estimateDeadline, bindUnitPriceInput, bindDescriptionTooltip, bindDesdobroFields, formatDate, normalizeOrder, loadOrders, loadDeliveryOrders, saveOrder, setStatus, orderLabel, orderIdentifier, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, supplierContactSummary, generateShareCode });
+  window.OrderData = Object.freeze({ money, shortItemDescription, bindSupplierShare, deliveryLocationLabel, estimateDeadline, bindUnitPriceInput, renderItemDescription, bindDescriptionTooltip, bindSynchronizedScroll, bindDesdobroFields, formatDate, normalizeOrder, loadOrders, loadDeliveryOrders, saveOrder, setStatus, orderLabel, displayOrderLabel, orderIdentifier, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, lookupCep, cepAddress, bindCepAddress, supplierContactSummary, generateShareCode });
 })();

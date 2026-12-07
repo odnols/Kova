@@ -10,10 +10,18 @@ async function setup(summaryError = "") {
   const elements = new Map();
   class Element {
     constructor(tag = "div") { this.tag = tag; this.children = []; this.dataset = {}; this.hidden = false; this.textContent = ""; this.value = ""; this.listeners = {}; this.style = {}; this.offsetWidth = 200; this.offsetHeight = 100; }
-    append(...children) { this.children.push(...children); }
-    appendChild(child) { this.children.push(child); }
-    replaceChildren(...children) { this.children = children; }
-    addEventListener(type, callback) { this.listeners[type] = callback; }
+    append(...children) { children.forEach((child) => this.appendChild(child)); }
+    appendChild(child) { child.parentElement = this; this.children.push(child); }
+    replaceChildren(...children) { this.children = []; this.append(...children); }
+    get offsetTop() {
+      return this.parentElement ? Math.floor(this.parentElement.children.indexOf(this) / (this.parentElement.columns || 4)) * 200 : 0;
+    }
+    addEventListener(type, callback, options) { this.listeners[type] = callback; this.listenerOptions ||= {}; this.listenerOptions[type] = options; }
+    matches(selector) { return selector === ".tender-items-group > .table-scroll" && this.className === "table-scroll"; }
+    querySelectorAll(selector) {
+      return selector === ".tender-items-group > .table-scroll"
+        ? this.children.map((group) => group.children[1]).filter((child) => child?.matches(selector)) : [];
+    }
     setAttribute(name, value) { this[name] = value; }
     showModal() { this.open = true; }
     close() { this.open = false; this.listeners.close?.(); }
@@ -42,12 +50,17 @@ async function setup(summaryError = "") {
   };
   const toastMessages = [];
   const orderDataWindow = { innerWidth: 800, innerHeight: 600 };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), { window: orderDataWindow });
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), { window: orderDataWindow, document });
   const window = {
     addEventListener(type, callback) { events[type] = callback; },
+    ResizeObserver: class {
+      constructor(callback) { events.resizeObserver = callback; }
+      observe() {}
+    },
     showSystemToast(message, type) { toastMessages.push([message, type]); },
     OrderData: {
       bindDescriptionTooltip: orderDataWindow.OrderData.bindDescriptionTooltip,
+      bindSynchronizedScroll: orderDataWindow.OrderData.bindSynchronizedScroll,
       money: (value) => `R$ ${value.toFixed(2)}`,
       request: async (url) => {
         if (url === "/api/tenders/summary") {
@@ -121,6 +134,44 @@ test("início lista pregões, filtra nome e número e restringe o início do ped
   assert.equal(list.children.length, 0);
 });
 
+test("início limita resultados a duas linhas e a pesquisa alcança pregões ocultos", async () => {
+  const { elements, events, data } = await setup();
+  data.tenders = Array.from({ length: 10 }, (_, index) => ({
+    id: String(index), name: `Pregão ${index + 1}`, number: `N${index + 1}`, canCreateOrders: true
+  }));
+  const list = elements.get("homeTendersList");
+  list.columns = 3;
+  await events.focus();
+  const visible = () => list.children.filter((card) => !card.hidden);
+  assert.equal(visible().length, 6);
+  assert.match(elements.get("homeTendersStatus").textContent, /Exibindo 6 de 10/);
+  list.columns = 1;
+  events.resize();
+  assert.equal(visible().length, 2);
+  list.columns = 2;
+  events.resizeObserver([{ contentRect: { width: 650 } }]);
+  assert.equal(visible().length, 4);
+  list.columns = 4;
+  events.resize();
+  assert.equal(visible().length, 8);
+  const search = elements.get("homeTenderSearch");
+  search.value = "N10";
+  search.listeners.input();
+  assert.equal(visible().length, 1);
+  assert.equal(visible()[0].children[0].textContent, "Pregão 10");
+  assert.equal(elements.get("homeTendersStatus").textContent, "");
+  search.value = "pregao";
+  search.listeners.input();
+  assert.equal(visible().length, 8);
+  assert.match(elements.get("homeTendersStatus").textContent, /Pesquise/);
+  search.value = "";
+  search.listeners.input();
+  list.columns = 6;
+  events.resize();
+  assert.equal(visible().length, 10);
+  assert.equal(elements.get("homeTendersStatus").textContent, "");
+});
+
 test("detalhes agrupam todos os itens por fornecedor e destacam desertos", async () => {
   const { elements, data } = await setup();
   const button = elements.get("homeTendersList").children[0].children.at(-1).children[0];
@@ -147,6 +198,7 @@ test("detalhes agrupam todos os itens por fornecedor e destacam desertos", async
   const info = row.children[3].children[0];
   assert.match(info.innerHTML, /<svg/);
   assert.equal(info.dataset.description, "Papel sulfite branco A4");
+  assert.equal(info.dataset.unit, "UN");
   assert.equal(info["aria-label"], "Descrição completa: Papel sulfite branco A4");
   assert.equal(info["aria-describedby"], "tenderItemDescription");
   assert.equal(groups[0].children[2].textContent, "Valor total da ATA: R$ 10.00");
@@ -162,6 +214,43 @@ test("detalhes agrupam todos os itens por fornecedor e destacam desertos", async
   assert.equal(elements.get("tenderItemsNumber").hidden, true);
   assert.equal(elements.get("tenderItemsNumber").textContent, "");
   assert.equal(elements.get("tenderItemsStatus").textContent, data.error);
+});
+
+test("rolagem sincroniza fornecedores e itens desertos, inclusive após reabrir", async () => {
+  const { elements, data } = await setup();
+  data.items.push({ description: "Outro", supplierId: "s2", supplierName: "Outro fornecedor" });
+  const button = elements.get("homeTendersList").children[0].children.at(-1).children[0];
+  const list = elements.get("tenderItemsList");
+  const open = async () => {
+    await button.listeners.click();
+    return list.children.map((group, index) => {
+      const scroller = group.children[1];
+      let position = 0;
+      const limit = index === 1 ? 100 : 300;
+      Object.defineProperty(scroller, "scrollLeft", {
+        get: () => position,
+        set: (value) => { position = Math.max(0, Math.min(limit, value)); }
+      });
+      return scroller;
+    });
+  };
+  const scroll = (element, position) => {
+    if (position !== undefined) element.scrollLeft = position;
+    list.listeners.scroll({ target: element });
+  };
+  assert.equal(list.listenerOptions.scroll, true);
+  let [first, desert, last] = await open();
+  scroll(first, 200);
+  assert.deepEqual([first.scrollLeft, desert.scrollLeft, last.scrollLeft], [200, 100, 200]);
+  scroll(desert);
+  scroll(last);
+  assert.deepEqual([first.scrollLeft, desert.scrollLeft, last.scrollLeft], [200, 100, 200]);
+  scroll(desert, 50);
+  assert.deepEqual([first.scrollLeft, desert.scrollLeft, last.scrollLeft], [50, 50, 50]);
+  elements.get("tenderItemsDialog").close();
+  [first, desert, last] = await open();
+  scroll(last, 75);
+  assert.deepEqual([first.scrollLeft, desert.scrollLeft, last.scrollLeft], [75, 75, 75]);
 });
 
 test("descrições mostram até 30 caracteres sem alterar o texto completo", async () => {
@@ -192,7 +281,9 @@ test("descrição estilizada aparece ao passar o mouse ou focar e fecha com o di
   const tooltip = elements.get("tenderItemDescription");
   list.listeners.pointerover({ target: button });
   assert.equal(tooltip.hidden, false);
-  assert.equal(tooltip.textContent, "Papel sulfite branco A4");
+  assert.equal(tooltip.children[0].textContent, "Papel sulfite branco A4");
+  assert.equal(tooltip.children[1].textContent, "UN");
+  assert.equal(tooltip.children[1].className, "requested-item-unit");
   assert.equal(tooltip.style.left, "592px");
   assert.equal(tooltip.style.top, "492px");
   list.listeners.pointerout({ target: button });
@@ -201,6 +292,10 @@ test("descrição estilizada aparece ao passar o mouse ou focar e fecha com o di
   assert.equal(tooltip.hidden, false);
   list.listeners.focusout({ target: button });
   assert.equal(tooltip.hidden, true);
+  button.dataset.unit = "";
+  list.listeners.focusin({ target: button });
+  assert.equal(tooltip.children.length, 1);
+  button.dataset.unit = "UN";
   list.listeners.focusin({ target: button });
   elements.get("tenderItemsDialog").close();
   assert.equal(tooltip.hidden, true);

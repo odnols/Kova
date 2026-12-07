@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const { loadOrders, request, setStatus, orderIdentifier, money, estimateDeadline, formatDate, bindDescriptionTooltip } = window.OrderData;
+  const { loadOrders, request, setStatus, orderIdentifier, money, estimateDeadline, formatDate, bindDescriptionTooltip, bindSynchronizedScroll } = window.OrderData;
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g,
     (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   const formatQuantity = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 }).format;
@@ -14,6 +14,7 @@
   const active = (order) => !order.pedidoPai && Boolean(order.tenderId) && ["pendente", "em aberto"].includes(order.status);
   let orders = [];
   let tenders = [];
+  let departmentNames = new Map();
   let role = "";
   let selectedTender = "";
   let selectedStatus = "";
@@ -56,7 +57,7 @@
     const suppliers = new Map();
     for (const order of filtered) {
       const departmentId = order.departmentId || "";
-      departments.set(departmentId, order.departmentName || "Departamento não informado");
+      departments.set(departmentId, departmentNames.get(departmentId) || order.departmentName || "Departamento não informado");
       const supplierId = selectedMode === "condensed" ? "" : order.codigo_fornecedor || `order:${order.id}`;
       if (!suppliers.has(supplierId)) suppliers.set(supplierId, { name: order.fornecedor || "Fornecedor não informado", items: new Map(), totals: new Map(), orders: new Map() });
       const supplier = suppliers.get(supplierId);
@@ -69,6 +70,8 @@
           lots: new Set(), numbers: new Set(), prices: new Map(), total: 0, quantities: new Map()
         });
         const group = supplier.items.get(key);
+        if (item.fullDescription && group.fullDescription === group.description) group.fullDescription = item.fullDescription;
+        if (!group.unit && item.unidade) group.unit = item.unidade;
         group.lots.add(item.lot ?? item.lote ?? "—");
         group.numbers.add(item.number ?? item.numero ?? "—");
         group.prices.set(order.id, item.valor_unitario);
@@ -144,7 +147,7 @@
             return `<tr>
               <td><span class="tender-item-value">${escapeHtml([...row.lots].join(" / "))}</span></td>
               <td><span class="tender-item-value">${escapeHtml([...row.numbers].join(" / "))}</span></td>
-              <td><div class="requested-item-summary"><span>${escapeHtml(row.description)}</span><button type="button" class="item-info" data-description="${escapeHtml(row.fullDescription)}" aria-label="Descrição completa de ${escapeHtml(row.description)}" aria-describedby="tableDescription">i</button></div>${row.unit ? `<span class="requested-item-unit">${escapeHtml(row.unit)}</span>` : ""}</td>
+              <td><div class="requested-item-summary"><span>${escapeHtml(row.description)}</span><button type="button" class="item-info" data-description="${escapeHtml(row.fullDescription)}" data-unit="${escapeHtml(row.unit)}" aria-label="Descrição completa de ${escapeHtml(row.description)}" aria-describedby="tableDescription">i</button></div>${row.unit ? `<span class="requested-item-unit">${escapeHtml(row.unit)}</span>` : ""}</td>
               <td><span class="tender-item-value">${escapeHtml(formatQuantity(row.total))}</span></td>
               <td><span class="tender-item-value">${price}</span></td>
               ${departments.map(([id]) => `<td${departmentClass(id)}><div class="table-department-quantities">${row.quantities.has(id)
@@ -161,6 +164,7 @@
   const clearData = () => {
     orders = [];
     tenders = [];
+    departmentNames = new Map();
     role = "";
     selectedTender = "";
     $("tableDescription").hidden = true;
@@ -184,11 +188,14 @@
         $("tableStatus").textContent = "Somente solicitadores e compradores podem acessar esta tabela.";
         return;
       }
-      const [loadedOrders, loadedTenders] = await Promise.all([loadOrders(), request("/api/tenders", { auth: true })]);
+      const [loadedOrders, loadedTenders, loadedDepartments] = await Promise.all([
+        loadOrders(), request("/api/tenders", { auth: true }), window.DepartmentData.load()
+      ]);
       if (sequence !== loadSequence || !sessionStorage.getItem("kova_token")) return;
       if (!Array.isArray(loadedTenders)) throw new Error("A API retornou uma lista de pregões inválida.");
       orders = loadedOrders;
       tenders = loadedTenders;
+      departmentNames = new Map(loadedDepartments.map((department) => [department.id, department.name]));
       role = user.role;
       renderTable();
       $("tableContent").hidden = false;
@@ -219,21 +226,7 @@
     selectedMode = button.dataset.mode;
     renderTable();
   });
-  const synchronizedScrollPositions = new WeakMap();
-  $("tableResults").addEventListener("scroll", (event) => {
-    const source = event.target;
-    if (selectedMode !== "editable" || !source.matches(".table-supplier > .table-scroll")) return;
-    const position = source.scrollLeft;
-    // Ignore programmatic scroll events, including positions clamped by shorter tables.
-    if (synchronizedScrollPositions.get(source) === position) return;
-    synchronizedScrollPositions.delete(source);
-    $("tableResults").querySelectorAll(".table-supplier > .table-scroll").forEach((target) => {
-      if (target === source) return;
-      const previous = target.scrollLeft;
-      target.scrollLeft = position;
-      if (target.scrollLeft !== previous) synchronizedScrollPositions.set(target, target.scrollLeft);
-    });
-  }, true);
+  bindSynchronizedScroll($("tableResults"), ".table-supplier > .table-scroll", () => selectedMode === "editable");
   const hideDescription = bindDescriptionTooltip($("tableResults"), $("tableDescription"));
   $("tableResults").addEventListener("submit", async (event) => {
     const form = event.target.closest("form.table-release");

@@ -7,13 +7,15 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const orderDataWindow = { innerWidth: 800, innerHeight: 600 };
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), { window: orderDataWindow });
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"),
+  { window: orderDataWindow, document: { createElement: () => ({ textContent: "", className: "" }) } });
 
 const order = { id: "PED-1", departmentId: "d1", descricao: "Pedido", fornecedor: "Loja",
   codigo_fornecedor: "a".repeat(16), status: "em aberto", itens: [], total: 0, valor_entregue: 0, valor_aberto: 0 };
 
 async function setup({ code = "", tenderId = "", error = null, orders: loadedOrders, status = "", role = "comprador", authenticated = true } = {}) {
   const elements = new Map();
+  const requestedCodes = [];
   const buttons = ["", "pendente", "indeferido", "em aberto", "atrasado", "concluido"].map((status, index) => ({
     dataset: { status }, authOnly: index === 1 || index === 2, attributes: {}, listeners: {},
     classList: { toggle() {} },
@@ -23,6 +25,7 @@ async function setup({ code = "", tenderId = "", error = null, orders: loadedOrd
   const document = { getElementById(id) {
     if (!elements.has(id)) elements.set(id, {
       value: "", innerHTML: "", textContent: "", style: {}, offsetWidth: 200, offsetHeight: 100, classList: { add() {}, remove() {} },
+      children: [], replaceChildren(...children) { this.children = children; }, appendChild(child) { this.children.push(child); },
       listeners: {},
       addEventListener(type, callback) { this.listeners[type] = callback; },
       querySelectorAll(selector) { return selector === ".pill-btn.auth-only" ? buttons.filter((button) => button.authOnly) : buttons; }
@@ -34,7 +37,7 @@ async function setup({ code = "", tenderId = "", error = null, orders: loadedOrd
       shortItemDescription: orderDataWindow.OrderData.shortItemDescription,
       bindDescriptionTooltip: orderDataWindow.OrderData.bindDescriptionTooltip,
       supplierKey: (name) => String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR"),
-      loadOrders: async () => { if (error) throw new Error(error); return loadedOrders || [order]; } },
+      loadOrders: async (code) => { requestedCodes.push(code); if (error) throw new Error(error); return loadedOrders || [order]; } },
     DepartmentData: { load: async () => [{ id: "d1", color: "#123456" }] }
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "view.js"), "utf8"), {
@@ -45,8 +48,33 @@ async function setup({ code = "", tenderId = "", error = null, orders: loadedOrd
   await new Promise((resolve) => setImmediate(resolve));
   if (status) buttons.find((button) => button.dataset.status === status).listeners.click();
   elements.buttons = buttons;
+  elements.requestedCodes = requestedCodes;
   return elements;
 }
+
+test("link de fornecedor consulta o código público com e sem sessão e mantém os filtros", async () => {
+  const code = "f".repeat(64);
+  const orders = [{ ...order, id: "PED-A" }, { ...order, id: "PED-B", status: "concluido" }];
+  for (const authenticated of [false, true]) {
+    const elements = await setup({ code: code.toUpperCase(), authenticated, role: authenticated ? "comprador" : "", orders });
+    assert.equal(elements.requestedCodes[0], code);
+    assert.match(elements.get("ordersList").innerHTML, /PED-A/);
+    assert.match(elements.get("ordersList").innerHTML, /PED-B/);
+    if (authenticated) {
+      elements.buttons.find((button) => button.dataset.status === "concluido").listeners.click();
+      assert.doesNotMatch(elements.get("ordersList").innerHTML, /PED-A/);
+      assert.match(elements.get("ordersList").innerHTML, /PED-B/);
+      elements.get("supplierCodeSearch").value = "e".repeat(64);
+      elements.get("supplierCodeSearch").listeners.input();
+      assert.doesNotMatch(elements.get("ordersList").innerHTML, /PED-B/);
+    }
+  }
+  const old = await setup({ code: "a".repeat(16), authenticated: true });
+  assert.equal(old.requestedCodes[0], "");
+  const invalid = await setup({ code: "z".repeat(64), authenticated: false });
+  assert.equal(invalid.requestedCodes.length, 0);
+  assert.match(invalid.get("ordersList").innerHTML, /Código inválido/);
+});
 
 test("compradores, administradores e solicitadores pesquisam fornecedores por nome", async () => {
   const orders = [
@@ -91,6 +119,26 @@ test("consulta renderiza lista e cartões sem carregar mapas", async () => {
   assert.doesNotMatch(supplier.get("ordersList").innerHTML, /data-delivery-map/);
 });
 
+test("AFs exibem apenas valores em aberto nas consultas normal e por fornecedor", async () => {
+  const item = { descricao: "Produto", quantidade: 5, quantidade_entregue: 2,
+    valor_total: 50, valor_entregue: 20, valor_aberto: 30 };
+  const af = { ...order, id: "AF", tipo_documento: "AF", total: 50, valor_entregue: 20, valor_aberto: 30, itens: [item] };
+  const os = { ...af, id: "OS", tipo_documento: "OS" };
+  for (const code of ["", "a".repeat(16)]) {
+    const elements = await setup({ code, orders: [af, os] });
+    const html = elements.get("ordersList").innerHTML;
+    const cards = html.match(/<article class="(?:order-row|supplier-card)[\s\S]*?<\/article>/g);
+    assert.equal(cards.length, 2);
+    assert.match(cards[0], /Em aberto(?::| <strong>)\s*30/);
+    assert.doesNotMatch(cards[0], /Total: 50|Total <strong>50|Entregue: 20|Entregue <strong>20|<th>Valor total<\/th>|<th>Entregue<\/th>/);
+    assert.match(cards[1], code ? /Total <strong>50/ : /Total: 50/);
+    assert.match(cards[1], code ? /Entregue <strong>20/ : /Entregue: 20/);
+    assert.equal(elements.get("totalValue").textContent, "100");
+    assert.equal(elements.get("deliveredValue").textContent, "40");
+    assert.equal(elements.get("openValue").textContent, "60");
+  }
+});
+
 test("pedidos exibem desdobros na consulta normal e por fornecedor", async () => {
   const item = { ...order, desdobros: [12, 45] };
   const regular = await setup({ orders: [item] });
@@ -101,16 +149,17 @@ test("pedidos exibem desdobros na consulta normal e por fornecedor", async () =>
 
 test("cartão apresenta itens com campos contornados e descrição completa acessível", async () => {
   const description = 'Nome "comprido" de item com descrição diferente';
-  const item = { descricao: description, fullDescription: "Descrição completa <teste>", quantidade: 2,
+  const item = { descricao: description, fullDescription: "Descrição completa <teste>", unidade: 'Pacote "grande"', quantidade: 2,
     quantidade_entregue: 1, valor_total: 20, valor_entregue: 10, valor_aberto: 10 };
   const elements = await setup({ code: "a".repeat(16), orders: [{ ...order, itens: [item] }] });
   const html = elements.get("ordersList").innerHTML;
   assert.equal((html.match(/class="tender-item-value"/g) || []).length, 8);
   assert.match(html, /data-description="Descrição completa &lt;teste&gt;"/);
+  assert.match(html, /data-unit="Pacote &quot;grande&quot;"/);
   assert.match(html, /aria-describedby="itemDescription"/);
   assert.match(html, /Nome &quot;comprido&quot;/);
   const button = {
-    dataset: { description: item.fullDescription },
+    dataset: { description: item.fullDescription, unit: item.unidade },
     getBoundingClientRect: () => ({ left: 790, bottom: 590 }),
     closest: () => button
   };
@@ -118,7 +167,8 @@ test("cartão apresenta itens com campos contornados e descrição completa aces
   const detail = elements.get("itemDescription");
   list.listeners.pointerover({ target: button });
   assert.equal(detail.hidden, false);
-  assert.equal(detail.textContent, item.fullDescription);
+  assert.equal(detail.children[0].textContent, item.fullDescription);
+  assert.equal(detail.children[1].textContent, item.unidade);
   assert.equal(detail.style.left, "592px");
   assert.equal(detail.style.top, "492px");
   list.listeners.pointerout({ target: button });

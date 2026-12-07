@@ -21,6 +21,7 @@
   const itemsStatus = document.getElementById("tenderItemsStatus");
   const itemsList = document.getElementById("tenderItemsList");
   const hideItemDescription = window.OrderData.bindDescriptionTooltip(itemsList, document.getElementById("tenderItemDescription"));
+  window.OrderData.bindSynchronizedScroll(itemsList, ".tender-items-group > .table-scroll");
   let sequence = 0;
   let itemsSequence = 0;
   let tenders = [];
@@ -108,6 +109,7 @@
           info.type = "button";
           info.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>';
           info.dataset.description = item.fullDescription || item.description || "Descrição completa indisponível.";
+          info.dataset.unit = item.unit || "";
           info.setAttribute("aria-label", `Descrição completa: ${info.dataset.description}`);
           info.setAttribute("aria-describedby", "tenderItemDescription");
           infoCell.appendChild(info);
@@ -132,6 +134,23 @@
       if (current === itemsSequence) itemsStatus.textContent = error.message || "Não foi possível carregar os itens.";
     }
   };
+  const limitTenderRows = () => {
+    if (loading || loadError) return;
+    const cards = [...list.children];
+    if (!cards.length) return;
+    cards.forEach((card) => { card.hidden = false; });
+    const positions = cards.map((card) => card.offsetTop);
+    const rows = new Set();
+    let visible = 0;
+    cards.forEach((card, index) => {
+      rows.add(positions[index]);
+      card.hidden = rows.size > 2;
+      if (!card.hidden) visible++;
+    });
+    status.textContent = visible < cards.length
+      ? `Exibindo ${visible} de ${cards.length} pregões. Pesquise para encontrar os demais.`
+      : "";
+  };
   const renderTenders = () => {
     if (loading || loadError) return;
     const query = searchKey(search.value.trim());
@@ -140,7 +159,9 @@
     status.textContent = !tenders.length ? "Nenhum pregão cadastrado." : !filtered.length ? "Nenhum pregão encontrado." : "";
     filtered.forEach((tender) => {
       const card = makeElement("article", undefined, "home-tender-card");
-      card.appendChild(makeElement("strong", tender.name));
+      const name = makeElement("strong", tender.name);
+      name.title = tender.name;
+      card.appendChild(name);
       if (tender.number) card.appendChild(makeElement("span", `Número: ${tender.number}`, "muted small"));
       const expiration = expirationInfo(today, tender.expiresOn);
       card.appendChild(makeElement("span", `${expiration.label}${tender.incompleta ? " · Aguardando limites" : ""}`,
@@ -161,6 +182,7 @@
       card.appendChild(actions);
       list.appendChild(card);
     });
+    limitTenderRows();
   };
   const loadTenders = async () => {
     const current = ++sequence;
@@ -199,6 +221,15 @@
     }
   };
   search.addEventListener("input", renderTenders);
+  window.addEventListener("resize", limitTenderRows);
+  if (window.ResizeObserver) {
+    let width = -1;
+    new window.ResizeObserver((entries) => {
+      if (entries[0].contentRect.width === width) return;
+      width = entries[0].contentRect.width;
+      limitTenderRows();
+    }).observe(list);
+  }
   document.getElementById("closeTenderItems").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => { itemsSequence++; hideItemDescription(); });
   window.addEventListener("authchange", loadTenders);

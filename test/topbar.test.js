@@ -245,4 +245,11 @@ test("cabeçalhos removem o link Início e apresentam Novo pedido antes de pedid
     assert.match(nav.slice(tablePosition), /Tabela<\/a>/);
     assert.doesNotMatch(nav, />Início<\/a>|Consultar pedidos/);
   });
+
+});
+
+test("detalhes do pedido identificam a seção Pedidos na navegação", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
+  const nav = html.match(/<nav class="main-nav"[^>]*>([\s\S]*?)<\/nav>/)[1];
+  assert.match(nav, /<a\s+[^>]*href="pedidos\.html"[^>]*aria-current="location"/);
 });

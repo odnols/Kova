@@ -57,11 +57,15 @@ class Element {
     return this.fields ? Object.values(this.fields).filter((child) => child.tag === "input")
       : this.children.flatMap((child) => [...(child.tag === "input" ? [child] : []), ...child.querySelectorAll(selector)]);
   }
-  addEventListener(type, callback) { this.listeners[type] = callback; }
+  addEventListener(type, callback) {
+    const previous = this.listeners[type];
+    this.listeners[type] = previous ? (...args) => { previous(...args); return callback(...args); } : callback;
+  }
   setAttribute(name, value) { this[name] = value; }
   getBoundingClientRect() { return { left: 20, bottom: 45 }; }
   closest() { return this.field ||= new Element(); }
   focus() {}
+  select() { this.selected = true; }
   reset() {}
   showModal() { this.open = true; }
   close() { this.open = false; }
@@ -86,6 +90,10 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
   const calls = [];
   const events = {};
   const toastMessages = [];
+  const clipboard = { copied: [], fail: false, async writeText(value) {
+    if (this.fail) throw new Error("Área de transferência indisponível");
+    this.copied.push(value);
+  } };
   const data = {
     tenderRequests: 0,
     refreshError: "",
@@ -102,7 +110,9 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
     catalog: [{ id: "c1", name: "Lápis", description: "Lápis preto", unit: "UN" }]
   };
   const orderDataWindow = {};
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), { window: orderDataWindow, document });
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), {
+    window: orderDataWindow, document, URL, location: { href: "https://example.test/criar.html?id=PED-000001" }, navigator: { clipboard }
+  });
   const window = {
     innerWidth: 1024,
     innerHeight: 768,
@@ -114,7 +124,12 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
     DepartmentData: { load: async () => data.departments },
     OrderData: {
       bindUnitPriceInput: orderDataWindow.OrderData.bindUnitPriceInput,
+      bindSupplierShare: orderDataWindow.OrderData.bindSupplierShare,
+      displayOrderLabel: orderDataWindow.OrderData.displayOrderLabel,
+      shortItemDescription: orderDataWindow.OrderData.shortItemDescription,
+      renderItemDescription: orderDataWindow.OrderData.renderItemDescription,
       bindDesdobroFields: orderDataWindow.OrderData.bindDesdobroFields,
+      deliveryLocationLabel: orderDataWindow.OrderData.deliveryLocationLabel,
       estimateDeadline: orderDataWindow.OrderData.estimateDeadline,
       money: (value) => String(value), loadOrders: async () => order ? [order] : [],
       saveOrder: async (order) => { calls.push(order); return { id: "PED-000001" }; },
@@ -122,6 +137,10 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
       orderLabel: (order) => order.id,
       request: async (url, options) => {
         if (url === "/api/me") return { username: "teste", displayName: "Teste", role, departmentIds: ["d1"] };
+        if (url.endsWith("/supplier-share-code")) {
+          if (deleteOptions.shareError) throw new Error(deleteOptions.shareError);
+          return { code: "c".repeat(64) };
+        }
         if (url === "/api/tenders") {
           data.tenderRequests++;
           if (data.refreshError && data.tenderRequests > 1) throw new Error(data.refreshError);
@@ -141,7 +160,25 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
         }
         if (url === "/api/catalog-items") return data.catalog;
         if (url === "/api/exemptions") { calls.push(options.body); return { id: "PED-000002" }; }
-        if (url === "/api/order-groups") { calls.push(JSON.parse(options.body)); return { id: "PED-000010", subPedidosDetalhes: [{ id: "PED-000011" }, { id: "PED-000012" }] }; }
+        if (url === "/api/order-groups") {
+          const body = JSON.parse(options.body);
+          calls.push(body);
+          if (deleteOptions.invalidGroupResponse) return { id: "PED-000010" };
+          const groups = new Map();
+          for (const item of body.itens) {
+            const candidate = data.candidates.find((entry) => entry.id === item.tenderItemId);
+            if (!groups.has(candidate.supplierCode)) groups.set(candidate.supplierCode, { id: `PED-00001${groups.size + 1}`,
+              fornecedor: candidate.supplierName, itens: [], total: 0 });
+            const child = groups.get(candidate.supplierCode);
+            const total = Number((item.quantidade * candidate.price).toFixed(2));
+            child.itens.push({ ...item, descricao: candidate.description, lot: candidate.lot, number: candidate.number,
+              valor_unitario: candidate.price, valor_total: total });
+            child.total += total;
+          }
+          return { id: "PED-000010", tenderName: data.tenders.find((tender) => tender.id === body.tenderId).name,
+            departmentName: data.departments.find((department) => department.id === body.departmentId).name,
+            desdobros: body.desdobros, subPedidosDetalhes: [...groups.values()] };
+        }
         if (options?.method === "DELETE") {
           calls.push({ url, options });
           if (deleteOptions.error) throw new Error(deleteOptions.error);
@@ -166,11 +203,11 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
   };
   elements.set("orderOrigin", Object.assign(new Element(), { value: "licitacao" }));
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "create.js"), "utf8"), {
-    document, window, location: { search: order ? `?id=${order.id}${search ? `&${search}` : ""}` : search ? `?${search}` : "" }, URLSearchParams, Option, FormData, sessionStorage, setTimeout, clearTimeout, Event: class {}, navigator: {}
+    document, window, location: { search: order ? `?id=${order.id}${search ? `&${search}` : ""}` : search ? `?${search}` : "" }, URLSearchParams, Option, FormData, sessionStorage, setTimeout, clearTimeout, Event: class {}, navigator: { clipboard }
   });
   await new Promise((resolve) => setImmediate(resolve));
   if (!order) elements.get("desdobro").value = "17";
-  return { elements, calls, events, data, toastMessages, window, document, sessionStorage };
+  return { elements, calls, events, data, toastMessages, window, document, sessionStorage, clipboard };
 }
 
 test("aviso de login aparece somente sem sessão, inclusive após sair", async () => {
@@ -217,6 +254,7 @@ test("edição mostra lote e item e destaca campos bloqueados com preços padron
   assert.equal(row.querySelector(".item-price").readOnly, true);
   assert.equal(elements.get("orderTender").disabled, true);
   assert.equal(elements.get("orderCreatorName").textContent, "Ana Exemplo");
+  assert.equal(elements.get("orderCreatorIcon").textContent, "👤");
   assert.equal(elements.get("orderCreatorDepartment").textContent, "Saúde");
   assert.match(row.innerHTML, /class="requested-price-prefix" aria-hidden="true">R\$/);
   const formMarkup = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "criar.html"), "utf8");
@@ -231,7 +269,74 @@ test("edição mostra lote e item e destaca campos bloqueados com preços padron
   assert.match(styles, /\.requested-price-prefix \{[\s\S]*font-size: 13px/);
   assert.match(styles, /#orderForm\.editing-order \.order-form-footer[\s\S]*border-top: 2px dotted/);
   assert.match(styles, /#orderForm\.editing-order \.order-form-footer \.btn-primary/);
-  assert.match(styles, /#orderForm\.editing-order \.order-form-footer \.btn-danger/);
+});
+
+test("edição de AF identifica o documento, copia o link e distingue o autor Sistema", async () => {
+  const order = {
+    id: "PED-000001", identificado: true, codigo_documento: "AF4974.2026", tipo_documento: "AF", AF: "004974",
+    versao: 1, data: "2026-12-04", data_entrega: "2026-12-15", descricao: "Pedido", creatorName: "🤖 Sistema",
+    fornecedor: "Fornecedor A", codigo_fornecedor: "a".repeat(16), tenderId: "t1", departmentId: "d1",
+    deliveryLocationId: "l1", comentarios: [], itens: [{ tenderItemId: "i1", descricao: "Papel A4", quantidade: 2, quantidade_entregue: 0, valor_unitario: 5 }]
+  };
+  const { elements, clipboard } = await setup(order);
+  assert.equal(elements.get("pageTitle").textContent, "26 AF 4974");
+  assert.equal(elements.get("orderCreatorIcon").textContent, "🤖");
+  assert.equal(elements.get("orderCreatorName").textContent, "Sistema");
+  const share = elements.get("supplierShareLink");
+  assert.equal(share.hidden, false);
+  assert.equal(share.textContent, `🔗 ${"c".repeat(64)}`);
+  await share.listeners.click();
+  assert.equal(clipboard.copied[0], `https://example.test/pedidos.html?code=${"c".repeat(64)}`);
+  assert.equal(elements.get("supplierShareStatus").textContent, "Link copiado.");
+  clipboard.fail = true;
+  await share.listeners.click();
+  assert.equal(elements.get("supplierShareFallback").hidden, false);
+  assert.equal(elements.get("supplierShareUrl").value, clipboard.copied[0]);
+  assert.equal(elements.get("supplierShareUrl").selected, true);
+
+  const failure = await setup(order, "comprador", { shareError: "Fornecedor não cadastrado." });
+  assert.match(failure.elements.get("supplierShareStatus").textContent, /Fornecedor não cadastrado/);
+  assert.equal(failure.elements.get("supplierShareLink").hidden, true);
+  assert.equal(failure.elements.get("pageTitle").textContent, "26 AF 4974");
+});
+
+test("edição limita nomes a 20 caracteres e preserva a descrição completa ao salvar", async () => {
+  const exact = "a".repeat(19) + "😀";
+  const long = `${exact} com mais texto`;
+  const order = {
+    id: "PED-000001", identificado: true, tipo_documento: "AF", AF: "42", versao: 1,
+    data: "2026-12-04", data_entrega: "2026-12-15", descricao: "Pedido", desdobros: [1],
+    fornecedor: "Fornecedor A", codigo_fornecedor: "a".repeat(16), comentarios: [],
+    itens: [{ descricao: exact, quantidade: 1, quantidade_entregue: 0, valor_unitario: 5 },
+      { descricao: long, quantidade: 2, quantidade_entregue: 0, valor_unitario: 5 }]
+  };
+  const { elements, document, calls } = await setup(order);
+  const rows = elements.get("itemsBody").rows;
+  const first = rows[0].querySelector(".item-description");
+  const second = rows[1].querySelector(".item-description");
+  assert.equal(first.value, exact);
+  assert.equal(second.value, `${exact}...`);
+  rows[1].querySelector(".item-info").listeners.focus();
+  const detail = document.body.children.find((element) => element.id === "requested-item-tooltip");
+  assert.equal(detail.children[0].textContent, long);
+  second.listeners.focus();
+  assert.equal(second.value, long);
+  const edited = `${long} alterado`;
+  second.value = edited;
+  second.listeners.input();
+  second.listeners.blur();
+  assert.equal(second.value, `${exact}...`);
+  await elements.get("orderForm").listeners.submit({ preventDefault() {} });
+  assert.equal(calls[0].itens[0].descricao, exact);
+  assert.equal(calls[0].itens[1].descricao, edited);
+
+  const linked = await setup({ ...order, tenderId: "t1", departmentId: "d1", deliveryLocationId: "l1",
+    itens: [{ ...order.itens[1], tenderItemId: "i1" }] });
+  const linkedDescription = linked.elements.get("itemsBody").rows[0].querySelector(".item-description");
+  assert.equal(linkedDescription.readOnly, true);
+  assert.equal(linkedDescription.value, `${exact}...`);
+  await linked.elements.get("orderForm").listeners.submit({ preventDefault() {} });
+  assert.equal(linked.calls[0].itens[0].descricao, long);
 });
 
 test("edição exibe descrição completa do catálogo no aviso do item", async () => {
@@ -265,7 +370,8 @@ test("edição de dispensa consulta descrição completa e preserva o texto salv
     id: "PED-000002", data: "2026-12-04", descricao: "Dispensa", origem: "dispensa",
     comentarios: [], itens: [
       { catalogItemId: "c1", descricao: "Lápis", quantidade: 1, valor_unitario: 3 },
-      { catalogItemId: "antigo", descricao: "Item antigo", quantidade: 1, valor_unitario: 2 }
+      { catalogItemId: "antigo", descricao: "Item antigo", fullDescription: "Detalhes antigos", unidade: "Caixa", quantidade: 1, valor_unitario: 2 },
+      { descricao: "Item sem unidade", quantidade: 1, valor_unitario: 2 }
     ]
   };
   const { elements, document } = await setup(order);
@@ -274,7 +380,11 @@ test("edição de dispensa consulta descrição completa e preserva o texto salv
   rows[0].querySelector(".item-info").listeners.focus();
   assert.equal(detail.children[0].textContent, "Lápis preto");
   rows[1].querySelector(".item-info").listeners.focus();
-  assert.equal(detail.children[0].textContent, "Item antigo");
+  assert.equal(detail.children[0].textContent, "Detalhes antigos");
+  assert.equal(detail.children[1].textContent, "Caixa");
+  rows[2].querySelector(".item-info").listeners.focus();
+  assert.equal(detail.children[0].textContent, "Item sem unidade");
+  assert.equal(detail.children.length, 1);
 });
 
 test("novo pedido seleciona pregão recebido no link apenas quando disponível", async () => {
@@ -344,6 +454,46 @@ test("edição carrega desdobros e exige o campo para pedidos antigos", async ()
   assert.deepEqual(Array.from(legacy.calls[0].desdobros), [9]);
 });
 
+test("endereço padrão acompanha o departamento sem impedir escolha manual", async () => {
+  const { elements, events, data } = await setup();
+  data.departments = [
+    { id: "d1", name: "Saúde", defaultDeliveryLocationId: "l1" },
+    { id: "d2", name: "Compras", defaultDeliveryLocationId: "l2" },
+    { id: "d3", name: "Escola" }
+  ];
+  data.locations = [
+    { id: "l1", name: "Local A", description: "Rua A, 10" },
+    { id: "l2", name: "Local B", description: "Rua B, 20" }
+  ];
+  await events.focus.at(-1)();
+  const department = elements.get("orderDepartment"), location = elements.get("deliveryLocation");
+  assert.equal(location.children[1].textContent, "Local A — Rua A, 10");
+  assert.equal(location.children[2].textContent, "Local B — Rua B, 20");
+  department.value = "d1";
+  department.listeners.change();
+  assert.equal(location.value, "l1");
+  location.value = "l2";
+  location.listeners.change();
+  await events.focus.at(-1)();
+  assert.equal(location.value, "l2");
+  department.value = "d3";
+  department.listeners.change();
+  assert.equal(location.value, "l2");
+  department.value = "d2";
+  department.listeners.change();
+  assert.equal(location.value, "l2");
+  department.value = "d3";
+  department.listeners.change();
+  assert.equal(location.value, "");
+  data.departments[2].defaultDeliveryLocationId = "ausente";
+  await events.focus.at(-1)();
+  department.listeners.change();
+  assert.match(elements.get("deliveryLocationStatus").textContent, /não está disponível/);
+  location.value = "l1";
+  location.listeners.change();
+  assert.equal(elements.get("deliveryLocationStatus").textContent, "");
+});
+
 test("lista pregões permitidos para o departamento selecionado", async () => {
   const { elements, data } = await setup(null, "solicitador");
   data.tenders.push({ id: "t2", name: "Restrito", canCreateOrders: true, departmentIds: ["d2"] });
@@ -359,9 +509,12 @@ test("lista pregões permitidos para o departamento selecionado", async () => {
 });
 
 test("pesquisa itens da licitação, bloqueia dados do vencedor e envia o item selecionado", async () => {
-  const { elements, calls } = await setup();
+  const { elements, calls, data, clipboard } = await setup();
+  data.tenders[0].number = "018/2026";
+  data.locations[0].description = "Rua A, 10";
   elements.get("orderTender").value = "t1";
   elements.get("orderDepartment").value = "d1";
+  elements.get("deliveryLocation").value = "l1";
   elements.get("orderDepartment").listeners.change();
   await new Promise((resolve) => setImmediate(resolve));
   const rows = elements.get("itemsBody").rows;
@@ -423,7 +576,57 @@ test("pesquisa itens da licitação, bloqueia dados do vencedor e envia o item s
   assert.deepEqual(calls[0].itens.map((item) => item.tenderItemId), ["i1", "i2"]);
   assert.equal(calls[0].itens[0].quantidade, 2);
   assert.equal(calls[0].itens[0].valor_unitario, 5);
-  assert.equal(calls[0].descricao, "Pregão");
+  assert.equal(calls[0].descricao, "018/2026 - Pregão");
+  assert.equal(elements.get("orderSlipsDialog").open, true);
+  const sections = elements.get("orderSlips").children;
+  assert.equal(sections.length, 2);
+  const [heading, text, copy, status] = sections[0].children;
+  assert.equal(heading.textContent, "Fornecedor A");
+  assert.match(text.value, /Pregão: Pregão\nNúmero do pregão: 018\/2026/);
+  assert.match(text.value, /Departamento: Saúde\nDesdobro\(s\): 17, 23\nLocal de entrega: Local — Rua A, 10/);
+  assert.match(text.value, /Data de criação da comanda: \d{2}\/\d{2}\/\d{4}/);
+  assert.match(text.value, /Lote: 1 \| Item: 1 \| Papel A4 \| Quantidade: 2 \| Valor unitário: 5 \| Valor total: 10/);
+  assert.match(text.value, /VALOR TOTAL: 10/);
+  assert.doesNotMatch(text.value, /Caneta azul|Fornecedor B/);
+  assert.match(sections[1].children[1].value, /Item: 2 \| Caneta azul \| Quantidade: 1/);
+  await copy.listeners.click();
+  assert.equal(clipboard.copied[0], text.value);
+  assert.equal(status.textContent, "Comanda copiada.");
+  clipboard.fail = true;
+  await copy.listeners.click();
+  assert.equal(text.selected, true);
+  assert.match(status.textContent, /cópia manual/);
+  elements.get("finishOrderSlips").listeners.click();
+  assert.equal(elements.get("orderSlipsDialog").open, false);
+});
+
+test("comanda soma vários itens do mesmo fornecedor e informa falha após pedido já criado", async () => {
+  for (const invalidGroupResponse of [false, true]) {
+    const { elements, data, calls } = await setup(null, "comprador", { invalidGroupResponse });
+    data.candidates.push({ ...data.candidates[0], id: "i3", number: 3, description: "Outro item", price: 1.25 });
+    elements.get("orderTender").value = "t1";
+    elements.get("orderDepartment").value = "d1";
+    elements.get("deliveryLocation").value = "l1";
+    elements.get("orderDepartment").listeners.change();
+    await new Promise((resolve) => setImmediate(resolve));
+    const rows = elements.get("itemsBody").rows;
+    rows[0].querySelector(".item-quantity").value = "2";
+    rows[2].querySelector(".item-quantity").value = "3";
+    elements.get("deliveryDeadline").value = "2099-12-31";
+    elements.get("documentType").value = "AF";
+    await elements.get("orderForm").listeners.submit({ preventDefault() {} });
+    assert.equal(calls.length, 1);
+    if (invalidGroupResponse) {
+      assert.match(elements.get("formError").textContent, /Pedido PED-000010 criado, mas não foi possível gerar/);
+      assert.equal(elements.get("itemsBody").rows.length, 0);
+    } else {
+      const sections = elements.get("orderSlips").children;
+      assert.equal(sections.length, 1);
+      assert.match(sections[0].children[1].value, /Item: 1 \| Papel A4/);
+      assert.match(sections[0].children[1].value, /Item: 3 \| Outro item \| Quantidade: 3 \| Valor unitário: 1.25 \| Valor total: 3.75/);
+      assert.match(sections[0].children[1].value, /VALOR TOTAL: 13.75/);
+    }
+  }
 });
 
 test("dispensa pesquisa produtos e permite informar o preço estimado", async () => {
@@ -467,6 +670,7 @@ test("cadastro de item na dispensa carrega naturezas e salva a seleção opciona
     ["", "Sem natureza"], ["n1", "Materiais de expediente"]
   ]);
   elements.get("catalogItemName").value = " Papel ";
+  elements.get("catalogItemType").value = "material";
   elements.get("catalogItemUnit").value = "u1";
   elements.get("catalogItemNature").value = "n1";
   elements.get("catalogItemDescription").value = " Papel branco ";
@@ -474,7 +678,7 @@ test("cadastro de item na dispensa carrega naturezas e salva a seleção opciona
   const form = elements.get("catalogItemForm");
   await form.listeners.submit({ preventDefault() {}, currentTarget: { querySelector: () => button } });
   assert.deepEqual(JSON.parse(calls[0].options.body), {
-    name: "Papel", abbreviation: "Papel", unitId: "u1", natureId: "n1", description: "Papel branco"
+    name: "Papel", abbreviation: "Papel", unitId: "u1", natureId: "n1", description: "Papel branco", itemType: "material"
   });
   assert.equal(elements.get("catalogItemDialog").open, false);
   assert.equal(elements.get("itemSearch").value, "Papel");
@@ -489,6 +693,16 @@ test("cadastro de item na dispensa carrega naturezas e salva a seleção opciona
   await elements.get("createCatalogItem").listeners.click();
   assert.equal(elements.get("catalogItemDialog").open, false);
   assert.equal(elements.get("formError").textContent, "Falha ao carregar naturezas.");
+});
+
+test("cadastro de item na dispensa exige o tipo", async () => {
+  const { elements, calls } = await setup(null, "solicitador");
+  const button = new Element("button");
+  const form = elements.get("catalogItemForm");
+  await form.listeners.submit({ preventDefault() {}, currentTarget: { querySelector: () => button } });
+  assert.match(elements.get("catalogItemError").textContent, /Selecione o tipo/);
+  assert.equal(calls.some((call) => call.url === "/api/catalog-items"), false);
+  assert.equal(button.disabled, false);
 });
 
 test("dispensa remove o item ao usar X e permite pesquisá-lo novamente", async () => {
@@ -560,6 +774,7 @@ test("dispensa não envia fornecedor e mantém preço estimado do item", async (
   for (const id of ["exemptionTerm", "exemptionBudget", "exemptionDemand"]) elements.get(id).files = ["arquivo.pdf"];
   await elements.get("orderForm").listeners.submit({ preventDefault() {} });
   const body = JSON.parse(calls[0].values.order);
+  assert.notEqual(elements.get("orderSlipsDialog").open, true);
   assert.deepEqual(body.desdobros, [17]);
   assert.equal(Object.hasOwn(body, "fornecedor"), false);
   assert.equal(Object.hasOwn(body, "codigo_fornecedor"), false);
@@ -592,6 +807,34 @@ test("ao retornar atualiza opções e pesquisa sem perder itens ou seleções", 
   assert.equal(elements.get("itemsBody").rows.length, 3);
   assert.equal(elements.get("itemsBody").rows[2].hidden, false);
   assert.match(elements.get("itemsBody").rows[2].innerHTML, /Papel novo/);
+});
+
+test("lista de pregão limita nomes a 35 caracteres sem alterar os dados do pedido", async () => {
+  const { elements, document, data, calls } = await setup();
+  const exact = "a".repeat(34) + "😀";
+  const long = `${exact} adicional`;
+  data.candidates[0].description = exact;
+  data.candidates[1].description = long;
+  data.candidates[1].fullDescription = "Descrição completa do item";
+  elements.get("orderTender").value = "t1";
+  elements.get("orderDepartment").value = "d1";
+  elements.get("deliveryLocation").value = "l1";
+  elements.get("orderDepartment").listeners.change();
+  await new Promise((resolve) => setImmediate(resolve));
+  const rows = elements.get("itemsBody").rows;
+  assert.ok(rows[0].innerHTML.includes(`<span>${exact}</span>`));
+  assert.ok(rows[1].innerHTML.includes(`<span>${exact}...</span>`));
+  assert.equal(rows[1].querySelector(".item-description").value, long);
+  const info = rows[1].querySelector(".item-info");
+  info.listeners.focus();
+  const detail = document.body.children.find((element) => element.id === "requested-item-tooltip");
+  assert.equal(detail.children[0].textContent, "Descrição completa do item");
+  assert.equal(detail.children[1].textContent, "UN");
+  rows[1].querySelector(".item-quantity").value = "1";
+  elements.get("deliveryDeadline").value = "2099-12-31";
+  elements.get("documentType").value = "AF";
+  await elements.get("orderForm").listeners.submit({ preventDefault() {} });
+  assert.equal(calls[0].itens[0].descricao, long);
 });
 
 test("descrição completa e unidade ficam acessíveis no pregão e na pesquisa da dispensa", async () => {
@@ -641,7 +884,9 @@ test("descrição completa e unidade ficam acessíveis no pregão e na pesquisa 
   assert.match(select.textContent, /Lápis/);
   assert.doesNotMatch(select.textContent, /preto/);
   exemptionInfo.listeners.click();
-  assert.equal(exemptionDetail.textContent, "Lápis preto");
+  assert.equal(exemptionDetail.children[0].textContent, "Lápis preto");
+  assert.equal(exemptionDetail.children[1].textContent, "UN");
+  assert.equal(exemptionDetail.children[1].className, "requested-item-unit");
   assert.equal(exemptionDetail.hidden, false);
 });
 

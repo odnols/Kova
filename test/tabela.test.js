@@ -6,11 +6,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const orderDataWindow = { innerWidth: 800, innerHeight: 600 };
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), { window: orderDataWindow });
-
 class Element {
   constructor() {
+    this.children = [];
     this.listeners = {};
     this.dataset = {};
     this.value = "";
@@ -23,14 +21,20 @@ class Element {
   }
   addEventListener(type, handler, options) { this.listeners[type] = handler; this.listenerOptions ||= {}; this.listenerOptions[type] = options; }
   setAttribute(name, value) { this[name] = value; }
-  replaceChildren() { this.innerHTML = ""; }
+  replaceChildren(...children) { this.innerHTML = ""; this.children = children; }
+  appendChild(child) { this.children.push(child); }
   querySelector() { return this.button ||= new Element(); }
   querySelectorAll() { return this.buttons || []; }
   showModal() { this.open = true; }
   close() { this.open = false; if (this.listeners.close) this.listeners.close(); }
 }
 
-async function setup({ userRole = "comprador", token = "token", error = "", releaseError = "", oldApi = false, orders: suppliedOrders } = {}) {
+const orderDataWindow = { innerWidth: 800, innerHeight: 600 };
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"),
+  { window: orderDataWindow, document: { createElement: () => new Element() } });
+
+async function setup({ userRole = "comprador", token = "token", error = "", releaseError = "", oldApi = false, orders: suppliedOrders,
+  departments = [{ id: "d1", name: "Saúde" }, { id: "d2", name: "Educação" }], departmentError = "" } = {}) {
   const elements = new Map();
   const events = {};
   const calls = [];
@@ -68,8 +72,10 @@ async function setup({ userRole = "comprador", token = "token", error = "", rele
   const state = { token };
   const window = {
     addEventListener(name, callback) { events[name] = callback; },
+    DepartmentData: { load: async () => { if (departmentError) throw new Error(departmentError); return departments; } },
     OrderData: {
       bindDescriptionTooltip: orderDataWindow.OrderData.bindDescriptionTooltip,
+      bindSynchronizedScroll: orderDataWindow.OrderData.bindSynchronizedScroll,
       money: (value) => `R$ ${value.toFixed(2)}`,
       formatDate: orderDataWindow.OrderData.formatDate,
       orderIdentifier: (order) => order.identificado && order.tipo_documento && order.AF && order.codigo_documento
@@ -236,9 +242,43 @@ test("agrupa itens por fornecedor e soma departamentos apenas de pedidos ativos"
   assert.match(html, /PED-000002: R\$ 7\.00/);
   assert.doesNotMatch(html, /<th>Desdobro<\/th>|PED-000002: 456/);
   assert.match(html, /data-description="Papel &lt;completo&gt;"/);
+  assert.match(html, /data-unit="UN"/);
   assert.match(html, /Total por departamento<\/th><td><div class="table-department-total">R\$ 21\.00[\s\S]*?PED-000002[\s\S]*?<\/td><td class="table-department-overdue"><div class="table-department-total">R\$ 70\.00[\s\S]*?PED-000001/);
   assert.doesNotMatch(html, /<th>AF\/OS por pedido<\/th>/);
   assert.doesNotMatch(html, /PED-00000[6789]/);
+});
+
+test("item agrupado aproveita descrição completa e unidade de outro pedido", async () => {
+  const base = { status: "pendente", tenderId: "t1", departmentId: "d1", fornecedor: "Fornecedor",
+    codigo_fornecedor: "a".repeat(16) };
+  const item = { tenderItemId: "i1", descricao: "Papel", quantidade: 1, valor_unitario: 5 };
+  const { get } = await setup({ orders: [
+    { ...base, id: "PED-000001", itens: [item] },
+    { ...base, id: "PED-000002", itens: [{ ...item, fullDescription: "Papel completo", unidade: "Pacote" }] }
+  ] });
+  assert.match(get("tableResults").innerHTML, /data-description="Papel completo" data-unit="Pacote"/);
+});
+
+test("usa nome atual do departamento em ambos os modos e após atualização", async () => {
+  const departments = [{ id: "d1", name: "Assistência" }, { id: "d2", name: "Zeladoria" }];
+  const { get, click, events } = await setup({ departments });
+  let html = get("tableResults").innerHTML;
+  assert.match(html, /<th class="table-department-overdue">Assistência<\/th><th>Zeladoria<\/th>/);
+  assert.doesNotMatch(html, /Saúde|Educação/);
+  click("tableModes", { mode: "condensed" });
+  assert.match(get("tableResults").innerHTML, /<th>Assistência<\/th><th>Zeladoria<\/th>/);
+  departments[0].name = "Novo nome";
+  events.focus();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(get("tableResults").innerHTML, /<th>Novo nome<\/th>/);
+});
+
+test("preserva nome histórico quando o departamento não existe e informa falhas de carregamento", async () => {
+  const { get } = await setup({ departments: [] });
+  assert.match(get("tableResults").innerHTML, /Saúde/);
+  const failed = await setup({ departmentError: "Falha ao consultar departamentos." });
+  assert.match(failed.get("tableStatus").textContent, /Falha ao consultar departamentos/);
+  assert.equal(failed.get("tableContent").hidden, true);
 });
 
 test("filtros selecionam pregão e status sem somar pedidos de outros filtros", async () => {
@@ -256,13 +296,14 @@ test("filtros selecionam pregão e status sem somar pedidos de outros filtros", 
 test("descrição completa aparece ao passar o mouse ou focar o ícone", async () => {
   const { get } = await setup();
   const button = {
-    dataset: { description: "Descrição completa" },
+    dataset: { description: "Descrição completa", unit: "Pacote" },
     getBoundingClientRect: () => ({ left: 20, bottom: 40 }),
     closest: () => button
   };
   get("tableResults").listeners.pointerover({ target: button });
   assert.equal(get("tableDescription").hidden, false);
-  assert.equal(get("tableDescription").textContent, "Descrição completa");
+  assert.equal(get("tableDescription").children[0].textContent, "Descrição completa");
+  assert.equal(get("tableDescription").children[1].textContent, "Pacote");
   get("tableResults").listeners.pointerout({ target: button });
   assert.equal(get("tableDescription").hidden, true);
   get("tableResults").listeners.focusin({ target: button });

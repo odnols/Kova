@@ -10,10 +10,29 @@
   let mapMarker = null;
   let locationSearchId = 0;
   let locationSearchConfirmed = false;
+  let locationCepReady = false;
+  let locationCepChanged = false;
+  let locationManualRequired = false;
   let locationSaving = false;
   let loadSequence = 0;
   let activeTab = "tenders";
   const tenderAllocationSyncers = new WeakMap();
+  const formChanges = {
+    tender: window.FormChanges($("tenderForm"), () => ({
+      departments: [...$("tenderDepartments").children]
+        .filter((button) => button.dataset.selected === "true")
+        .map((button) => button.dataset.departmentId).sort(),
+      allocations: [...$("tenderItems").children].map((section) =>
+        [...section.querySelectorAll(".tender-allocation")]
+          .filter((input) => input.value)
+          .map((input) => [input.dataset.departmentId, input.value]).sort())
+    }), (field) => field.classList.contains("tender-allocation")),
+    unit: window.FormChanges($("unitForm")),
+    nature: window.FormChanges($("natureForm")),
+    item: window.FormChanges($("itemForm")),
+    location: window.FormChanges($("locationForm")),
+    supplier: window.FormChanges($("supplierForm"))
+  };
   const option = (value, label) => new Option(label, value);
   const showError = (error) => { $("catalogError").textContent = error.message; };
   const showUserError = (error) => { $("userError").textContent = error.message; };
@@ -124,7 +143,7 @@
     $("locationMapContainer").style.display = "block";
     initializeMap();
     map.invalidateSize();
-    map.setView([lat, lon], 16);
+    map.setView([lat, lon], 18);
     const popup = document.createElement("span");
     popup.textContent = `${address.logradouro}, Nº ${number}`;
     mapMarker = window.L.marker([lat, lon]).addTo(map).bindPopup(popup);
@@ -378,9 +397,9 @@
     $("tenderLimitsByDepartment").checked = false;
     renderTenderDepartments();
     $("tenderItems").replaceChildren();
-    $("cancelTender").hidden = true;
     showTenderPane("general");
     addTenderItem();
+    formChanges.tender.mark();
   };
 
   const resetUnit = () => {
@@ -388,14 +407,14 @@
     $("unitForm").reset();
     $("unitForm").style.borderTop = "";
     $("saveUnit").textContent = "Adicionar";
-    $("cancelUnit").hidden = true;
+    formChanges.unit.mark();
   };
 
   const resetNature = () => {
     editingNature = "";
     $("natureForm").reset();
     $("saveNature").textContent = "Adicionar";
-    $("cancelNature").hidden = true;
+    formChanges.nature.mark();
   };
 
   const resetItem = () => {
@@ -403,19 +422,24 @@
     $("itemForm").reset();
     $("itemForm").style.borderTop = "";
     $("saveItem").textContent = "Adicionar";
-    $("cancelItem").hidden = true;
+    formChanges.item.mark();
   };
 
   const resetLocation = () => {
     editingLocation = "";
+    resetLocationCep();
+    locationCepReady = false;
+    locationCepChanged = false;
+    locationManualRequired = false;
     $("locationForm").reset();
     $("locationForm").style.borderTop = "";
     $("confirmLocationBtn").textContent = "Confirmar e Adicionar";
-    $("cancelLocation").hidden = true;
     invalidateLocationSearch();
+    formChanges.location.mark();
   };
 
   const editSupplier = (supplier) => {
+    resetSupplierCep();
     supplierMapSequence++;
     $("supplierMapContainer").hidden = true;
     $("supplierStatus").textContent = "";
@@ -430,7 +454,7 @@
     $("supplierObservation").value = supplier.observation || "";
     $("supplierPhone").value = supplier.phone;
     $("supplierEmail").value = supplier.email;
-    $("cancelSupplier").hidden = false;
+    formChanges.supplier.mark();
     $("supplierName").focus();
   };
 
@@ -439,8 +463,8 @@
     $("unitName").value = unit.name;
     $("unitAbbreviation").value = unit.abbreviation || "";
     $("saveUnit").textContent = "Salvar";
-    $("cancelUnit").hidden = false;
     $("unitForm").style.borderTop = "2px solid #315ee8";
+    formChanges.unit.mark();
     $("unitName").focus();
   };
 
@@ -448,34 +472,43 @@
     editingItem = item.id;
     $("itemName").value = item.name;
     $("itemDescription").value = item.description || "";
+    $("itemType").value = item.itemType || "";
     $("itemUnit").value = item.unitId;
     $("itemNature").value = item.natureId || "";
     $("saveItem").textContent = "Salvar";
-    $("cancelItem").hidden = false;
     $("itemForm").style.borderTop = "2px solid #315ee8";
+    formChanges.item.mark();
     $("itemName").focus();
   };
 
   const editNature = (nature) => {
     editingNature = nature.id;
     $("natureName").value = nature.name;
+    $("natureEmoji").value = nature.emoji || "";
     $("saveNature").textContent = "Salvar";
-    $("cancelNature").hidden = false;
+    formChanges.nature.mark();
     $("natureName").focus();
   };
 
   const editLocation = (location) => {
     if (locationSaving) return;
     editingLocation = location.id;
+    resetLocationCep();
+    locationCepReady = false;
+    locationCepChanged = false;
+    locationManualRequired = false;
     invalidateLocationSearch();
     $("locationName").value = location.name;
     const descParts = location.description.match(/CEP: ([\d-]+), Nº (\d+)(?: - (.+))?/);
     $("locationCEP").value = descParts ? descParts[1] : "";
     $("locationNumber").value = descParts ? descParts[2] : "";
-    $("locationComplement").value = descParts ? (descParts[3] || "") : "";
+    const savedAddress = descParts?.[3] || "";
+    const complementMatch = /^(?:(.*), )?Complemento: (.*)$/.exec(savedAddress);
+    $("locationAddress").value = complementMatch ? (complementMatch[1] || "") : savedAddress;
+    $("locationComplement").value = complementMatch ? complementMatch[2] : "";
     $("confirmLocationBtn").textContent = "Salvar alterações";
-    $("cancelLocation").hidden = false;
     $("locationForm").style.borderTop = "2px solid #315ee8";
+    formChanges.location.mark();
     $("locationName").focus();
   };
 
@@ -487,8 +520,8 @@
     renderTenderDepartments(tender.departmentIds || [], true);
     $("tenderItems").replaceChildren();
     tender.items.forEach(addTenderItem);
-    $("cancelTender").hidden = false;
     showTenderPane("general");
+    formChanges.tender.mark();
     $("tenderName").focus();
   };
 
@@ -663,7 +696,7 @@
       actions.append(edit, remove);
       row.appendChild(actions);
       const label = document.createElement("strong");
-      label.textContent = nature.name;
+      label.textContent = [nature.emoji, nature.name].filter(Boolean).join(" ");
       return label;
     });
 
@@ -701,19 +734,28 @@
       name.className = "catalog-item-name";
       const characters = Array.from(String(item.name || "").replace(/\s+/g, " ").trim());
       name.textContent = characters.length > 30 ? `${characters.slice(0, 50).join("")}...` : characters.join("");
+      const nature = natures.find((entry) => entry.id === item.natureId);
+      if (nature?.emoji) {
+        const pill = document.createElement("span");
+        pill.className = "catalog-item-nature";
+        pill.textContent = nature.emoji;
+        pill.title = nature.name;
+        pill.setAttribute("aria-label", `Natureza: ${nature.name}`);
+        summary.appendChild(pill);
+      }
       const info = document.createElement("button");
       info.type = "button";
       info.className = "tender-description-info";
       info.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>';
       info.setAttribute("aria-label", `Descrição completa de ${item.name}`);
       info.setAttribute("aria-describedby", `catalog-item-description-${index}`);
-      const infoWrapper = document.createElement("span");
+      const infoWrapper = document.createElement("div");
       infoWrapper.className = "catalog-item-info";
-      const detail = document.createElement("span");
+      const detail = document.createElement("div");
       detail.id = `catalog-item-description-${index}`;
       detail.className = "catalog-item-detail";
       detail.setAttribute("role", "tooltip");
-      detail.textContent = item.description || item.name || "Descrição completa indisponível.";
+      window.OrderData.renderItemDescription(detail, item.description || item.name || "Descrição completa indisponível.", item.unit);
       infoWrapper.append(info, detail);
       const unit = document.createElement("span");
       unit.className = "catalog-item-unit";
@@ -883,6 +925,21 @@
         });
         actions.appendChild(button);
       }
+      if (departmentOptions) {
+        let initialDepartments = JSON.stringify(window.DepartmentData.selected(departmentOptions).sort());
+        const discard = document.createElement("button");
+        discard.type = "button";
+        discard.className = "btn btn-secondary btn-small";
+        discard.textContent = "Descartar alterações";
+        discard.addEventListener("click", () => {
+          if (initialDepartments !== JSON.stringify(window.DepartmentData.selected(departmentOptions).sort())
+              && !window.confirm("Descartar as alterações?")) return;
+          window.DepartmentData.renderChoices(departmentOptions, departments);
+          initialDepartments = JSON.stringify(window.DepartmentData.selected(departmentOptions).sort());
+          $("userError").textContent = "";
+        });
+        actions.appendChild(discard);
+      }
       row.append(details, actions);
       $("registrationsList").appendChild(row);
     });
@@ -915,19 +972,28 @@
   window.addEventListener("cataloglinksdirty", () => { load().catch(showError); });
 
   $("supplierCnpj").addEventListener("input", () => window.OrderData.formatTaxDocumentInput($("supplierCnpj")));
+  const resetSupplierCep = window.OrderData.bindCepAddress($("supplierCep"), $("supplierAddress"), $("supplierCepStatus"));
 
   const resetSupplier = () => {
+    resetSupplierCep();
     supplierMapSequence++;
     editingSupplier = "";
     $("supplierForm").reset();
     $("supplierCnpj").readOnly = false;
-    $("cancelSupplier").hidden = true;
     $("supplierMapContainer").hidden = true;
     $("supplierStatus").textContent = "";
+    formChanges.supplier.mark();
   };
-  $("cancelSupplier").addEventListener("click", resetSupplier);
+  const discardChanges = (changes, reset) => {
+    if (!changes.confirmDiscard()) return;
+    reset();
+    $("catalogError").textContent = "";
+  };
+  $("cancelSupplier").addEventListener("click", () => discardChanges(formChanges.supplier, resetSupplier));
   $("supplierForm").addEventListener("submit", async (event) => {
     event.preventDefault();
+    if ($("cancelSupplier").disabled) return;
+    $("cancelSupplier").disabled = true;
     $("catalogError").textContent = "";
     try {
       await send(editingSupplier ? `/api/suppliers/${encodeURIComponent(editingSupplier)}` : "/api/suppliers", editingSupplier ? "PATCH" : "POST", {
@@ -938,6 +1004,7 @@
       resetSupplier();
       await load();
     } catch (error) { showError(error); }
+    finally { $("cancelSupplier").disabled = false; }
   });
   let supplierMap, supplierMarker, supplierMapSequence = 0;
   const invalidateSupplierMap = () => {
@@ -950,7 +1017,6 @@
   });
   $("supplierCep").addEventListener("input", () => {
     invalidateSupplierMap();
-    $("supplierCep").value = window.OrderData.formatCep($("supplierCep").value);
   });
   $("supplierMapSearch").addEventListener("click", async () => {
     const sequence = ++supplierMapSequence;
@@ -984,7 +1050,7 @@
       }
       supplierMap.invalidateSize();
       const point = [results[0].lat, results[0].lon];
-      supplierMap.setView(point, 16);
+      supplierMap.setView(point, 18);
       if (supplierMarker) supplierMarker.remove();
       supplierMarker = window.L.marker(point).addTo(supplierMap);
     } catch (error) {
@@ -994,6 +1060,8 @@
 
   $("unitForm").addEventListener("submit", async (event) => {
     event.preventDefault();
+    if ($("cancelUnit").disabled) return;
+    $("cancelUnit").disabled = true;
     $("catalogError").textContent = "";
     try {
       await send(editingUnit ? `/api/units/${encodeURIComponent(editingUnit)}` : "/api/units", editingUnit ? "PATCH" : "POST", {
@@ -1003,35 +1071,47 @@
       resetUnit();
       await load();
     } catch (error) { showError(error); }
+    finally { $("cancelUnit").disabled = false; }
   });
-  $("cancelUnit").addEventListener("click", resetUnit);
+  $("cancelUnit").addEventListener("click", () => discardChanges(formChanges.unit, resetUnit));
 
   $("natureForm").addEventListener("submit", async (event) => {
     event.preventDefault();
+    if ($("cancelNature").disabled) return;
+    $("cancelNature").disabled = true;
     $("catalogError").textContent = "";
     try {
-      await send(editingNature ? `/api/item-natures/${encodeURIComponent(editingNature)}` : "/api/item-natures",
-        editingNature ? "PATCH" : "POST", { name: $("natureName").value });
+      const emoji = $("natureEmoji").value.trim();
+      const saved = await send(editingNature ? `/api/item-natures/${encodeURIComponent(editingNature)}` : "/api/item-natures",
+        editingNature ? "PATCH" : "POST", { name: $("natureName").value, emoji });
+      if (saved?.emoji !== emoji) throw new Error("A API não confirmou o emoji da natureza. Atualize a API e verifique o cadastro.");
       resetNature();
       await load();
     } catch (error) { showError(error); }
+    finally { $("cancelNature").disabled = false; }
   });
-  $("cancelNature").addEventListener("click", resetNature);
+  $("cancelNature").addEventListener("click", () => discardChanges(formChanges.nature, resetNature));
 
   $("itemForm").addEventListener("submit", async (event) => {
     event.preventDefault();
+    if ($("cancelItem").disabled) return;
+    $("cancelItem").disabled = true;
     $("catalogError").textContent = "";
     try {
-      await send(editingItem ? `/api/catalog-items/${encodeURIComponent(editingItem)}` : "/api/catalog-items", editingItem ? "PATCH" : "POST", {
+      const itemType = $("itemType").value;
+      if (!["material", "servico", "patrimonio"].includes(itemType)) throw new Error("Selecione o tipo do item.");
+      const saved = await send(editingItem ? `/api/catalog-items/${encodeURIComponent(editingItem)}` : "/api/catalog-items", editingItem ? "PATCH" : "POST", {
         name: $("itemName").value,
         abbreviation: items.find((item) => item.id === editingItem)?.abbreviation || $("itemName").value.trim().slice(0, 20),
-        description: $("itemDescription").value, unitId: $("itemUnit").value, natureId: $("itemNature").value
+        description: $("itemDescription").value, unitId: $("itemUnit").value, natureId: $("itemNature").value, itemType
       });
+      if (saved?.itemType !== itemType) throw new Error("A API não confirmou o tipo do item. Atualize a API e verifique o cadastro.");
       resetItem();
       await load();
     } catch (error) { showError(error); }
+    finally { $("cancelItem").disabled = false; }
   });
-  $("cancelItem").addEventListener("click", resetItem);
+  $("cancelItem").addEventListener("click", () => discardChanges(formChanges.item, resetItem));
 
   $("locationForm").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -1041,13 +1121,18 @@
       showError(new Error("Busque o CEP e confirme o endereço antes de adicionar o local."));
       return;
     }
+    if (editingLocation && locationCepChanged && (!locationCepReady || locationManualRequired)) {
+      showError(new Error("Aguarde a consulta do CEP ou informe o endereço manualmente."));
+      return;
+    }
     locationSaving = true;
-    const controls = ["locationName", "locationCEP", "locationNumber", "locationComplement", "searchLocationBtn", "confirmLocationBtn", "cancelLocation"];
+    const controls = ["locationName", "locationCEP", "locationNumber", "locationAddress", "locationComplement", "searchLocationBtn", "confirmLocationBtn", "cancelLocation"];
     controls.forEach((id) => { $(id).disabled = true; });
     try {
+      const address = [$("locationAddress").value, $("locationComplement").value ? `Complemento: ${$("locationComplement").value}` : ""].filter(Boolean).join(", ");
       await send(editingLocation ? `/api/delivery-locations/${encodeURIComponent(editingLocation)}` : "/api/delivery-locations", editingLocation ? "PATCH" : "POST", {
         name: $("locationName").value.trim(),
-        description: `CEP: ${$("locationCEP").value}, Nº ${$("locationNumber").value}${$("locationComplement").value ? ` - ${$("locationComplement").value}` : ''}`
+        description: `CEP: ${$("locationCEP").value}, Nº ${$("locationNumber").value}${address ? ` - ${address}` : ""}`
       });
       resetLocation();
       await load();
@@ -1057,15 +1142,42 @@
       controls.forEach((id) => { $(id).disabled = false; });
     }
   });
-  $("cancelLocation").addEventListener("click", () => { if (!locationSaving) resetLocation(); });
+  $("cancelLocation").addEventListener("click", () => { if (!locationSaving) discardChanges(formChanges.location, resetLocation); });
 
-  ["locationCEP", "locationNumber", "locationComplement"].forEach((id) => {
-    $(id).addEventListener("input", invalidateLocationSearch);
+  const showLocationAddress = () => {
+    if (!locationCepReady || locationManualRequired || !$("locationAddress").value.trim()) return;
+    $("locationAddressDisplay").textContent = [$("locationAddress").value.trim(), $("locationNumber").value.trim(),
+      $("locationComplement").value.trim()].filter(Boolean).join(", ");
+    $("locationAddressInfo").style.display = "block";
+    locationSearchConfirmed = Boolean($("locationNumber").value.trim());
+    $("confirmLocationBtn").hidden = !editingLocation && !locationSearchConfirmed;
+  };
+  const resetLocationCep = window.OrderData.bindCepAddress($("locationCEP"), $("locationAddress"), $("locationCepStatus"), () => {
+    locationCepReady = true;
+    locationManualRequired = false;
+    showLocationAddress();
+  }, () => {
+    locationCepReady = true;
+    locationManualRequired = true;
+  });
+  $("locationCEP").addEventListener("input", () => {
+    locationCepReady = false;
+    locationCepChanged = true;
+    locationManualRequired = false;
+    invalidateLocationSearch();
+  });
+  ["locationNumber", "locationAddress", "locationComplement"].forEach((id) => {
+    $(id).addEventListener("input", () => {
+      if (id === "locationAddress" && locationCepReady) locationManualRequired = false;
+      invalidateLocationSearch();
+      showLocationAddress();
+    });
   });
 
   $("searchLocationBtn").addEventListener("click", async () => {
     if (locationSaving) return;
     $("catalogError").textContent = "";
+    resetLocationCep();
     invalidateLocationSearch();
     const searchId = locationSearchId;
     const cep = $("locationCEP").value.trim();
@@ -1083,22 +1195,18 @@
         return;
       }
 
-      const response = await fetch(`https://viacep.com.br/ws/${cleanCEP}/json/`);
-      if (!response.ok) throw new Error(`Consulta de CEP indisponível (HTTP ${response.status}).`);
-      const data = await response.json();
+      const data = await window.OrderData.lookupCep(cleanCEP);
       if (searchId !== locationSearchId) return;
 
-      if (data.erro) {
-        showError(new Error("CEP não encontrado"));
+      if ((!locationCepReady || locationManualRequired) && data.logradouro) $("locationAddress").value = window.OrderData.cepAddress(data);
+      locationCepReady = true;
+      if (data.logradouro) locationManualRequired = false;
+      if (!$("locationAddress").value.trim()) {
+        $("locationCepStatus").textContent = "CEP sem logradouro. Informe o endereço manualmente.";
+        locationManualRequired = true;
         return;
       }
-
-      const complement = [data.logradouro, data.bairro, [data.localidade, data.uf].filter(Boolean).join(" - ")].filter(Boolean).join(", ");
-      $("locationComplement").value = complement;
-      $("locationAddressDisplay").textContent = [data.logradouro, number, data.bairro, [data.localidade, data.uf].filter(Boolean).join(" - ")].filter(Boolean).join(", ");
-      $("locationAddressInfo").style.display = "block";
-      locationSearchConfirmed = true;
-      $("confirmLocationBtn").hidden = false;
+      showLocationAddress();
 
       try {
         await updateMapPreview(data, number, searchId);
@@ -1108,12 +1216,19 @@
         $("locationStatus").textContent = `${error.message} É possível confirmar o endereço sem a prévia do mapa.`;
       }
     } catch (error) {
-      if (searchId === locationSearchId) showError(error);
+      if (searchId === locationSearchId) {
+        locationCepReady = true;
+        locationManualRequired = true;
+        $("locationCepStatus").textContent = `${error.message} Informe o endereço manualmente.`;
+        showError(error);
+      }
     }
   });
 
   $("tenderForm").addEventListener("submit", async (event) => {
     event.preventDefault();
+    if ($("cancelTender").disabled) return;
+    $("cancelTender").disabled = true;
     $("catalogError").textContent = "";
     try {
       const sections = [...$("tenderItems").children];
@@ -1151,10 +1266,11 @@
       const savedDepartmentIds = Array.isArray(saved?.departmentIds) ? saved.departmentIds : departmentIds;
       editingTender = savedTenderId;
       renderTenderDepartments(savedDepartmentIds, true);
-      $("cancelTender").hidden = false;
       await load();
+      formChanges.tender.mark();
       $("tenderStatus").textContent = "Licitação salva.";
     } catch (error) { showError(error); }
+    finally { $("cancelTender").disabled = false; }
   });
 
   $("addTenderItem").addEventListener("click", () => addTenderItem());
@@ -1167,7 +1283,12 @@
       section.querySelectorAll(".tender-allocation").forEach((input) => { input.disabled = section.hidden; });
     });
   });
-  $("cancelTender").addEventListener("click", resetTender);
+  $("cancelTender").addEventListener("click", () => {
+    discardChanges(formChanges.tender, () => {
+      resetTender();
+      $("tenderStatus").textContent = "";
+    });
+  });
 
   window.addEventListener("departmentschange", () => {
     load().catch(showError);

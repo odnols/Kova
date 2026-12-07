@@ -59,7 +59,7 @@
       </fieldset>
       <div class="hidden" id="registerSupplierField">
         <div class="field"><label for="registerSupplierCode">CPF ou CNPJ do fornecedor</label><input id="registerSupplierCode" name="supplierCode" maxlength="18"><span class="field-hint">O fornecedor deve estar previamente cadastrado. A representação depende de aprovação.</span></div>
-        <div class="field"><label for="registerSupplierCep">CEP</label><input id="registerSupplierCep" name="supplierCep" inputmode="numeric" maxlength="9" pattern="[0-9]{5}-?[0-9]{3}" placeholder="00000-000"></div>
+        <div class="field"><label for="registerSupplierCep">CEP</label><input id="registerSupplierCep" name="supplierCep" inputmode="numeric" maxlength="9" pattern="[0-9]{5}-?[0-9]{3}" placeholder="00000-000"><span id="registerSupplierCepStatus" class="field-hint" role="status"></span></div>
         <div class="field"><label for="registerSupplierNumber">Número</label><input id="registerSupplierNumber" name="supplierNumber" maxlength="30" placeholder="Ex.: 123 ou S/N"></div>
         <div class="field"><label for="registerSupplierAddress">Endereço</label><input id="registerSupplierAddress" name="supplierAddress" maxlength="300"></div>
         <div class="field"><label for="registerSupplierComplement">Complemento</label><input id="registerSupplierComplement" name="supplierComplement" maxlength="120"></div>
@@ -91,9 +91,8 @@
   const departmentStatus = dialog.querySelector("#registerDepartmentStatus");
   const retryDepartments = dialog.querySelector("#retryDepartments");
   supplierCode.addEventListener("input", () => window.OrderData.formatTaxDocumentInput(supplierCode));
-  registration.elements.supplierCep.addEventListener("input", () => {
-    registration.elements.supplierCep.value = window.OrderData.formatCep(registration.elements.supplierCep.value);
-  });
+  const resetSupplierCep = window.OrderData.bindCepAddress(registration.elements.supplierCep,
+    registration.elements.supplierAddress, dialog.querySelector("#registerSupplierCepStatus"));
   const requiredSupplierFields = [supplierCode, registration.elements.supplierAddress, registration.elements.supplierPhone, registration.elements.supplierEmail];
   let departmentSequence = 0;
   let registrationBusy = false;
@@ -221,7 +220,9 @@
   };
   dialog.addEventListener("close", () => {
     stopResize();
+    resetSupplierCep();
     form.reset();
+    resetSupplierCep();
     registration.reset();
     resetRequest.reset();
     departmentSequence++;

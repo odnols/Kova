@@ -27,7 +27,12 @@
     <div class="page-heading">
       <div>
         <p class="eyebrow">CADASTRO</p>
-        <h1 id="pageTitle">Novo pedido</h1>
+        <div class="order-title-row"><h1 id="pageTitle">Novo pedido</h1><button id="supplierShareLink" class="share-code" type="button" hidden></button></div>
+        <span id="supplierShareStatus" class="field-hint" role="status"></span>
+        <div id="supplierShareFallback" class="field" hidden>
+          <label for="supplierShareUrl">Link para cópia manual</label>
+          <input id="supplierShareUrl" type="text" readonly>
+        </div>
         <p class="muted">Preencha os dados para salvar o pedido.</p>
       </div>
       <a class="btn btn-secondary" href="pedidos.html">Consultar pedidos</a>
@@ -56,7 +61,7 @@
               <div id="deliveryLocationField" class="field"><label for="deliveryLocation">Local de
                   entrega</label><select id="deliveryLocation">
                   <option value="">Selecione um local</option>
-                </select></div>
+                </select><span id="deliveryLocationStatus" class="field-hint" role="status"></span></div>
               <div class="field"><label for="orderDate">Data</label><input id="orderDate" type="date" required></div>
               <div class="field">
                 <label for="desdobro">Desdobro</label>
@@ -148,12 +153,7 @@
         <p id="formError" class="error" role="alert"></p>
         <div class="order-form-footer">
           <div id="orderCreator" class="order-creator hidden">
-            <span class="order-creator-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" focusable="false">
-                <circle cx="12" cy="8" r="3.25"></circle>
-                <path d="M5 20c.7-3.1 3.2-5 7-5s6.3 1.9 7 5"></path>
-              </svg>
-            </span>
+            <span id="orderCreatorIcon" class="order-creator-icon" aria-hidden="true"></span>
             <span class="order-creator-copy">
               <strong id="orderCreatorName" class="order-creator-name"></strong>
               <span id="orderCreatorDepartment" class="order-creator-department"></span>
@@ -164,11 +164,23 @@
         </div>
       </form>
     </section>
+    <dialog id="orderSlipsDialog" class="dialog" aria-labelledby="orderSlipsTitle">
+      <div class="dialog-head"><h2 id="orderSlipsTitle">Comandas por fornecedor</h2><button id="closeOrderSlips" type="button" class="icon-btn" aria-label="Fechar comandas">×</button></div>
+      <p class="muted small">Pedido criado e pendente de liberação. Copie a comanda de cada fornecedor para enviar por e-mail.</p>
+      <div id="orderSlips"></div>
+      <div class="dialog-actions"><button id="finishOrderSlips" type="button" class="btn btn-primary">Concluir</button></div>
+    </dialog>
     <dialog id="catalogItemDialog" class="dialog" aria-labelledby="catalogItemTitle">
       <div class="dialog-head"><h2 id="catalogItemTitle">Cadastrar item</h2><button id="closeCatalogItem" type="button" class="icon-btn" aria-label="Fechar">×</button></div>
       <form id="catalogItemForm">
         <div class="form-grid">
           <div class="field"><label for="catalogItemName">Nome abreviado</label><input id="catalogItemName" minlength="2" maxlength="100" required></div>
+          <div class="field"><label for="catalogItemType">Tipo de item</label><select id="catalogItemType" required>
+            <option value="">Selecione o tipo</option>
+            <option value="material">Material</option>
+            <option value="servico">Serviço</option>
+            <option value="patrimonio">Patrimônio</option>
+          </select></div>
           <div class="field"><label for="catalogItemUnit">Unidade de medida</label><select id="catalogItemUnit" required></select></div>
           <div class="field"><label for="catalogItemNature">Natureza do item (opcional)</label><select id="catalogItemNature"></select></div>
         </div>
