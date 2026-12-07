@@ -17,6 +17,8 @@ class Element {
     this.hidden = false;
     this.validity = { valid: true };
     this.style = {};
+    this.offsetWidth = 320;
+    this.offsetHeight = 160;
     this.classList = { add() {}, remove() {}, toggle() {} };
   }
   get innerHTML() { return this._innerHTML || ""; }
@@ -127,7 +129,10 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
       bindSupplierShare: orderDataWindow.OrderData.bindSupplierShare,
       displayOrderLabel: orderDataWindow.OrderData.displayOrderLabel,
       shortItemDescription: orderDataWindow.OrderData.shortItemDescription,
+      natureLabel: orderDataWindow.OrderData.natureLabel,
       renderItemDescription: orderDataWindow.OrderData.renderItemDescription,
+      positionDescriptionTooltip: orderDataWindow.OrderData.positionDescriptionTooltip,
+      scrollDescriptionTooltip: orderDataWindow.OrderData.scrollDescriptionTooltip,
       bindDesdobroFields: orderDataWindow.OrderData.bindDesdobroFields,
       deliveryLocationLabel: orderDataWindow.OrderData.deliveryLocationLabel,
       estimateDeadline: orderDataWindow.OrderData.estimateDeadline,
@@ -354,10 +359,6 @@ test("edição exibe descrição completa do catálogo no aviso do item", async 
   assert.equal(detail.children[0].textContent, "Papel sulfite branco de alta qualidade");
   assert.equal(detail.children[1].textContent, "PACOTE");
   info.listeners.pointerleave();
-  detail.listeners.pointerenter();
-  await new Promise((resolve) => setTimeout(resolve, 220));
-  assert.equal(detail.hidden, false);
-  detail.listeners.pointerleave();
   assert.equal(detail.hidden, true);
   info.listeners.focus();
   assert.equal(detail.hidden, false);
@@ -662,12 +663,14 @@ test("dispensa pesquisa produtos e permite informar o preço estimado", async ()
 
 test("cadastro de item na dispensa carrega naturezas e salva a seleção opcional", async () => {
   const { elements, calls, data } = await setup(null, "solicitador");
+  data.natures[0].emoji = "📦";
+  data.natures.push({ id: "n2", name: "Serviços" });
   elements.get("orderOrigin").value = "dispensa";
   await elements.get("orderOrigin").listeners.change();
   await elements.get("createCatalogItem").listeners.click();
   assert.equal(elements.get("catalogItemDialog").open, true);
   assert.deepEqual(elements.get("catalogItemNature").children.map((option) => [option.value, option.textContent]), [
-    ["", "Sem natureza"], ["n1", "Materiais de expediente"]
+    ["", "Sem natureza"], ["n1", "📦 Materiais de expediente"], ["n2", "Serviços"]
   ]);
   elements.get("catalogItemName").value = " Papel ";
   elements.get("catalogItemType").value = "material";
@@ -867,7 +870,7 @@ test("descrição completa e unidade ficam acessíveis no pregão e na pesquisa 
   info.listeners.pointermove({ clientX: 60, clientY: 70 });
   assert.equal(detail.style.left, "74px");
   assert.equal(detail.style.top, "84px");
-  detail.listeners.pointerleave();
+  info.listeners.pointerleave();
   assert.equal(detail.hidden, true);
   info.listeners.focus();
   assert.equal(detail.hidden, false);
@@ -883,6 +886,14 @@ test("descrição completa e unidade ficam acessíveis no pregão e na pesquisa 
   const [select, exemptionInfo, exemptionDetail] = elements.get("itemSearchResults").children[0].children;
   assert.match(select.textContent, /Lápis/);
   assert.doesNotMatch(select.textContent, /preto/);
+  exemptionInfo.listeners.pointerenter({ clientX: 40, clientY: 50, pointerType: "mouse" });
+  assert.equal(exemptionDetail.hidden, false);
+  assert.equal(exemptionDetail.style.left, "54px");
+  exemptionInfo.listeners.pointermove({ clientX: 60, clientY: 70, pointerType: "mouse" });
+  assert.equal(exemptionDetail.style.left, "74px");
+  assert.equal(exemptionDetail.style.top, "84px");
+  exemptionInfo.listeners.pointerleave();
+  assert.equal(exemptionDetail.hidden, true);
   exemptionInfo.listeners.click();
   assert.equal(exemptionDetail.children[0].textContent, "Lápis preto");
   assert.equal(exemptionDetail.children[1].textContent, "UN");

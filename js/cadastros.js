@@ -620,7 +620,7 @@
     $("itemUnit").replaceChildren(option("", "Selecione uma unidade"), ...units.map((unit) => option(unit.id, unit.name)));
     $("itemUnit").value = selectedUnit;
     const selectedNature = $("itemNature").value;
-    $("itemNature").replaceChildren(option("", "Sem natureza"), ...natures.map((nature) => option(nature.id, nature.name)));
+    $("itemNature").replaceChildren(option("", "Sem natureza"), ...natures.map((nature) => option(nature.id, window.OrderData.natureLabel(nature))));
     $("itemNature").value = selectedNature;
 
     const renderList = (element, items, renderFn) => {
@@ -696,7 +696,7 @@
       actions.append(edit, remove);
       row.appendChild(actions);
       const label = document.createElement("strong");
-      label.textContent = [nature.emoji, nature.name].filter(Boolean).join(" ");
+      label.textContent = window.OrderData.natureLabel(nature);
       return label;
     });
 
@@ -747,6 +747,8 @@
       info.type = "button";
       info.className = "tender-description-info";
       info.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>';
+      info.dataset.description = item.description || item.name || "Descrição completa indisponível.";
+      info.dataset.unit = item.unit || "";
       info.setAttribute("aria-label", `Descrição completa de ${item.name}`);
       info.setAttribute("aria-describedby", `catalog-item-description-${index}`);
       const infoWrapper = document.createElement("div");
@@ -754,9 +756,11 @@
       const detail = document.createElement("div");
       detail.id = `catalog-item-description-${index}`;
       detail.className = "catalog-item-detail";
+      detail.hidden = true;
       detail.setAttribute("role", "tooltip");
-      window.OrderData.renderItemDescription(detail, item.description || item.name || "Descrição completa indisponível.", item.unit);
+      window.OrderData.renderItemDescription(detail, info.dataset.description, info.dataset.unit);
       infoWrapper.append(info, detail);
+      window.OrderData.bindDescriptionTooltip(infoWrapper, detail);
       const unit = document.createElement("span");
       unit.className = "catalog-item-unit";
       unit.textContent = item.unit || "—";
@@ -1322,9 +1326,15 @@
     const matches = (...values) => values.some((value) => normalize(value).includes(query));
     const groups = [
       { title: "Licitações", tab: "tenders", edit: editTender, entries: tenders.filter((t) => matches(t.name)).map((t) => [t.name, "", t]) },
-      { title: "Itens", tab: "items", edit: editItem, entries: items.filter((i) => matches(i.name, i.abbreviation, i.description, i.unit, natures.find((n) => n.id === i.natureId)?.name)).map((i) => [i.name, [i.unit, i.description].filter(Boolean).join(" · "), i]) },
+      { title: "Itens", tab: "items", edit: editItem, entries: items.filter((i) => {
+        const nature = natures.find((n) => n.id === i.natureId);
+        return matches(i.name, i.abbreviation, i.description, i.unit, nature?.name, nature?.emoji);
+      }).map((i) => {
+        const nature = natures.find((n) => n.id === i.natureId);
+        return [[nature?.emoji, i.name].filter(Boolean).join(" "), [i.unit, i.description].filter(Boolean).join(" · "), i];
+      }) },
       { title: "Unidades de medida", tab: "units", edit: editUnit, entries: units.filter((u) => matches(u.name, u.abbreviation, u.description)).map((u) => [u.name, u.abbreviation, u]) },
-      { title: "Naturezas de itens", tab: "natures", edit: editNature, entries: natures.filter((n) => matches(n.name)).map((n) => [n.name, "", n]) },
+      { title: "Naturezas de itens", tab: "natures", edit: editNature, entries: natures.filter((n) => matches(n.name, n.emoji)).map((n) => [window.OrderData.natureLabel(n), "", n]) },
       { title: "Locais de entrega", tab: "locations", edit: editLocation, entries: locations.filter((l) => matches(l.name, l.description)).map((l) => [l.name, l.description, l]) },
       { title: "Fornecedores", tab: "suppliers", edit: editSupplier, entries: suppliers.filter((s) => matches(s.name, s.cnpj, window.OrderData.formatTaxDocument(s.cnpj))).map((s) => [s.name, window.OrderData.formatTaxDocument(s.cnpj), s]) },
       { title: "Departamentos", tab: "departments", edit: (department) => window.DepartmentAdmin.edit(department), entries: departments.filter((d) => matches(d.name)).map((d) => [d.name, "", d]) },

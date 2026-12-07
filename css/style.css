@@ -1330,16 +1330,8 @@ input {
 }
 
 .catalog-item-detail {
-    display: none;
-    position: absolute;
-    z-index: 10;
-    top: 100%;
-    left: 0
-}
-
-.catalog-item-info:hover .catalog-item-detail,
-.catalog-item-info:focus-within .catalog-item-detail {
-    display: block
+    position: fixed;
+    z-index: 100
 }
 
 .catalog-item-unit {
@@ -1583,10 +1575,10 @@ input {
     flex: 0 0 135px
 }
 
-#departmentColor option[value="#7a7a7a"] { background: #7a7a7a; color: #111 }
-#departmentColor option[value="#e6b098"] { background: #e6b098; color: #111 }
-#departmentColor option[value="#37c85b"] { background: #37c85b; color: #111 }
-#departmentColor option[value="#fbff00"] { background: #fbff00; color: #111 }
+#departmentColor option {
+    background: #fff;
+    color: #111
+}
 
 #itemForm .form-grid,
 #catalogItemForm .form-grid {
@@ -1835,6 +1827,11 @@ input {
 .requested-item-detail {
     position: fixed;
     z-index: 100
+}
+
+.requested-item-detail,
+.catalog-item-detail {
+    pointer-events: none
 }
 
 .requested-item-detail,

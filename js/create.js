@@ -21,7 +21,6 @@
   let catalogRefreshSequence = 0;
   let requestedItemTooltip;
   let activeItemInfo;
-  let tooltipHideTimer;
 
   const localDate = () => {
     const now = new Date();
@@ -73,12 +72,6 @@
     requestedItemTooltip.className = "requested-item-detail";
     requestedItemTooltip.setAttribute("role", "tooltip");
     requestedItemTooltip.hidden = true;
-    requestedItemTooltip.addEventListener("pointerenter", () => clearTimeout(tooltipHideTimer));
-    requestedItemTooltip.addEventListener("pointerleave", () => {
-      requestedItemTooltip.hidden = true;
-      if (activeItemInfo) activeItemInfo.setAttribute("aria-expanded", "false");
-      activeItemInfo = null;
-    });
     document.body.appendChild(requestedItemTooltip);
     return requestedItemTooltip;
   };
@@ -86,15 +79,9 @@
     info.setAttribute("aria-controls", "requested-item-tooltip");
     const detail = getRequestedItemTooltip();
     const placeDetail = (x, y) => {
-      const viewportWidth = window.innerWidth || document.documentElement?.clientWidth || 1024;
-      const viewportHeight = window.innerHeight || document.documentElement?.clientHeight || 768;
-      const width = detail.offsetWidth || 320;
-      const height = detail.offsetHeight || 160;
-      detail.style.left = `${Math.max(8, Math.min(x + 14, viewportWidth - width - 8))}px`;
-      detail.style.top = `${Math.max(8, Math.min(y + 14, viewportHeight - height - 8))}px`;
+      window.OrderData.positionDescriptionTooltip(detail, x, y);
     };
     const showDetail = (x, y) => {
-      clearTimeout(tooltipHideTimer);
       if (activeItemInfo && activeItemInfo !== info) activeItemInfo.setAttribute("aria-expanded", "false");
       activeItemInfo = info;
       window.OrderData.renderItemDescription(detail, typeof fullDescription === "function" ? fullDescription() : fullDescription, unit);
@@ -103,7 +90,6 @@
       placeDetail(x, y);
     };
     const hideDetail = () => {
-      clearTimeout(tooltipHideTimer);
       if (activeItemInfo !== info) return;
       detail.hidden = true;
       info.setAttribute("aria-expanded", "false");
@@ -111,8 +97,9 @@
     };
     const followPointer = (event) => showDetail(event.clientX, event.clientY);
     info.addEventListener("pointerenter", followPointer);
-    info.addEventListener("pointermove", followPointer);
-    info.addEventListener("pointerleave", () => { tooltipHideTimer = setTimeout(hideDetail, 200); });
+    info.addEventListener("pointermove", (event) => placeDetail(event.clientX, event.clientY));
+    info.addEventListener("pointerleave", hideDetail);
+    info.addEventListener("wheel", (event) => window.OrderData.scrollDescriptionTooltip(detail, event), { passive: false });
     info.addEventListener("focus", () => {
       const bounds = info.getBoundingClientRect();
       showDetail(bounds.left, bounds.bottom);
@@ -374,9 +361,29 @@
       window.OrderData.renderItemDescription(detail,
         (exemption ? candidate.description : candidate.fullDescription) || (exemption ? candidate.name : candidate.description) || "Descrição completa não cadastrada.",
         candidate.unit);
+      let expanded = false;
+      info.addEventListener("pointerenter", (event) => {
+        if (event.pointerType === "touch") return;
+        detail.className = "requested-item-detail";
+        detail.hidden = false;
+        window.OrderData.positionDescriptionTooltip(detail, event.clientX, event.clientY);
+      });
+      info.addEventListener("pointermove", (event) => {
+        if (event.pointerType !== "touch" && detail.className === "requested-item-detail") {
+          window.OrderData.positionDescriptionTooltip(detail, event.clientX, event.clientY);
+        }
+      });
+      info.addEventListener("pointerleave", () => {
+        detail.className = "item-search-description";
+        detail.hidden = !expanded;
+      });
+      info.addEventListener("wheel", (event) => {
+        if (detail.className === "requested-item-detail") window.OrderData.scrollDescriptionTooltip(detail, event);
+      }, { passive: false });
       info.addEventListener("click", () => {
-        detail.hidden = !detail.hidden;
-        info.setAttribute("aria-expanded", String(!detail.hidden));
+        expanded = !expanded;
+        if (detail.className !== "requested-item-detail") detail.hidden = !expanded;
+        info.setAttribute("aria-expanded", String(expanded));
       });
       result.append(button, info, detail);
       results.appendChild(result);
@@ -759,7 +766,9 @@
         request("/api/item-natures", { auth: true })
       ]);
       setCatalogOptions($("catalogItemUnit"), "Selecione uma unidade", units);
-      setCatalogOptions($("catalogItemNature"), "Sem natureza", natures);
+      setCatalogOptions($("catalogItemNature"), "Sem natureza", natures.map((nature) => ({
+        ...nature, name: window.OrderData.natureLabel(nature)
+      })));
       $("catalogItemDialog").showModal();
     } catch (error) { $("formError").textContent = error.message; }
   });

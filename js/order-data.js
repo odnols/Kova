@@ -6,6 +6,7 @@
     const characters = Array.from(value);
     return characters.length > limit ? `${characters.slice(0, limit).join("")}...` : value;
   };
+  const natureLabel = (nature) => [nature.emoji, nature.name].filter(Boolean).join(" ");
   const bindSupplierShare = ({ button, status, fallback, input, request, onError }) => {
     let order;
     let code = "";
@@ -123,21 +124,43 @@
       detail.appendChild(label);
     }
   };
+  const positionDescriptionTooltip = (detail, x, y) => {
+    const width = window.innerWidth || document.documentElement?.clientWidth || 1024;
+    const height = window.innerHeight || document.documentElement?.clientHeight || 768;
+    detail.style.left = `${Math.max(8, Math.min(x + 14, width - detail.offsetWidth - 8))}px`;
+    detail.style.top = `${Math.max(8, Math.min(y + 14, height - detail.offsetHeight - 8))}px`;
+  };
+  const scrollDescriptionTooltip = (detail, event) => {
+    if (detail.hidden || detail.scrollHeight <= detail.clientHeight) return;
+    detail.scrollTop += event.deltaY;
+    event.preventDefault();
+  };
   const bindDescriptionTooltip = (container, detail) => {
     const hide = () => { detail.hidden = true; };
-    const show = (button) => {
-      const bounds = button.getBoundingClientRect();
+    const show = (button, event) => {
       renderItemDescription(detail, button.dataset.description, button.dataset.unit);
       detail.hidden = false;
-      detail.style.left = `${Math.max(8, Math.min(bounds.left, window.innerWidth - detail.offsetWidth - 8))}px`;
-      detail.style.top = `${Math.max(8, Math.min(bounds.bottom + 8, window.innerHeight - detail.offsetHeight - 8))}px`;
+      const bounds = button.getBoundingClientRect();
+      positionDescriptionTooltip(detail, event.clientX ?? bounds.left, event.clientY ?? bounds.bottom);
     };
-    for (const [eventName, handler] of [
-      ["pointerover", show], ["pointerout", hide], ["focusin", show], ["focusout", hide]
-    ]) {
+    for (const [eventName, handler] of [["pointerover", show], ["focusin", show]]) {
       container.addEventListener(eventName, (event) => {
         const button = event.target.closest("button[data-description]");
-        if (button) handler(button);
+        if (button) handler(button, event);
+      });
+    }
+    container.addEventListener("pointermove", (event) => {
+      if (!detail.hidden && event.target.closest("button[data-description]")) {
+        positionDescriptionTooltip(detail, event.clientX, event.clientY);
+      }
+    });
+    container.addEventListener("wheel", (event) => {
+      if (event.target.closest("button[data-description]")) scrollDescriptionTooltip(detail, event);
+    }, { passive: false });
+    for (const eventName of ["pointerout", "focusout"]) {
+      container.addEventListener(eventName, (event) => {
+        const button = event.target.closest("button[data-description]");
+        if (button && (!event.relatedTarget || !button.contains(event.relatedTarget))) hide();
       });
     }
     return hide;
@@ -505,5 +528,5 @@
       method: "PATCH", auth: true, body: JSON.stringify(updateData)
     }));
   };
-  window.OrderData = Object.freeze({ money, shortItemDescription, bindSupplierShare, deliveryLocationLabel, estimateDeadline, bindUnitPriceInput, renderItemDescription, bindDescriptionTooltip, bindSynchronizedScroll, bindDesdobroFields, formatDate, normalizeOrder, loadOrders, loadDeliveryOrders, saveOrder, setStatus, orderLabel, displayOrderLabel, orderIdentifier, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, lookupCep, cepAddress, bindCepAddress, supplierContactSummary, generateShareCode });
+  window.OrderData = Object.freeze({ money, shortItemDescription, natureLabel, bindSupplierShare, deliveryLocationLabel, estimateDeadline, bindUnitPriceInput, renderItemDescription, positionDescriptionTooltip, scrollDescriptionTooltip, bindDescriptionTooltip, bindSynchronizedScroll, bindDesdobroFields, formatDate, normalizeOrder, loadOrders, loadDeliveryOrders, saveOrder, setStatus, orderLabel, displayOrderLabel, orderIdentifier, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, lookupCep, cepAddress, bindCepAddress, supplierContactSummary, generateShareCode });
 })();

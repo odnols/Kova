@@ -10,6 +10,8 @@ class Element {
   constructor() {
     this.children = [];
     this.style = {};
+    this.offsetWidth = 200;
+    this.offsetHeight = 100;
     this.dataset = {};
     this.listeners = {};
     this.classList = { add() {}, remove() {}, toggle() {} };
@@ -29,6 +31,9 @@ class Element {
   }
   dispatchEvent(event) { if (this.listeners[event.type]) this.listeners[event.type](event); }
   setAttribute(name, value) { this[name] = value; }
+  closest(selector) { return selector === "button[data-description]" && this.dataset.description ? this : null; }
+  contains(other) { return this === other || this.children.some((child) => child.contains(other)); }
+  getBoundingClientRect() { return { left: 20, bottom: 40 }; }
   querySelectorAll(selector) {
     return this.children.flatMap((child) => [
       ...((selector.startsWith(".") ? child.className?.split(" ").includes(selector.slice(1)) : child.tagName === selector) ? [child] : []),
@@ -73,7 +78,7 @@ async function setup(endpoint, entry, extra = {}) {
     removeItem: (key) => sessionValues.delete(key)
   };
   class Event { constructor(type) { this.type = type; } }
-  const orderDataWindow = {};
+  const orderDataWindow = { innerWidth: 800, innerHeight: 600 };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.js"), "utf8"), { window: orderDataWindow, document, fetch: extra.fetch, Event });
   const window = {
     location: { search: "" },
@@ -736,6 +741,26 @@ test("naturezas podem ser gerenciadas e vinculadas aos itens pela pesquisa", asy
   assert.ok(calls.some((call) => call.url === "/api/item-natures/n1" && call.options.method === "PATCH"));
 });
 
+test("emoji da natureza aparece na seleção e na pesquisa de itens e naturezas", async () => {
+  const { elements } = await setup("", null, { data: {
+    "/api/item-natures": [{ id: "n1", name: "Expediente", emoji: "📦" }, { id: "n2", name: "Serviços" }],
+    "/api/catalog-items": [{ id: "i1", name: "Papel", natureId: "n1", unit: "Pacote" }]
+  } });
+  assert.deepEqual(elements.get("itemNature").children.map((option) => [option.value, option.textContent]), [
+    ["", "Sem natureza"], ["n1", "📦 Expediente"], ["n2", "Serviços"]
+  ]);
+  const search = elements.get("searchCatalog");
+  search.value = "expediente";
+  search.listeners.input();
+  const sections = elements.get("catalogSearchResults").children;
+  assert.equal(sections[0].children[1].children[0].children[0].textContent, "📦 Papel");
+  assert.equal(sections[1].children[1].children[0].children[0].textContent, "📦 Expediente");
+  search.value = "📦";
+  search.listeners.input();
+  assert.deepEqual(elements.get("catalogSearchResults").children.map((section) => section.children[0].textContent),
+    ["Itens (1)", "Naturezas de itens (1)"]);
+});
+
 test("cadastro de natureza cria registros e informa erro ao excluir natureza vinculada", async () => {
   const { elements, calls } = await setup("", null, {
     data: { "/api/item-natures": [{ id: "n1", name: "Consumo" }] },
@@ -1167,6 +1192,33 @@ test("lista de itens encurta nomes longos e mostra descrição e unidade", async
   assert.equal(summaries[0].children[1].children[1].children[1].className, "requested-item-unit");
   assert.equal(summaries[0].children[2].textContent, "Pacote");
   assert.equal(summaries[1].children[1].children[1].children[0].textContent, summaries[1].children[0].textContent);
+});
+
+test("dica do catálogo acompanha o cursor e continua acessível por foco", async () => {
+  const { elements } = await setup("", null, { data: { "/api/catalog-items": [
+    { id: "i1", name: "Papel", description: "Descrição completa", unit: "Pacote" }
+  ] } });
+  const summaries = elements.get("itemList").children.map((row) => row.children[0].children[0]);
+  const wrapper = summaries[0].children[1];
+  const info = wrapper.children[0];
+  const detail = wrapper.children[1];
+  assert.equal(detail.hidden, true);
+  wrapper.listeners.pointerover({ target: info, clientX: 80, clientY: 100 });
+  assert.equal(detail.hidden, false);
+  assert.equal(detail.style.left, "94px");
+  wrapper.listeners.pointermove({ target: info, clientX: 160, clientY: 180 });
+  assert.equal(detail.style.left, "174px");
+  assert.equal(detail.style.top, "194px");
+  const child = new Element();
+  info.appendChild(child);
+  wrapper.listeners.pointerout({ target: info, relatedTarget: child });
+  assert.equal(detail.hidden, false);
+  wrapper.listeners.pointerout({ target: info });
+  assert.equal(detail.hidden, true);
+  wrapper.listeners.focusin({ target: info });
+  assert.equal(detail.hidden, false);
+  wrapper.listeners.focusout({ target: info });
+  assert.equal(detail.hidden, true);
 });
 
 test("dica do catálogo apresenta descrição e unidade, sem inventar unidade ausente", async () => {

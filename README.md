@@ -55,7 +55,9 @@ A pesquisa em **Cadastros** reúne resultados em blocos, incluindo locais de ent
 
 Nos formulários de **Cadastros**, use **Descartar alterações** para limpar os campos e sair da edição sem salvar. Caso haja alterações, será solicitada confirmação. Nas solicitações de solicitador, a mesma ação limpa os departamentos selecionados sem enviar uma decisão.
 
-Naturezas de itens podem ter um emoji opcional, exibido em uma pílula antes do nome dos itens vinculados na lista de cadastros. Publique a API atualizada antes do site.
+Naturezas de itens podem ter um emoji opcional, exibido junto à natureza e aos itens vinculados na pesquisa e nas opções de natureza do cadastro de itens, inclusive ao cadastrar um item durante uma dispensa. Publique a API atualizada antes do site.
+
+Ao passar o mouse sobre o ícone **(i)** dos itens, a descrição acompanha o cursor até sair do ícone. Para percorrer uma descrição longa, use a roda do mouse sobre o ícone. Ela também pode ser consultada pelo teclado; na pesquisa de itens da dispensa, clique no ícone para manter a descrição aberta.
 
 No cadastro manual de itens, selecione o tipo **Material**, **Serviço** ou **Patrimônio**. Itens antigos e importados sem tipo precisam ser classificados ao serem editados. Publique a API e o site atualizados em conjunto.
 
