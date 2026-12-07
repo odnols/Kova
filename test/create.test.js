@@ -84,9 +84,9 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
   const html = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "criar.html"), "utf8");
   for (const match of html.matchAll(/\bid="([^"]+)"/g)) document.getElementById(match[1]);
   const candidates = [
-    { id: "i1", description: "Papel A4", fullDescription: "Papel sulfite branco de alta qualidade", unit: "PACOTE", brand: "Marca A", lot: 1, number: 1, available: 10,
+    { id: "i1", description: "Papel A4", fullDescription: "Papel sulfite branco de alta qualidade", itemType: "material", unit: "PACOTE", brand: "Marca A", lot: 1, number: 1, available: 10,
       supplierName: "Fornecedor A", supplierCode: "a".repeat(16), price: 5 },
-    { id: "i2", description: "Caneta azul", unit: "UN", brand: "Marca B", lot: 1, number: 2, available: 10,
+    { id: "i2", description: "Caneta azul", itemType: "material", unit: "UN", brand: "Marca B", lot: 1, number: 2, available: 10,
       supplierName: "Fornecedor B", supplierCode: "b".repeat(16), price: 3 }
   ];
   const calls = [];
@@ -175,9 +175,11 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
           const groups = new Map();
           for (const item of body.itens) {
             const candidate = data.candidates.find((entry) => entry.id === item.tenderItemId);
-            if (!groups.has(candidate.supplierCode)) groups.set(candidate.supplierCode, { id: `PED-00001${groups.size + 1}`,
-              fornecedor: candidate.supplierName, itens: [], total: 0 });
-            const child = groups.get(candidate.supplierCode);
+            const type = candidate.itemType === "servico" ? "OS" : "AF";
+            const key = `${candidate.supplierCode}:${type}`;
+            if (!groups.has(key)) groups.set(key, { id: `PED-00001${groups.size + 1}`,
+              fornecedor: candidate.supplierName, tipo_documento: type, desdobros: body[`desdobros${type}`], itens: [], total: 0 });
+            const child = groups.get(key);
             const total = Number((item.quantidade * candidate.price).toFixed(2));
             child.itens.push({ ...item, descricao: candidate.description, lot: candidate.lot, number: candidate.number,
               valor_unitario: candidate.price, valor_total: total });
@@ -185,7 +187,7 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
           }
           return { id: "PED-000010", tenderName: data.tenders.find((tender) => tender.id === body.tenderId).name,
             departmentName: data.departments.find((department) => department.id === body.departmentId).name,
-            desdobros: body.desdobros, subPedidosDetalhes: [...groups.values()] };
+            desdobros: [...new Set([...body.desdobrosAF, ...body.desdobrosOS])], subPedidosDetalhes: [...groups.values()] };
         }
         if (options?.method === "DELETE") {
           calls.push({ url, options });
@@ -214,7 +216,7 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
     document, window, location: { search: order ? `?id=${order.id}${search ? `&${search}` : ""}` : search ? `?${search}` : "" }, URLSearchParams, Option, FormData, sessionStorage, setTimeout, clearTimeout, Event: class {}, navigator: { clipboard }
   });
   await new Promise((resolve) => setImmediate(resolve));
-  if (!order) elements.get("desdobro").value = "17";
+  if (!order) elements.get("exemptionDesdobroAF").value = "17";
   return { elements, calls, events, data, toastMessages, window, document, sessionStorage, clipboard };
 }
 
@@ -437,7 +439,12 @@ test("bloqueia a criação se um pregão expirado for selecionado fora do formul
 
 test("desdobros exigem inteiros positivos seguros, sem repetição, e podem ser removidos", async () => {
   const { elements, calls } = await setup();
-  const input = elements.get("desdobro");
+  elements.get("orderTender").value = "t1";
+  elements.get("orderDepartment").value = "d1";
+  await elements.get("orderDepartment").listeners.change();
+  await new Promise((resolve) => setImmediate(resolve));
+  elements.get("itemsBody").rows[0].querySelector(".item-quantity").value = "1";
+  const input = elements.get("exemptionDesdobroAF");
   const form = elements.get("orderForm");
   for (const value of ["", "0", "-1", "1.5", "1e2", "9007199254740992"]) {
     input.value = value;
@@ -446,13 +453,13 @@ test("desdobros exigem inteiros positivos seguros, sem repetição, e podem ser 
     assert.equal(calls.length, 0);
   }
   input.value = "17";
-  elements.get("addDesdobro").listeners.click();
-  const row = elements.get("additionalDesdobros").children[0];
+  elements.get("exemptionAddDesdobroAF").listeners.click();
+  const row = elements.get("exemptionAdditionalDesdobrosAF").children[0];
   row.children[0].value = "017";
   await form.listeners.submit({ preventDefault() {} });
   assert.match(elements.get("formError").textContent, /sem repetição/);
   row.children[1].listeners.click();
-  assert.equal(elements.get("additionalDesdobros").children.length, 0);
+  assert.equal(elements.get("exemptionAdditionalDesdobrosAF").children.length, 0);
 });
 
 test("edição carrega desdobros e exige o campo para pedidos antigos", async () => {
@@ -593,12 +600,13 @@ test("pesquisa itens da licitação, bloqueia dados do vencedor e envia o item s
   assert.equal(elements.get("itemsBody").rows.length, 2);
   row.querySelector(".item-quantity").value = "2";
   elements.get("deliveryDeadline").value = "2099-12-31";
-  elements.get("documentType").value = "AF";
-  elements.get("addDesdobro").listeners.click();
-  elements.get("additionalDesdobros").children[0].children[0].value = "23";
+  elements.get("exemptionAddDesdobroAF").listeners.click();
+  elements.get("exemptionAdditionalDesdobrosAF").children[0].children[0].value = "23";
   await elements.get("orderForm").listeners.submit({ preventDefault() {} });
   assert.equal(calls.length, 1);
-  assert.deepEqual(calls[0].desdobros, [17, 23]);
+  assert.deepEqual(calls[0].desdobrosAF, [17, 23]);
+  assert.deepEqual(calls[0].desdobrosOS, []);
+  assert.equal(Object.hasOwn(calls[0], "tipo_documento"), false);
   assert.equal(calls[0].tenderId, "t1");
   assert.deepEqual(calls[0].itens.map((item) => item.tenderItemId), ["i1", "i2"]);
   assert.equal(calls[0].itens[0].quantidade, 2);
@@ -608,7 +616,7 @@ test("pesquisa itens da licitação, bloqueia dados do vencedor e envia o item s
   const sections = elements.get("orderSlips").children;
   assert.equal(sections.length, 2);
   const [heading, text, copy, status] = sections[0].children;
-  assert.equal(heading.textContent, "Fornecedor A");
+  assert.equal(heading.textContent, "Fornecedor A — AF");
   assert.match(text.value, /Pregão: Pregão\nNúmero do pregão: 018\/2026/);
   assert.match(text.value, /Departamento: Saúde\nDesdobro\(s\): 17, 23\nLocal de entrega: Local — Rua A, 10/);
   assert.match(text.value, /Data de criação da comanda: \d{2}\/\d{2}\/\d{4}/);
@@ -640,7 +648,6 @@ test("comanda soma vários itens do mesmo fornecedor e informa falha após pedid
     rows[0].querySelector(".item-quantity").value = "2";
     rows[2].querySelector(".item-quantity").value = "3";
     elements.get("deliveryDeadline").value = "2099-12-31";
-    elements.get("documentType").value = "AF";
     await elements.get("orderForm").listeners.submit({ preventDefault() {} });
     assert.equal(calls.length, 1);
     if (invalidGroupResponse) {
@@ -654,6 +661,75 @@ test("comanda soma vários itens do mesmo fornecedor e informa falha após pedid
       assert.match(sections[0].children[1].value, /VALOR TOTAL: 13.75/);
     }
   }
+});
+
+test("licitação mista mostra desdobros por tipo e envia itens sem seleção manual de AF ou OS", async () => {
+  const { elements, data, calls } = await setup(null, "solicitador");
+  data.candidates[1] = { ...data.candidates[1], supplierCode: data.candidates[0].supplierCode,
+    supplierName: data.candidates[0].supplierName, itemType: "servico" };
+  data.candidates.push({ ...data.candidates[0], id: "i3", number: 3, itemType: "patrimonio" });
+  elements.get("orderTender").value = "t1";
+  elements.get("orderDepartment").value = "d1";
+  elements.get("deliveryLocation").value = "l1";
+  await elements.get("orderDepartment").listeners.change();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(elements.get("documentType").required, false);
+  assert.equal(elements.get("exemptionDesdobrosAFField").hidden, true);
+  assert.equal(elements.get("exemptionDesdobrosOSField").hidden, true);
+  const rows = elements.get("itemsBody").rows;
+  for (const row of rows) {
+    const quantity = row.querySelector(".item-quantity");
+    quantity.value = "1";
+    quantity.listeners.input();
+  }
+  assert.equal(elements.get("exemptionDesdobrosAFField").hidden, false);
+  assert.equal(elements.get("exemptionDesdobrosOSField").hidden, false);
+  rows[0].querySelector(".item-quantity").value = "0";
+  rows[2].querySelector(".item-quantity").value = "0";
+  rows[2].querySelector(".item-quantity").listeners.input();
+  assert.equal(elements.get("exemptionDesdobrosAFField").hidden, true);
+  assert.equal(elements.get("exemptionDesdobrosOSField").hidden, false);
+  rows[0].querySelector(".item-quantity").value = "1";
+  rows[2].querySelector(".item-quantity").value = "1";
+  rows[1].querySelector(".item-quantity").value = "0";
+  rows[1].querySelector(".item-quantity").listeners.input();
+  assert.equal(elements.get("exemptionDesdobrosAFField").hidden, false);
+  assert.equal(elements.get("exemptionDesdobrosOSField").hidden, true);
+  rows[1].querySelector(".item-quantity").value = "1";
+  rows[1].querySelector(".item-quantity").listeners.input();
+  elements.get("exemptionDesdobroAF").value = "11";
+  elements.get("exemptionDesdobroOS").value = "";
+  elements.get("deliveryDeadline").value = "2099-12-31";
+  await elements.get("orderForm").listeners.submit({ preventDefault() {} });
+  assert.match(elements.get("formError").textContent, /desdobros em números inteiros positivos/);
+  assert.equal(calls.length, 0);
+  elements.get("exemptionDesdobroOS").value = "22";
+  await elements.get("orderForm").listeners.submit({ preventDefault() {} });
+  assert.deepEqual(calls[0].desdobrosAF, [11]);
+  assert.deepEqual(calls[0].desdobrosOS, [22]);
+  assert.equal(Object.hasOwn(calls[0], "tipo_documento"), false);
+  const slips = elements.get("orderSlips").children;
+  assert.deepEqual(slips.map((section) => section.children[0].textContent), ["Fornecedor A — AF", "Fornecedor A — OS"]);
+  assert.match(slips[0].children[1].value, /Desdobro\(s\): 11/);
+  assert.match(slips[1].children[1].value, /Desdobro\(s\): 22/);
+  const markup = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "criar.html"), "utf8");
+  assert.match(markup, /id="documentTypeField" class="field hidden"/);
+});
+
+test("licitação recusa item selecionado sem tipo cadastrado", async () => {
+  const { elements, data, calls } = await setup();
+  data.candidates[0].itemType = "";
+  elements.get("orderTender").value = "t1";
+  elements.get("orderDepartment").value = "d1";
+  await elements.get("orderDepartment").listeners.change();
+  await new Promise((resolve) => setImmediate(resolve));
+  const quantity = elements.get("itemsBody").rows[0].querySelector(".item-quantity");
+  quantity.value = "1";
+  quantity.listeners.input();
+  elements.get("deliveryDeadline").value = "2099-12-31";
+  await elements.get("orderForm").listeners.submit({ preventDefault() {} });
+  assert.match(elements.get("formError").textContent, /Classifique os itens selecionados/);
+  assert.equal(calls.length, 0);
 });
 
 test("dispensa pesquisa produtos e permite informar o preço estimado", async () => {
@@ -804,10 +880,9 @@ test("solicitador não vê fornecedor na criação, mas o vencedor da licitaçã
   elements.get("itemsBody").rows[0].querySelector(".item-quantity").value = "1";
   elements.get("orderDescription").value = "Pedido";
   elements.get("deliveryDeadline").value = "2099-12-31";
-  elements.get("documentType").value = "AF";
   await elements.get("orderForm").listeners.submit({ preventDefault() {} });
   assert.equal(calls[0].itens[0].tenderItemId, "i1");
-  assert.equal(calls[0].tipo_documento, "AF");
+  assert.equal(Object.hasOwn(calls[0], "tipo_documento"), false);
   elements.get("orderOrigin").value = "dispensa";
   await elements.get("orderOrigin").listeners.change();
   assert.equal(elements.get("supplier").closest().hidden, true);
@@ -926,7 +1001,6 @@ test("lista de pregão limita nomes a 35 caracteres sem alterar os dados do pedi
   assert.equal(detail.children[1].textContent, "UN");
   rows[1].querySelector(".item-quantity").value = "1";
   elements.get("deliveryDeadline").value = "2099-12-31";
-  elements.get("documentType").value = "AF";
   await elements.get("orderForm").listeners.submit({ preventDefault() {} });
   assert.equal(calls[0].itens[0].descricao, long);
 });

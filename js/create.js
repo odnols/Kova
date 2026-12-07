@@ -257,14 +257,15 @@
     updateTotal();
   };
   const updateExemptionDesdobros = () => {
-    const selectedTypes = [...$("itemsBody").rows].map((row) =>
+    const bulkTender = isBulkTenderOrder();
+    const selectedTypes = [...$("itemsBody").rows].filter((row) => !bulkTender || Number(row.querySelector(".item-quantity").value) > 0).map((row) =>
       availableItems.find((item) => item.id === row.querySelector(".item-catalog")?.value)?.itemType);
     const needsAF = selectedTypes.some((type) => type === "material" || type === "patrimonio");
     const needsOS = selectedTypes.includes("servico");
     const unknownType = selectedTypes.some((type) => !["material", "patrimonio", "servico"].includes(type));
-    const showAF = exemption && (needsAF || unknownType);
-    const showOS = exemption && (needsOS || unknownType);
-    $("exemptionDesdobros").classList.toggle("hidden", !exemption);
+    const showAF = (exemption || bulkTender) && (needsAF || unknownType);
+    const showOS = (exemption || bulkTender) && (needsOS || unknownType);
+    $("exemptionDesdobros").classList.toggle("hidden", !exemption && !bulkTender);
     $("exemptionDesdobrosAFField").hidden = !showAF;
     $("exemptionDesdobrosOSField").hidden = !showOS;
     exemptionDesdobrosAF.setEnabled(showAF);
@@ -499,6 +500,10 @@
     for (const id of ["supplier", "supplierCode", "supplierDocument", "orderDescription", "afNumber"]) $(id).closest(".field").hidden = true;
     $("supplier").required = false;
     $("orderDescription").required = false;
+    $("documentTypeField").classList.add("hidden");
+    $("documentType").required = false;
+    $("standardDesdobroField").classList.add("hidden");
+    desdobroFields.setEnabled(false);
   };
   const refreshAvailability = async () => {
     const sequence = ++availabilitySequence;
@@ -522,7 +527,7 @@
       if (isBulkTenderOrder()) {
         const supplierItems = result.filter((item) => item.supplierCode);
         $("availabilityStatus").textContent = supplierItems.length
-          ? "Informe quantidades inteiras nos itens que deseja pedir. O saldo é conferido novamente ao salvar."
+          ? "Informe quantidades inteiras; materiais e patrimônio geram AF, serviços geram OS. Informe os desdobros de cada tipo selecionado."
           : "Não há itens com fornecedor cadastrado disponíveis para este departamento.";
         renderTenderItemRows();
       } else {
@@ -648,6 +653,10 @@
         editingOrder = order;
         exemption = order.origem === "dispensa";
         linkedOrder = Boolean(order.tenderId);
+        $("documentTypeField").classList.remove("hidden");
+        $("documentType").required = true;
+        $("standardDesdobroField").classList.toggle("hidden", exemption);
+        desdobroFields.setEnabled(!exemption);
         setEditSupplierFields(exemption || linkedOrder || Boolean(order.dispensaId));
         if (order.cancelamentos?.some((entry) => ["pendente", "aprovado"].includes(entry.status))) {
           $("addItemBtn").disabled = true;
@@ -760,16 +769,12 @@
     updateItemSearchMode();
     const sequence = ++availabilitySequence;
     $("tenderField").classList.toggle("hidden", exemption);
-    $("standardDesdobroField").classList.toggle("hidden", exemption);
-    desdobroFields.setEnabled(!exemption);
+    $("standardDesdobroField").classList.add("hidden");
+    desdobroFields.setEnabled(false);
     $("exemptionTitleField").classList.toggle("hidden", !exemption);
     $("exemptionTitle").required = exemption;
     $("orderTender").required = !exemption;
     updateNewOrderSupplierFields();
-    for (const id of ["documentType", "afNumber"]) {
-      $(id).closest(".field").classList.toggle("hidden", exemption);
-    }
-    $("documentType").required = !exemption;
     $("exemptionDocuments").classList.toggle("hidden", !exemption);
     $("exemptionDesdobros").classList.toggle("hidden", !exemption);
     $("createCatalogItem").classList.toggle("hidden", !exemption);
@@ -900,7 +905,7 @@
   const showOrderSlips = (saved, tender, location, createdDate) => {
     if (!tender || !location || !saved.departmentName || !Array.isArray(saved.desdobros) ||
       !Array.isArray(saved.subPedidosDetalhes) || !saved.subPedidosDetalhes.length ||
-      saved.subPedidosDetalhes.some((child) => !child.fornecedor || !Number.isFinite(child.total) ||
+      saved.subPedidosDetalhes.some((child) => !child.fornecedor || !Number.isFinite(child.total) || !Array.isArray(child.desdobros) ||
         !Array.isArray(child.itens) || !child.itens.length || child.itens.some((item) =>
           !item.descricao || !Number.isSafeInteger(item.quantidade) || item.quantidade <= 0 ||
           !Number.isFinite(item.valor_unitario) || !Number.isFinite(item.valor_total)))) {
@@ -912,7 +917,7 @@
       const section = document.createElement("section");
       section.className = "order-slip";
       const heading = document.createElement("h3");
-      heading.textContent = child.fornecedor;
+      heading.textContent = `${child.fornecedor} — ${child.tipo_documento}`;
       const text = document.createElement("textarea");
       text.readOnly = true;
       text.setAttribute("aria-label", `Comanda de ${child.fornecedor}`);
@@ -923,7 +928,7 @@
         `Pregão: ${saved.tenderName || tender.name}`,
         `Número do pregão: ${tender.number || "Não informado"}`,
         `Departamento: ${saved.departmentName}`,
-        `Desdobro(s): ${saved.desdobros.join(", ")}`,
+        `Desdobro(s): ${child.desdobros.join(", ")}`,
         `Local de entrega: ${window.OrderData.deliveryLocationLabel(location)}`,
         `Data de criação da comanda: ${createdDate.split("-").reverse().join("/")}`,
         "",
@@ -962,7 +967,7 @@
     $("submitOrder").disabled = true;
     $("deleteOrder").disabled = true;
     try {
-      const desdobros = exemption ? undefined : desdobroFields.read();
+      const desdobros = !exemption && editingOrder ? desdobroFields.read() : undefined;
       addComment();
       if (linkedOrder && !editingOrder && tenderExpired(tenderOption($("orderTender").value))) {
         throw new Error("Não é possível criar pedidos para um pregão expirado.");
@@ -1045,12 +1050,18 @@
         return;
       }
       if (linkedOrder && !editingId) {
+        const itemTypes = items.map((item) => availableItems.find((candidate) => candidate.id === item.tenderItemId)?.itemType);
+        if (itemTypes.some((type) => !["material", "servico", "patrimonio"].includes(type))) {
+          throw new Error("Classifique os itens selecionados como material, serviço ou patrimônio no cadastro e confirme que a API está atualizada.");
+        }
+        const desdobrosAF = itemTypes.some((type) => type === "material" || type === "patrimonio") ? exemptionDesdobrosAF.read() : [];
+        const desdobrosOS = itemTypes.includes("servico") ? exemptionDesdobrosOS.read() : [];
         const tender = tenderOption($("orderTender").value);
         const location = deliveryLocations.find((entry) => entry.id === $("deliveryLocation").value);
         const saved = await request("/api/order-groups", { method: "POST", auth: true, body: JSON.stringify({
           data: $("orderDate").value, data_entrega: deliveryDeadline, descricao: orderDescription,
-          tipo_documento: $("documentType").value, tenderId: $("orderTender").value, departmentId: $("orderDepartment").value,
-          deliveryLocationId: $("deliveryLocation").value, desdobros, novos_comentarios: newComments.map((comment) => comment.texto), itens: items
+          tenderId: $("orderTender").value, departmentId: $("orderDepartment").value,
+          deliveryLocationId: $("deliveryLocation").value, desdobrosAF, desdobrosOS, novos_comentarios: newComments.map((comment) => comment.texto), itens: items
         }) });
         const createdDate = localDate();
         resetForm();

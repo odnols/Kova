@@ -63,7 +63,7 @@
                   <option value="">Selecione um local</option>
                 </select><span id="deliveryLocationStatus" class="field-hint" role="status"></span></div>
               <div class="field"><label for="orderDate">Data</label><input id="orderDate" type="date" required></div>
-              <div id="standardDesdobroField" class="field">
+              <div id="standardDesdobroField" class="field hidden">
                 <label for="desdobro">Desdobro</label>
                 <input id="desdobro" type="text" inputmode="numeric" pattern="[0-9]+" required>
                 <div id="additionalDesdobros" class="additional-desdobros"></div>
@@ -89,7 +89,7 @@
                   CPF/CNPJ normalizado. Não é anonimização; prefira CNPJ quando os pedidos forem públicos.</span><span
                   id="copyCodeStatus" class="field-hint" role="status"></span>
               </div>
-              <div class="field"><label for="documentType">Tipo de documento</label><select id="documentType" required>
+              <div id="documentTypeField" class="field hidden"><label for="documentType">Tipo de documento</label><select id="documentType">
                   <option value="">Selecione AF ou OS</option>
                   <option value="AF">AF - materiais</option>
                   <option value="OS">OS - serviços</option>
