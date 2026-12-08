@@ -664,7 +664,7 @@
         updateItemSearchMode();
         $("pageTitle").textContent = order.identificado ? window.OrderData.displayOrderLabel(order) : `Editar ${window.OrderData.orderLabel(order)}`;
         $("submitOrder").textContent = "Salvar alterações";
-        $("deleteOrder").hidden = exemption || Boolean(order.dispensaId) || order.status !== "pendente";
+        $("deleteOrder").hidden = exemption || Boolean(order.dispensaId) || !["pendente", "em aberto"].includes(order.status);
         if (linkedOrder) await initializeCatalog(user, order);
         else {
           $("tenderField").hidden = true;
