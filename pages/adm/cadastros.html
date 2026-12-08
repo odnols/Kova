@@ -312,8 +312,7 @@
         </div>
       </section>
       <div id="tab-users" hidden>
-        <section class="panel">
-          <div id="userEditPanel" class="registration-panel" hidden>
+        <section id="userEditPanel" class="panel" hidden>
             <h2 id="userEditTitle">Editar usuário</h2>
             <p id="userEditError" class="error" role="alert"></p>
             <form id="userEditForm">
@@ -333,16 +332,12 @@
                 <button id="saveUser" class="btn btn-primary btn-small" type="submit">Salvar</button>
               </div>
             </form>
-          </div>
-          <h2>Notificações de Novos Usuários</h2>
-          <p class="muted">Novas solicitações de cadastro. Clique para revisar os detalhes.</p>
-          <p id="userNotificationsError" class="error" role="alert"></p>
-          <p id="userNotificationsStatus" class="muted" role="status"></p>
-          <div id="userNotificationsList" aria-live="polite"></div>
+        </section>
+        <p id="userError" class="error" role="alert"></p>
+        <p id="userStatus" class="muted" role="status"></p>
+        <section id="registrationsPanel" class="panel" hidden>
           <h2>Solicitações de Cadastro</h2>
           <p class="muted">Analise solicitações de acesso ao sistema. Verifique a identidade antes de aprovar.</p>
-          <p id="userError" class="error" role="alert"></p>
-          <p id="userStatus" class="muted" role="status"></p>
           <div id="registrationsList" aria-live="polite"></div>
         </section>
         <section class="panel registration-panel">

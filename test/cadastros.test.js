@@ -1351,6 +1351,17 @@ test("resultado de solicitação pendente abre a análise da solicitação selec
   assert.equal(elements.get("registrationsList").children[1].children[1].children[0].focused, true);
 });
 
+test("solicitações de cadastro aparecem somente enquanto houver pendentes", async () => {
+  const pending = [{ username: "novo", displayName: "Novo", role: "solicitador", departmentIds: [] }];
+  const { elements, events } = await setup("", null, { data: { "/api/registrations": pending } });
+  assert.equal(elements.get("registrationsPanel").hidden, false);
+  pending.length = 0;
+  events.departmentschange.forEach((callback) => callback());
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(elements.get("registrationsPanel").hidden, true);
+  assert.equal(elements.get("registrationsList").children.length, 0);
+});
+
 test("pesquisa ignora acentos e restaura a guia anterior quando limpa", async () => {
   const { elements, tabs } = await setup("/api/units", { id: "u1", name: "Quilômetro", abbreviation: "km" });
   tabs.find((tab) => tab.dataset.tab === "units").listeners.click();

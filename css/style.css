@@ -3838,9 +3838,9 @@ input {
 
 .admin-tabs .admin-import-action {
   margin-left: auto;
-  border: 1px solid #b8c5d0;
-  background: #d7dfe6;
-  color: #253f77;
+  border: 1px solid #c99b3a;
+  background: #fff3dc;
+  color: #76500d;
 }
 
 [data-theme="dark"] .admin-tabs .admin-import-action {
