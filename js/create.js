@@ -907,56 +907,97 @@
       !Array.isArray(saved.subPedidosDetalhes) || !saved.subPedidosDetalhes.length ||
       saved.subPedidosDetalhes.some((child) => !child.fornecedor || !Number.isFinite(child.total) || !Array.isArray(child.desdobros) ||
         !Array.isArray(child.itens) || !child.itens.length || child.itens.some((item) =>
-          !item.descricao || !Number.isSafeInteger(item.quantidade) || item.quantidade <= 0 ||
+          typeof item.descricao !== "string" || !item.descricao.trim() || !Number.isSafeInteger(item.quantidade) || item.quantidade <= 0 ||
           !Number.isFinite(item.valor_unitario) || !Number.isFinite(item.valor_total)))) {
       throw new Error("Dados necessários da comanda não estão disponíveis.");
     }
+    const wrapDescription = (description) => {
+      const lines = [];
+      let line = "";
+      for (const word of description.trim().split(/\s+/)) {
+        const characters = Array.from(word);
+        while (characters.length > 40) {
+          if (line) lines.push(line);
+          line = "";
+          lines.push(characters.splice(0, 40).join(""));
+        }
+        const part = characters.join("");
+        if (Array.from(line).length + (line ? 1 : 0) + characters.length > 40) {
+          lines.push(line);
+          line = "";
+        }
+        line += `${line ? " " : ""}${part}`;
+      }
+      if (line) lines.push(line);
+      return lines;
+    };
+    const formatItems = (items) => {
+      const headings = ["Lote", "Item", "Descrição", "Qtd.", "Valor unitário", "Valor total"];
+      const rows = items.map((item) => [
+        String(item.lot ?? "—").replace(/\s+/g, " "),
+        String(item.number ?? "—").replace(/\s+/g, " "),
+        wrapDescription(item.descricao),
+        String(item.quantidade),
+        money(item.valor_unitario),
+        money(item.valor_total)
+      ]);
+      const widths = headings.map((heading, index) => rows.reduce((width, row) =>
+        (index === 2 ? row[index] : [row[index]]).reduce((max, value) =>
+          Math.max(max, Array.from(value).length), width), Array.from(heading).length));
+      const formatRow = (values) => values.map((value, index) => {
+        const padding = " ".repeat(widths[index] - Array.from(value).length);
+        return index >= 3 ? padding + value : value + padding;
+      }).join(" | ");
+      return [
+        formatRow(headings),
+        widths.map((width) => "-".repeat(width)).join("-+-"),
+        ...rows.flatMap((row) => row[2].map((description, index) =>
+          formatRow(index ? ["", "", description, "", "", ""] : [row[0], row[1], description, row[3], row[4], row[5]])))
+      ];
+    };
     const list = $("orderSlips");
     list.replaceChildren();
-    saved.subPedidosDetalhes.forEach((child) => {
-      const section = document.createElement("section");
-      section.className = "order-slip";
-      const heading = document.createElement("h3");
-      heading.textContent = `${child.fornecedor} — ${child.tipo_documento}`;
-      const text = document.createElement("textarea");
-      text.readOnly = true;
-      text.setAttribute("aria-label", `Comanda de ${child.fornecedor}`);
-      text.value = [
-        `COMANDA - ${child.fornecedor}`,
-        `Pedido: ${child.id} (grupo ${saved.id})`,
-        "Situação: Pendente de liberação",
-        `Pregão: ${saved.tenderName || tender.name}`,
-        `Número do pregão: ${tender.number || "Não informado"}`,
-        `Departamento: ${saved.departmentName}`,
-        `Desdobro(s): ${child.desdobros.join(", ")}`,
-        `Local de entrega: ${window.OrderData.deliveryLocationLabel(location)}`,
-        `Data de criação da comanda: ${createdDate.split("-").reverse().join("/")}`,
-        "",
-        "ITENS",
-        ...child.itens.map((item) => `Lote: ${item.lot ?? "—"} | Item: ${item.number ?? "—"} | ${item.descricao} | Quantidade: ${item.quantidade} | Valor unitário: ${money(item.valor_unitario)} | Valor total: ${money(item.valor_total)}`),
-        "",
-        `VALOR TOTAL: ${money(child.total)}`
-      ].join("\n");
-      const copy = document.createElement("button");
-      copy.type = "button";
-      copy.className = "btn btn-secondary btn-small";
-      copy.textContent = "Copiar comanda";
-      const status = document.createElement("span");
-      status.className = "field-hint";
-      status.setAttribute("role", "status");
-      copy.addEventListener("click", async () => {
-        try {
-          await navigator.clipboard.writeText(text.value);
-          status.textContent = "Comanda copiada.";
-        } catch {
-          text.focus();
-          text.select();
-          status.textContent = "Não foi possível copiar. O texto foi selecionado para cópia manual.";
-        }
-      });
-      section.append(heading, text, copy, status);
-      list.appendChild(section);
+    const section = document.createElement("section");
+    section.className = "order-slip";
+    const text = document.createElement("textarea");
+    text.readOnly = true;
+    text.setAttribute("aria-label", "Comandas de todos os fornecedores");
+    text.setAttribute("wrap", "off");
+    text.value = saved.subPedidosDetalhes.map((child) => [
+      `COMANDA - ${child.fornecedor} — ${child.tipo_documento}`,
+      `Pedido: ${child.id} (grupo ${saved.id})`,
+      "Situação: Pendente de liberação",
+      `Pregão: ${saved.tenderName || tender.name}`,
+      `Número do pregão: ${tender.number || "Não informado"}`,
+      `Departamento: ${saved.departmentName}`,
+      `Desdobro(s): ${child.desdobros.join(", ")}`,
+      `Local de entrega: ${window.OrderData.deliveryLocationLabel(location)}`,
+      `Data de criação da comanda: ${createdDate.split("-").reverse().join("/")}`,
+      "",
+      "ITENS",
+      ...formatItems(child.itens),
+      "",
+      `VALOR TOTAL: ${money(child.total)}`
+    ].join("\n")).join("\n\n========================================\n\n");
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "btn btn-secondary btn-small";
+    copy.textContent = "Copiar todas as comandas";
+    const status = document.createElement("span");
+    status.className = "field-hint";
+    status.setAttribute("role", "status");
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(text.value);
+        status.textContent = "Comandas copiadas.";
+      } catch {
+        text.focus();
+        text.select();
+        status.textContent = "Não foi possível copiar. O texto foi selecionado para cópia manual.";
+      }
     });
+    section.append(text, copy, status);
+    list.appendChild(section);
     $("orderSlipsDialog").showModal();
   };
   $("closeOrderSlips").addEventListener("click", () => $("orderSlipsDialog").close());

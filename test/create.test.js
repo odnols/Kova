@@ -614,19 +614,20 @@ test("pesquisa itens da licitação, bloqueia dados do vencedor e envia o item s
   assert.equal(calls[0].descricao, "018/2026 - Pregão");
   assert.equal(elements.get("orderSlipsDialog").open, true);
   const sections = elements.get("orderSlips").children;
-  assert.equal(sections.length, 2);
-  const [heading, text, copy, status] = sections[0].children;
-  assert.equal(heading.textContent, "Fornecedor A — AF");
+  assert.equal(sections.length, 1);
+  const [text, copy, status] = sections[0].children;
+  assert.equal(text["aria-label"], "Comandas de todos os fornecedores");
+  assert.match(text.value, /COMANDA - Fornecedor A — AF/);
   assert.match(text.value, /Pregão: Pregão\nNúmero do pregão: 018\/2026/);
   assert.match(text.value, /Departamento: Saúde\nDesdobro\(s\): 17, 23\nLocal de entrega: Local — Rua A, 10/);
   assert.match(text.value, /Data de criação da comanda: \d{2}\/\d{2}\/\d{4}/);
-  assert.match(text.value, /Lote: 1 \| Item: 1 \| Papel A4 \| Quantidade: 2 \| Valor unitário: 5 \| Valor total: 10/);
+  assert.match(text.value, /1\s+\|\s*1\s+\|\s*Papel A4\s+\|\s*2\s+\|\s*5\s+\|\s*10/);
   assert.match(text.value, /VALOR TOTAL: 10/);
-  assert.doesNotMatch(text.value, /Caneta azul|Fornecedor B/);
-  assert.match(sections[1].children[1].value, /Item: 2 \| Caneta azul \| Quantidade: 1/);
+  assert.match(text.value, /COMANDA - Fornecedor B — AF/);
+  assert.match(text.value, /1\s+\|\s*2\s+\|\s*Caneta azul\s+\|\s*1\s+\|\s*3\s+\|\s*3/);
   await copy.listeners.click();
   assert.equal(clipboard.copied[0], text.value);
-  assert.equal(status.textContent, "Comanda copiada.");
+  assert.equal(status.textContent, "Comandas copiadas.");
   clipboard.fail = true;
   await copy.listeners.click();
   assert.equal(text.selected, true);
@@ -656,9 +657,9 @@ test("comanda soma vários itens do mesmo fornecedor e informa falha após pedid
     } else {
       const sections = elements.get("orderSlips").children;
       assert.equal(sections.length, 1);
-      assert.match(sections[0].children[1].value, /Item: 1 \| Papel A4/);
-      assert.match(sections[0].children[1].value, /Item: 3 \| Outro item \| Quantidade: 3 \| Valor unitário: 1.25 \| Valor total: 3.75/);
-      assert.match(sections[0].children[1].value, /VALOR TOTAL: 13.75/);
+      assert.match(sections[0].children[0].value, /1\s+\|\s*1\s+\|\s*Papel A4/);
+      assert.match(sections[0].children[0].value, /1\s+\|\s*3\s+\|\s*Outro item\s+\|\s*3\s+\|\s*1.25\s+\|\s*3.75/);
+      assert.match(sections[0].children[0].value, /VALOR TOTAL: 13.75/);
     }
   }
 });
@@ -709,11 +710,35 @@ test("licitação mista mostra desdobros por tipo e envia itens sem seleção ma
   assert.deepEqual(calls[0].desdobrosOS, [22]);
   assert.equal(Object.hasOwn(calls[0], "tipo_documento"), false);
   const slips = elements.get("orderSlips").children;
-  assert.deepEqual(slips.map((section) => section.children[0].textContent), ["Fornecedor A — AF", "Fornecedor A — OS"]);
-  assert.match(slips[0].children[1].value, /Desdobro\(s\): 11/);
-  assert.match(slips[1].children[1].value, /Desdobro\(s\): 22/);
+  assert.equal(slips.length, 1);
+  const text = slips[0].children[0].value;
+  assert.match(text, /COMANDA - Fornecedor A — AF[\s\S]*Desdobro\(s\): 11[\s\S]*VALOR TOTAL: 10/);
+  assert.match(text, /COMANDA - Fornecedor A — OS[\s\S]*Desdobro\(s\): 22[\s\S]*VALOR TOTAL: 3/);
   const markup = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "criar.html"), "utf8");
   assert.match(markup, /id="documentTypeField" class="field hidden"/);
+});
+
+test("comanda alinha colunas e preserva descrições longas e palavras sem espaços", async () => {
+  const { elements, data } = await setup();
+  const description = `Descrição com ${"x".repeat(45)} e várias palavras para ultrapassar a largura da coluna`;
+  data.candidates[0].description = description;
+  data.candidates[1] = { ...data.candidates[1], supplierCode: data.candidates[0].supplierCode,
+    supplierName: data.candidates[0].supplierName, lot: 123, number: 456 };
+  elements.get("orderTender").value = "t1";
+  elements.get("orderDepartment").value = "d1";
+  elements.get("deliveryLocation").value = "l1";
+  await elements.get("orderDepartment").listeners.change();
+  await new Promise((resolve) => setImmediate(resolve));
+  for (const row of elements.get("itemsBody").rows) row.querySelector(".item-quantity").value = "1";
+  elements.get("deliveryDeadline").value = "2099-12-31";
+  await elements.get("orderForm").listeners.submit({ preventDefault() {} });
+  const text = elements.get("orderSlips").children[0].children[0].value;
+  const lines = text.split("\n").filter((line) => line.includes(" | "));
+  const separatorPositions = lines.map((line) => [...line.matchAll(/ \| /g)].map((match) => match.index));
+  for (const positions of separatorPositions) assert.deepEqual(positions, separatorPositions[0]);
+  const firstDescription = lines.slice(1, -1).map((line) => line.split(" | ")[2].trim()).join("");
+  assert.equal(firstDescription.replace(/\s+/g, ""), description.replace(/\s+/g, ""));
+  assert.match(lines.at(-1), /123\s+\|\s*456\s+\|\s*Caneta azul/);
 });
 
 test("licitação recusa item selecionado sem tipo cadastrado", async () => {
@@ -1083,7 +1108,7 @@ test("edição preserva item e bloqueia alterações quando há cancelamento pen
 });
 
 test("exclusão exige confirmação e envia versão do pedido", async () => {
-  const order = { id: "PED-000001", versao: 3, data: "2026-12-04", data_entrega: "2026-12-15",
+  const order = { id: "PED-000001", versao: 3, status: "pendente", data: "2026-12-04", data_entrega: "2026-12-15",
     descricao: "Pedido", fornecedor: "Loja", codigo_fornecedor: "a".repeat(16), comentarios: [], itens: [] };
   const cancelled = await setup(order, "comprador", { confirm: false });
   await cancelled.elements.get("deleteOrder").listeners.click();
@@ -1099,12 +1124,23 @@ test("exclusão exige confirmação e envia versão do pedido", async () => {
 });
 
 test("erro de exclusão permanece na edição e permite tentar novamente", async () => {
-  const order = { id: "PED-000001", versao: 1, data: "2026-12-04", data_entrega: "2026-12-15",
+  const order = { id: "PED-000001", versao: 1, status: "pendente", data: "2026-12-04", data_entrega: "2026-12-15",
     descricao: "Pedido", fornecedor: "Loja", codigo_fornecedor: "a".repeat(16), comentarios: [], itens: [] };
   const { elements, window } = await setup(order, "comprador", { error: "Pedido alterado." });
+  assert.equal(elements.get("deleteOrder").hidden, false);
   await elements.get("deleteOrder").listeners.click();
   assert.equal(elements.get("formError").textContent, "Pedido alterado.");
   assert.equal(elements.get("deleteOrder").disabled, false);
   assert.equal(elements.get("submitOrder").disabled, false);
   assert.equal(window.location.href, "");
+});
+
+test("exclusão fica oculta para pedido não pendente e para dispensa ou pedido vinculado", async () => {
+  const base = { id: "PED-000001", versao: 1, status: "pendente", data: "2026-12-04", data_entrega: "2026-12-15",
+    descricao: "Pedido", fornecedor: "Loja", codigo_fornecedor: "a".repeat(16), comentarios: [], itens: [] };
+  for (const changes of [{ status: "em aberto" }, { status: "concluido" },
+    { origem: "dispensa" }, { dispensaId: "PED-000002" }]) {
+    const { elements } = await setup({ ...base, ...changes });
+    assert.equal(elements.get("deleteOrder").hidden, true);
+  }
 });

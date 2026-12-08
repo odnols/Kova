@@ -28,6 +28,7 @@ class Element {
   select() { this.selected = true; }
   addEventListener(type, callback) { this.listeners[type] = callback; }
   setAttribute(name, value) { this[name] = value; }
+  removeAttribute(name) { delete this[name]; }
   querySelector(selector) {
     if (selector.startsWith("option") || selector === 'button[type="submit"]') return new Element();
     return this.children.find((child) => selector === 'input[type="number"]' && child.type === "number") || null;
@@ -47,6 +48,7 @@ async function setup(orderOverrides = {}, role = "comprador", {
   const elements = new Map();
   const events = {};
   const calls = [];
+  const maps = [];
   const previews = [];
   const blobs = [];
   const revokedUrls = [];
@@ -85,7 +87,7 @@ async function setup(orderOverrides = {}, role = "comprador", {
       return preview;
     },
     CommentUI: { render() {} },
-    DeliveryMap: { render() {} },
+    DeliveryMap: { render(container, location) { maps.push({ container, location }); } },
     OrderData: {
       bindUnitPriceInput: orderDataWindow.OrderData.bindUnitPriceInput,
       bindSupplierShare: orderDataWindow.OrderData.bindSupplierShare,
@@ -115,6 +117,11 @@ async function setup(orderOverrides = {}, role = "comprador", {
         if (url.endsWith("/cancellation-attachments") || url.endsWith("/invoices")) return [];
         if (url.endsWith("/follow")) return { following: false };
         if (url.endsWith("/delivery")) { calls.push(JSON.parse(options.body)); return deliveryResponse || order; }
+        if (url.endsWith("/formalization-draft")) {
+          const body = JSON.parse(options.body);
+          calls.push(body);
+          return { ...order, versao: order.versao + 1, formalizacaoRascunho: body.rascunho };
+        }
         if (url.endsWith("/formalizations")) {
           calls.push(JSON.parse(options.body));
           return { children: [{ id: "PED-000002", tipo_documento: "AF", AF: "123" }] };
@@ -139,12 +146,15 @@ async function setup(orderOverrides = {}, role = "comprador", {
     clearInterval(id) { clearedTimers.push(id); }
   });
   await new Promise((resolve) => setImmediate(resolve));
-  return { elements, events, calls, suppliers, clipboard, previews, blobs, revokedUrls, timers, clearedTimers };
+  return { elements, events, calls, suppliers, clipboard, previews, blobs, revokedUrls, timers, clearedTimers, maps };
 }
 
 test("documentos de dispensa abrem PDF autenticado e informam falhas", async () => {
   const options = { exemptionDocuments: [{ type: "termo", filename: "termo.pdf" }] };
   const result = await setup({}, "comprador", options);
+  assert.equal(result.elements.get("exemptionDocumentsSection").classList.contains("hidden"), false);
+  assert.equal(result.elements.get("invoicesSection").classList.contains("hidden"), true);
+  assert.equal(result.elements.get("cancellationSection").classList.contains("hidden"), true);
   const button = result.elements.get("exemptionFiles").children[0];
   assert.equal(button.textContent, "🔗 Termo de referência — termo.pdf");
   assert.equal(button.className, "table-document-link");
@@ -172,6 +182,18 @@ test("documentos de dispensa abrem PDF autenticado e informam falhas", async () 
   assert.equal(failure.elements.get("detailsError").textContent, "Documento indisponível");
 });
 
+test("documentos da dispensa ficam em Anexos, sem aparecer em pedidos comuns", async () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
+  assert.match(html, /class="panel detail-attachments"[\s\S]*id="exemptionDocumentsSection"[\s\S]*id="exemptionFiles"/);
+  assert.doesNotMatch(html, /id="exemptionSection"[\s\S]*id="exemptionFiles"[\s\S]*id="formalizationForm"/);
+  const requester = await setup({}, "solicitador");
+  assert.equal(requester.elements.get("exemptionDocumentsSection").classList.contains("hidden"), false);
+  const regular = await setup({ origem: "pregao" });
+  assert.equal(regular.elements.get("exemptionDocumentsSection").classList.contains("hidden"), true);
+  assert.equal(regular.elements.get("invoicesSection").classList.contains("hidden"), false);
+  assert.equal(regular.elements.get("cancellationSection").classList.contains("hidden"), false);
+});
+
 test("itens da dispensa usam campos e descrição completos e omitem link público", async () => {
   const description = "Descrição extensa do produto para teste de visualização";
   const { elements } = await setup({ status: "formalizado", codigo_publico: "codigo", itens: [{
@@ -179,19 +201,24 @@ test("itens da dispensa usam campos e descrição completos e omitem link públi
     unidade: "Unidade", quantidade: 2, valor_unitario: 3, supplierName: "Fornecedor",
     finalPrice: 4, formalizacaoId: "PED-2", formalizacaoIdentificador: "2026-AF-42"
   }] });
-  const fields = elements.get("exemptionItems").children[0].children[0].children;
-  assert.equal(fields[0].textContent, "Lote: 3");
-  assert.equal(fields[1].textContent, "Item: 4");
-  assert.equal(fields[2].children[0].textContent, "Descrição extensa do produto para t...");
-  assert.equal(fields[2].children[1].dataset.description, "Descrição completa");
-  assert.equal(fields[2].children[1].dataset.unit, "Unidade");
-  assert.equal(fields[3].textContent, "Qtd.: 2 Unidade");
-  assert.equal(fields[4].textContent, "Preço estimado: 3");
-  assert.equal(fields[5].textContent, "Fornecedor: Fornecedor");
-  assert.equal(fields[6].textContent, "Preço final: 4");
-  assert.equal(fields[7].textContent, "🔗 AF 42");
-  assert.equal(fields[7].href, "pedido.html?id=2026-AF-42");
-  const info = fields[2].children[1];
+  const fields = elements.get("exemptionItems").children[0].children;
+  assert.equal(fields[0].children[0].textContent, "3");
+  assert.equal(fields[1].children[0].textContent, "4");
+  assert.equal(fields[0].children[0].className, "tender-item-value");
+  assert.equal(fields[2].children[0].children[0].textContent, "Descrição extensa do produto para t...");
+  assert.equal(fields[2].children[0].children[1].dataset.description, "Descrição completa");
+  assert.equal(fields[2].children[0].children[1].dataset.unit, "Unidade");
+  assert.equal(fields[3].children[0].textContent, "Unidade");
+  assert.equal(fields[4].children[0].textContent, "2");
+  assert.equal(fields[5].children[0].textContent, "3");
+  assert.equal(fields[6].children[0].textContent, "4");
+  assert.equal(fields[7].children[0].textContent, "8");
+  for (const index of [0, 1, 3, 4, 5, 6, 7]) assert.equal(fields[index].children[0].className, "tender-item-value");
+  assert.equal(fields[8].children[0].children[0].disabled, true);
+  const documentLink = elements.get("formalizedSuppliers").children[0].children[0];
+  assert.equal(documentLink.textContent, "Fornecedor — 2026-AF-42");
+  assert.equal(documentLink.href, "pedido.html?id=2026-AF-42");
+  const info = fields[2].children[0].children[1];
   info.closest = () => info;
   info.getBoundingClientRect = () => ({ left: 20, bottom: 40 });
   elements.get("exemptionItems").listeners.focusin({ target: info });
@@ -271,8 +298,38 @@ test("cabeçalho separa departamento e omite o nome repetido da licitação", as
   assert.equal(elements.get("orderDepartment").hidden, false);
   assert.equal(elements.get("orderDesdobros").textContent, "Desdobros: 12, 45");
   const page = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
-  assert.match(page, /class="detail-left">\s*<section id="statusSection"/);
-  assert.match(page, /class="detail-right">[\s\S]*id="deliveryMap"/);
+  assert.match(page, /id="orderItemsPane" class="detail-left">\s*<section id="statusSection"/);
+  assert.match(page, /id="orderInfoPane" class="detail-right">[\s\S]*id="deliveryMap"/);
+});
+
+test("guias da dispensa exibem itens ou endereço e anexos sem perder a edição", async () => {
+  const location = { name: "Almoxarifado", description: "Rua A" };
+  const { elements, maps } = await setup({ deliveryLocation: location });
+  assert.equal(elements.get("exemptionTabs").classList.contains("hidden"), false);
+  assert.equal(elements.get("orderItemsPane").classList.contains("hidden"), false);
+  assert.equal(elements.get("orderInfoPane").classList.contains("hidden"), true);
+  assert.equal(maps.length, 0);
+  const price = elements.get("exemptionItems").children[0].children[6].children[0].children[1];
+  price.value = "8";
+  price.listeners.input();
+  elements.get("exemptionInfoTab").listeners.click();
+  assert.equal(elements.get("orderItemsPane").classList.contains("hidden"), true);
+  assert.equal(elements.get("orderInfoPane").classList.contains("hidden"), false);
+  assert.equal(elements.get("exemptionInfoTab")["aria-selected"], "true");
+  assert.equal(elements.get("exemptionItemsTab").tabIndex, -1);
+  assert.equal(maps.length, 1);
+  assert.equal(maps[0].location, location);
+  elements.get("exemptionInfoTab").listeners.keydown({ key: "ArrowRight", preventDefault() {} });
+  assert.equal(elements.get("orderItemsPane").classList.contains("hidden"), false);
+  assert.equal(elements.get("orderInfoPane").classList.contains("hidden"), true);
+  assert.equal(elements.get("exemptionItemsTab").focused, true);
+  assert.equal(price.value, "8");
+  elements.get("exemptionInfoTab").listeners.click();
+  assert.equal(maps.length, 1);
+  const regular = await setup({ origem: "pregao" });
+  assert.equal(regular.elements.get("exemptionTabs").classList.contains("hidden"), true);
+  assert.equal(regular.elements.get("orderItemsPane").classList.contains("hidden"), false);
+  assert.equal(regular.elements.get("orderInfoPane").classList.contains("hidden"), false);
 });
 
 test("detalhes indicam ausência de desdobro em pedido antigo", async () => {
@@ -447,108 +504,141 @@ test("entregas limitam o nome a 35 caracteres sem alterar a descrição completa
   assert.equal(rows[1].children[2].children[0].children[1].dataset.description, names[1]);
 });
 
-test("formalização pesquisa fornecedor sem acentos e exige selecionar um resultado", async () => {
-  const { elements, calls } = await setup();
-  assert.equal(elements.get("formalizationAFDesdobroField").hidden, true);
-  assert.equal(elements.get("formalizationAFDesdobro").disabled, true);
-  const row = elements.get("exemptionItems").children[0];
-  assert.equal(row.children[2].value, "3.00");
-  row.children[1].checked = true;
-  row.children[2].value = "8";
-  elements.get("formalizationAFNumber").value = "123";
-  const input = elements.get("formalizationAFSupplier");
-  input.value = "acucar";
+function addSupplier(elements, query) {
+  const search = elements.get("formalizationSupplier");
+  search.value = query;
+  search.listeners.input();
+  elements.get("formalizationSupplierResults").children[0].listeners.click();
+}
+
+function assign(elements, index, value) {
+  const row = elements.get("exemptionItems").children[index];
+  const group = elements.get("formalizationSuppliers").children.find((child) => child.dataset.supplierId === value);
+  const transfer = { setData(type, data) { this.value = data; }, getData() { return this.value; } };
+  row.listeners.dragstart({ dataTransfer: transfer });
+  group.listeners.drop({ preventDefault() {}, dataTransfer: transfer });
+}
+
+function markFailed(elements, index, value = true) {
+  const toggle = elements.get("exemptionItems").children[index].children[8].children[0].children[0];
+  toggle.checked = value;
+  toggle.listeners.change();
+}
+
+function documentNumber(elements, groupIndex, type, value) {
+  const group = elements.get("formalizationSuppliers").children[groupIndex];
+  const field = group.children.find((child) => child.className === "field" && child.children[0].textContent.includes(` ${type} `));
+  const input = field.children[1];
+  input.value = value;
   input.listeners.input();
-  assert.equal(elements.get("formalizationAFSupplierResults").children[0].textContent, "Empresa Açúcar");
+}
+
+async function submitFormalization(elements) {
   const form = elements.get("formalizationForm");
   await form.listeners.submit({ preventDefault() {}, currentTarget: form });
-  assert.match(elements.get("detailsError").textContent, /selecione um fornecedor/);
+}
+
+test("distribuição agrupa itens por fornecedor e tipo e exige classificar todos", async () => {
+  const { elements, calls } = await setup({
+    desdobrosAF: [11], desdobrosOS: [22], itens: [
+      { codigo: 1, itemType: "material", descricao: "Papel", quantidade: 2, valor_unitario: 3 },
+      { codigo: 2, itemType: "material", descricao: "Caneta", quantidade: 1, valor_unitario: 10 },
+      { codigo: 3, itemType: "material", descricao: "Lápis", quantidade: 1, valor_unitario: 2 },
+      { codigo: 4, itemType: "servico", descricao: "Diária", quantidade: 1, valor_unitario: 10 },
+      { codigo: 5, itemType: "material", descricao: "Mesa", quantidade: 1, valor_unitario: 15 }
+    ]
+  });
+  addSupplier(elements, "fornecedor");
+  addSupplier(elements, "acucar");
+  assign(elements, 0, "s1");
+  assign(elements, 1, "s1");
+  assign(elements, 2, "s2");
+  assign(elements, 3, "s2");
+  await submitFormalization(elements);
+  assert.match(elements.get("detailsError").textContent, /Distribua todos/);
   assert.equal(calls.length, 0);
-  elements.get("formalizationAFSupplierResults").children[0].listeners.click();
-  await form.listeners.submit({ preventDefault() {}, currentTarget: form });
-  assert.equal(calls[0].formalizacoes[0].supplierId, "s2");
-  assert.equal(calls[0].formalizacoes[0].numero, "123");
-  assert.equal(calls[0].formalizacoes[0].itens[0].preco, 8);
-  assert.equal(Object.hasOwn(calls[0].formalizacoes[0], "desdobros"), false);
+  markFailed(elements, 4);
+  const priceField = elements.get("exemptionItems").children[0].children[6].children[0];
+  assert.equal(priceField.children[0].textContent, "R$");
+  const price = priceField.children[1];
+  price.value = "4";
+  price.listeners.input();
+  assert.equal(elements.get("exemptionItems").children[0].children[7].children[0].textContent, "8");
+  documentNumber(elements, 0, "AF", "101");
+  documentNumber(elements, 1, "AF", "102");
+  documentNumber(elements, 1, "OS", "202");
+  await submitFormalization(elements);
+  assert.deepEqual(calls[0].formalizacoes.map(({ supplierId, numero, itens }) => [supplierId, numero, itens]), [
+    ["s1", "101", [{ codigo: 1, preco: 4 }, { codigo: 2, preco: 10 }]],
+    ["s2", "102", [{ codigo: 3, preco: 2 }]],
+    ["s2", "202", [{ codigo: 4, preco: 10 }]]
+  ]);
+  assert.deepEqual(calls[0].fracassados, [5]);
+  assert.equal(calls[0].encerrar, true);
 });
 
-test("formalização de dispensa antiga exige e envia os desdobros informados", async () => {
-  const { elements, calls } = await setup({ desdobros: undefined });
-  assert.equal(elements.get("formalizationAFDesdobroField").hidden, false);
-  assert.equal(elements.get("formalizationAFDesdobro").disabled, false);
-  const row = elements.get("exemptionItems").children[0];
-  row.children[1].checked = true;
-  elements.get("formalizationAFNumber").value = "42";
-  const supplier = elements.get("formalizationAFSupplier");
-  supplier.value = "fornecedor";
-  supplier.listeners.input();
-  elements.get("formalizationAFSupplierResults").children[0].listeners.click();
-  const form = elements.get("formalizationForm");
-  await form.listeners.submit({ preventDefault() {}, currentTarget: form });
-  assert.match(elements.get("detailsError").textContent, /desdobros em números inteiros positivos/);
-  assert.equal(calls.length, 0);
-  elements.get("formalizationAFDesdobro").value = "12";
-  elements.get("formalizationAFAddDesdobro").listeners.click();
-  elements.get("formalizationAFAdditionalDesdobros").children[0].children[0].value = "34";
-  await form.listeners.submit({ preventDefault() {}, currentTarget: form });
-  assert.deepEqual(calls[0].formalizacoes[0].desdobros, [12, 34]);
+test("rascunho restaura fornecedores, preços e fracassados e pode ser salvo novamente", async () => {
+  const { elements, calls } = await setup({ formalizacaoRascunho: {
+    itens: [{ codigo: 1, supplierId: "s1", preco: 8, fracassado: false }],
+    documentos: [{ supplierId: "s1", tipo_documento: "AF", numero: "123" },
+      { supplierId: "s1", tipo_documento: "OS", numero: "" }]
+  } });
+  assert.equal(elements.get("formalizationSuppliers").children[0].children[1].children[1].children[0].textContent, "Papel");
+  assert.equal(elements.get("exemptionItems").children[0].children[6].children[0].children[1].value, "8.00");
+  await elements.get("saveFormalizationDraft").listeners.click();
+  assert.equal(calls[0].rascunho.documentos[0].numero, "123");
+  assert.equal(calls[0].rascunho.itens[0].preco, 8);
+  assert.equal(elements.get("detailsStatus").textContent, "Rascunho da distribuição salvo.");
 });
 
-test("atualização de fornecedores preserva a formalização e invalida seleção removida", async () => {
+test("arrastar item altera fornecedor, e atualizações não apagam dados", async () => {
   const { elements, events, suppliers } = await setup();
-  const input = elements.get("formalizationAFSupplier");
-  input.value = "fornecedor";
-  input.listeners.input();
-  elements.get("formalizationAFSupplierResults").children[0].listeners.click();
-  const row = elements.get("exemptionItems").children[0];
-  row.children[1].checked = true;
-  row.children[2].value = "8";
-  suppliers.push({ id: "s3", name: "Fornecedor novo" });
+  addSupplier(elements, "fornecedor");
+  const group = elements.get("formalizationSuppliers").children[0];
+  group.listeners.drop({ preventDefault() {}, dataTransfer: { getData: () => "1" } });
+  assert.equal(elements.get("formalizationSuppliers").children[0].children[1].children[1].children[0].textContent, "Papel");
+  documentNumber(elements, 0, "AF", "42");
   await events.focus[0]();
-  assert.equal(input.dataset.id, "s1");
-  assert.equal(row.children[1].checked, true);
-  assert.equal(row.children[2].value, "8");
-  input.value = "novo";
-  input.listeners.input();
-  assert.equal(elements.get("formalizationAFSupplierResults").children[0].textContent, "Fornecedor novo");
-  elements.get("formalizationAFSupplierResults").children[0].listeners.click();
-  suppliers.pop();
+  assert.equal(elements.get("formalizationSuppliers").children[0].children[2].children[1].value, "42");
+  suppliers.shift();
   await events.focus[0]();
-  assert.equal(input.dataset.id, "");
+  assert.match(elements.get("detailsError").textContent, /não está mais disponível/);
+  await submitFormalization(elements);
   assert.match(elements.get("detailsError").textContent, /não está mais disponível/);
 });
 
-test("formalização mista cria AF e OS com fornecedor, número e itens independentes", async () => {
-  const { elements, calls } = await setup({
-    desdobros: [11, 22], desdobrosAF: [11], desdobrosOS: [22],
-    itens: [
-      { codigo: 1, itemType: "material", descricao: "Papel", quantidade: 2, valor_unitario: 3 },
-      { codigo: 2, itemType: "servico", descricao: "Diária", quantidade: 1, valor_unitario: 10 }
-    ]
+test("item fracassado não pode ser arrastado; distribuição também funciona pelo teclado", async () => {
+  const { elements } = await setup();
+  addSupplier(elements, "fornecedor");
+  markFailed(elements, 0);
+  const failed = elements.get("exemptionItems").children[0];
+  assert.notEqual(failed.draggable, true);
+  elements.get("formalizationSuppliers").children[0].listeners.drop({
+    preventDefault() {}, dataTransfer: { getData: () => "1" }
   });
-  assert.equal(elements.get("formalizationAFGroup").hidden, false);
-  assert.equal(elements.get("formalizationOSGroup").hidden, false);
-  const [afItem, osItem] = elements.get("exemptionItems").children;
-  afItem.children[1].checked = true;
-  osItem.children[1].checked = true;
-  afItem.children[2].value = "4";
-  osItem.children[2].value = "12";
-  elements.get("formalizationAFNumber").value = "101";
-  elements.get("formalizationOSNumber").value = "202";
-  for (const [type, query] of [["AF", "fornecedor"], ["OS", "açúcar"]]) {
-    const input = elements.get(`formalization${type}Supplier`);
-    input.value = query;
-    input.listeners.input();
-    elements.get(`formalization${type}SupplierResults`).children[0].listeners.click();
-  }
-  await elements.get("formalizationForm").listeners.submit({
-    preventDefault() {}, currentTarget: elements.get("formalizationForm")
-  });
+  assert.equal(elements.get("formalizationSuppliers").children[0].children[1].children[1].children.length, 0);
+  markFailed(elements, 0, false);
+  const row = elements.get("exemptionItems").children[0];
+  row.listeners.keydown({ target: row, key: "Enter", preventDefault() {} });
+  elements.get("formalizationSuppliers").children[0].children[1].listeners.keydown({ key: "Enter", preventDefault() {} });
+  assert.equal(elements.get("formalizationSuppliers").children[0].children[1].children[1].children[0].textContent, "Papel");
+});
 
-  assert.deepEqual(calls[0].formalizacoes.map(({ supplierId, numero, itens }) => [supplierId, numero, itens]), [
-    ["s1", "101", [{ codigo: 1, preco: 4 }]],
-    ["s2", "202", [{ codigo: 2, preco: 12 }]]
-  ]);
+test("dispensa antiga exige desdobros e permite encerrar todos fracassados", async () => {
+  const { elements, calls } = await setup({ desdobros: undefined });
+  addSupplier(elements, "fornecedor");
+  assign(elements, 0, "s1");
+  documentNumber(elements, 0, "AF", "42");
+  await submitFormalization(elements);
+  assert.match(elements.get("detailsError").textContent, /desdobros em números inteiros positivos/);
+  elements.get("formalizationAFDesdobro").value = "12";
+  await submitFormalization(elements);
+  assert.deepEqual(calls[0].formalizacoes[0].desdobros, [12]);
+  const failed = await setup({ desdobros: undefined });
+  markFailed(failed.elements, 0);
+  await submitFormalization(failed.elements);
+  assert.deepEqual(failed.calls[0].formalizacoes, []);
+  assert.deepEqual(failed.calls[0].fracassados, [1]);
 });
 
 test("comprador edita o título compartilhado e abre a edição de AF/OS de dispensa finalizada", async () => {

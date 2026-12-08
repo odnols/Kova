@@ -39,7 +39,7 @@
         <form id="exemptionTitleForm" class="field hidden">
           <label for="exemptionTitle">Título da contratação</label>
           <div class="code-copy"><input id="exemptionTitle" type="text" maxlength="180" required>
-            <button id="saveExemptionTitle" class="btn btn-secondary btn-small" type="submit">Salvar título</button>
+            <button id="saveExemptionTitle" class="btn btn-secondary btn-small" type="submit">Atualizar título</button>
           </div>
         </form>
         <p id="orderDescription" class="muted"></p>
@@ -51,8 +51,12 @@
     <p id="detailsStatus" class="muted small" role="status"></p>
     <div id="detailsContent" class="hidden">
       <button id="followOrder" class="btn btn-secondary btn-small" type="button" disabled>Acompanhamento</button>
-      <div class="detail-layout">
-        <div class="detail-left">
+      <div id="exemptionTabs" class="tender-settings-tabs exemption-tabs hidden" role="tablist" aria-label="Detalhes da dispensa">
+        <button id="exemptionItemsTab" class="btn btn-secondary" type="button" role="tab" aria-controls="orderItemsPane" aria-selected="true">Itens</button>
+        <button id="exemptionInfoTab" class="btn btn-secondary" type="button" role="tab" aria-controls="orderInfoPane" aria-selected="false" tabindex="-1">Endereço e anexos</button>
+      </div>
+      <div id="detailLayout" class="detail-layout">
+        <div id="orderItemsPane" class="detail-left">
           <section id="statusSection" class="panel hidden">
             <h2>Status do pedido</h2>
             <form id="statusForm">
@@ -91,25 +95,29 @@
           <section id="exemptionSection" class="panel hidden">
             <h2>Dispensa de licitação</h2>
             <p id="exemptionStatus"></p>
-            <h3>Documentos</h3>
-            <div id="exemptionFiles"></div>
             <h3>Itens solicitados</h3>
-            <div id="exemptionItems"></div>
+            <div class="table-scroll">
+              <table class="items-table exemption-items-table">
+                <thead><tr><th>Lote</th><th>Item</th><th>Descrição</th><th>Unidade</th><th>QTD</th><th>Valor estimado</th><th>Valor homologado</th><th>Valor final</th><th>Fracassado</th></tr></thead>
+                <tbody id="exemptionItems"></tbody>
+              </table>
+            </div>
+            <div id="formalizedSuppliers"></div>
             <div id="exemptionDecision" class="hidden">
               <button id="approveExemption" class="btn btn-primary" type="button">Aprovar</button>
               <button id="rejectExemption" class="btn btn-secondary" type="button">Indeferir</button>
             </div>
             <form id="formalizationForm" class="hidden">
-              <h3>Formalizar itens selecionados</h3>
-              <p class="muted small">Selecione os itens acima e informe o fornecedor e o preço final de cada item. Materiais e patrimônio geram AF; serviços geram OS.</p>
+              <h3>Distribuição e formalização</h3>
+              <p class="muted small">Adicione fornecedores e arraste os itens até eles. Pelo teclado, selecione o item com Enter e pressione Enter no fornecedor. Marque como fracassados os itens que não gerarão documento. Salve o rascunho para continuar depois.</p>
+              <div class="field">
+                <label for="formalizationSupplier">Pesquisar fornecedor</label>
+                <input id="formalizationSupplier" type="search" placeholder="Digite o nome do fornecedor" autocomplete="off">
+                <div id="formalizationSupplierResults" class="department-options" aria-live="polite"></div>
+              </div>
+              <div id="formalizationSuppliers"></div>
               <div id="formalizationAFGroup" class="formalization-document-group" hidden>
-                <h4>AF — materiais e patrimônio</h4>
-                <div class="field">
-                  <label for="formalizationAFSupplier">Pesquisar fornecedor da AF</label>
-                  <input id="formalizationAFSupplier" type="search" placeholder="Digite o nome do fornecedor" autocomplete="off">
-                  <div id="formalizationAFSupplierResults" class="department-options" aria-live="polite"></div>
-                </div>
-                <div class="field"><label for="formalizationAFNumber">Número da AF</label><input id="formalizationAFNumber" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80"></div>
+                <h4>AF — Materiais</h4>
                 <div id="formalizationAFDesdobroField" class="field" hidden>
                   <label for="formalizationAFDesdobro">Desdobros AF</label>
                   <input id="formalizationAFDesdobro" type="text" inputmode="numeric" pattern="[0-9]+" disabled>
@@ -119,13 +127,7 @@
                 </div>
               </div>
               <div id="formalizationOSGroup" class="formalization-document-group" hidden>
-                <h4>OS — serviços</h4>
-                <div class="field">
-                  <label for="formalizationOSSupplier">Pesquisar fornecedor da OS</label>
-                  <input id="formalizationOSSupplier" type="search" placeholder="Digite o nome do fornecedor" autocomplete="off">
-                  <div id="formalizationOSSupplierResults" class="department-options" aria-live="polite"></div>
-                </div>
-                <div class="field"><label for="formalizationOSNumber">Número da OS</label><input id="formalizationOSNumber" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80"></div>
+                <h4>OS — Serviços</h4>
                 <div id="formalizationOSDesdobroField" class="field" hidden>
                   <label for="formalizationOSDesdobro">Desdobros OS</label>
                   <input id="formalizationOSDesdobro" type="text" inputmode="numeric" pattern="[0-9]+" disabled>
@@ -134,11 +136,14 @@
                   <span class="field-hint">Informe números inteiros positivos, sem repetição.</span>
                 </div>
               </div>
-              <div class="dialog-actions"><button class="btn btn-primary" type="submit">Gerar AF/OS em aberto</button></div>
+              <div class="dialog-actions">
+                <button id="saveFormalizationDraft" class="btn btn-secondary" type="button">Salvar rascunho</button>
+                <button class="btn btn-primary" type="submit">Encerrar e gerar AF/OS</button>
+              </div>
             </form>
           </section>
         </div>
-        <div class="detail-right">
+        <div id="orderInfoPane" class="detail-right">
           <section id="deadlineSection" class="panel hidden">
             <h2>Prazo de entrega</h2>
             <form id="deadlineForm">
@@ -164,6 +169,10 @@
               <div id="cancellationSection" class="attachment-group">
                 <h3>Cancelamento</h3>
                 <div id="cancellationsList" aria-live="polite"></div>
+              </div>
+              <div id="exemptionDocumentsSection" class="attachment-group hidden">
+                <h3>Documentos da dispensa</h3>
+                <div id="exemptionFiles"></div>
               </div>
             </div>
           </section>
