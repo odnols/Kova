@@ -928,6 +928,38 @@ body {
     gap: 6px
 }
 
+.delivery-location .items-table {
+  width: auto;
+  margin: 12px 0;
+}
+
+.delivery-location .items-table th {
+  text-align: center;
+}
+
+.delivery-location .items-table th:nth-child(1),
+.delivery-location .items-table th:nth-child(2),
+.delivery-location .items-table th:nth-child(4) {
+  width: 100px;
+}
+
+.delivery-location .items-table th:nth-child(3) {
+  width: 300px;
+  text-align: left;
+}
+
+.delivery-location .items-table td {
+  padding: 8px;
+}
+
+.delivery-location .items-table td:nth-child(3) {
+  text-align: left;
+}
+
+.delivery-location .items-table .tender-item-value {
+  justify-content: center;
+}
+
 .delivery-item-list .supplier-item-description .delivery-item-name {
     flex: 1 1 0
 }
