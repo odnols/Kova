@@ -964,12 +964,69 @@ body {
 
 .delivery-summary-order {
     display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 12px 20px;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
     padding: 12px;
     border: 1px solid var(--line);
-    border-radius: 8px
+    border-radius: 8px;
+    flex-wrap: wrap
+}
+
+.summary-left {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+    min-width: 0
+}
+
+.summary-left > a {
+    flex: none
+}
+
+.summary-left > span {
+    font-size: 14px
+}
+
+.summary-right {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    flex-shrink: 0
+}
+
+.summary-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 8px 12px;
+    border: 1.5px solid var(--line);
+    border-radius: 20px;
+    background-color: var(--field-bg, #f9fafb);
+    font-size: 13px;
+    white-space: nowrap;
+    flex-shrink: 0
+}
+
+.summary-pill strong {
+    margin-left: 4px;
+    color: var(--text)
+}
+
+.summary-pill.summary-deadline {
+    border-color: var(--warning, #f59e0b);
+    color: var(--warning, #f59e0b)
+}
+
+.summary-pill.summary-amount {
+    border-color: var(--info, #3b82f6);
+    color: var(--info, #3b82f6)
+}
+
+[data-theme="dark"] .summary-pill {
+    background-color: rgba(255, 255, 255, 0.05)
 }
 
 .delivery-summary-order > span:last-child {

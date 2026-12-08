@@ -60,7 +60,7 @@
         <div class="delivery-normal"><div class="supplier-cards">${group.orders.map(renderOrder).join("")}</div>
         <p class="delivery-location-total">Valor em aberto das AFs do endereço: <strong>${escapeHtml(totalOrders(afs))}</strong></p></div>
         <div id="delivery-summary-${index}" class="delivery-summary" hidden>
-          ${pending.length ? pending.map((order) => `<article class="delivery-summary-order">${orderLink(order)}<span>${escapeHtml(order.descricao)}</span><span>${escapeHtml(order.fornecedor || "Fornecedor não informado")}</span><span>Prazo: ${escapeHtml(formatDate(order.data_entrega))}</span><span>Em aberto: <strong>${escapeHtml(money(order.valor_aberto))}</strong></span></article>`).join("") : `<p class="muted">Nenhuma AF em aberto neste endereço.</p>`}
+          ${pending.length ? pending.map((order) => `<article class="delivery-summary-order"><div class="summary-left">${orderLink(order)}<span>${escapeHtml(order.descricao)}</span><span>${escapeHtml(order.fornecedor || "Fornecedor não informado")}</span></div><div class="summary-right"><span class="summary-pill summary-deadline">Prazo: ${escapeHtml(formatDate(order.data_entrega))}</span><span class="summary-pill summary-amount">Em aberto: <strong>${escapeHtml(money(order.valor_aberto))}</strong></span></div></article>`).join("") : `<p class="muted">Nenhuma AF em aberto neste endereço.</p>`}
           <p class="delivery-location-total">Valor em aberto das AFs listadas: <strong>${escapeHtml(totalOrders(pending))}</strong></p>
         </div></section>`;
     }).join("");
