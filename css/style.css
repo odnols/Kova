@@ -1876,6 +1876,11 @@ input {
     padding-left: 20px
 }
 
+.formalization-expense select,
+.formalization-number-compact input {
+    max-width: 220px
+}
+
 #exemptionFiles {
     display: flex;
     flex-wrap: wrap;
