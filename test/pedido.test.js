@@ -194,6 +194,18 @@ test("documentos da dispensa ficam em Anexos, sem aparecer em pedidos comuns", a
   assert.equal(regular.elements.get("cancellationSection").classList.contains("hidden"), false);
 });
 
+test("cancelamentos vazios usam a mesma lista estilizada que notas fiscais", async () => {
+  const { elements } = await setup({ origem: "pregao" });
+  const emptyList = elements.get("cancellationsList").children[0];
+  assert.equal(emptyList.tag, "ul");
+  assert.equal(emptyList.className, "attachment-empty-list");
+  assert.equal(emptyList.children[0].tag, "li");
+  assert.equal(emptyList.children[0].textContent, "Nenhuma solicitação de cancelamento.");
+
+  const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
+  assert.match(css, /#invoicesList,\s*#cancellationsList \.attachment-empty-list\s*\{[^}]*padding-left:\s*20px;[^}]*font-size:\s*12px/);
+});
+
 test("itens da dispensa usam campos e descrição completos e omitem link público", async () => {
   const description = "Descrição extensa do produto para teste de visualização";
   const { elements } = await setup({ status: "formalizado", codigo_publico: "codigo", itens: [{

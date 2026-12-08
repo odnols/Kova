@@ -672,9 +672,12 @@
     list.replaceChildren();
     const cancellations = order.cancelamentos || [];
     if (!cancellations.length) {
+      const emptyList = document.createElement("ul");
+      emptyList.className = "attachment-empty-list";
       const item = document.createElement("li");
       item.textContent = "Nenhuma solicitação de cancelamento.";
-      list.appendChild(item);
+      emptyList.appendChild(item);
+      list.appendChild(emptyList);
       return;
     }
     cancellations.forEach((cancellation) => {

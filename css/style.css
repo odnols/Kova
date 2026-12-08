@@ -2997,13 +2997,15 @@ input {
     font: 13px Arial, sans-serif
 }
 
-#invoicesList {
+#invoicesList,
+#cancellationsList .attachment-empty-list {
     padding-left: 20px;
     color: #647187;
     font-size: 12px
 }
 
-#invoicesList li {
+#invoicesList li,
+#cancellationsList .attachment-empty-list li {
     margin: 8px 0
 }
 
@@ -3057,7 +3059,8 @@ input {
 [data-theme="dark"] .order-financial,
 [data-theme="dark"] .supplier-order-meta > span,
 [data-theme="dark"] .supplier-card-totals,
-[data-theme="dark"] #invoicesList {
+[data-theme="dark"] #invoicesList,
+[data-theme="dark"] #cancellationsList .attachment-empty-list {
     color: #a4b2c7
 }
 
