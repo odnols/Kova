@@ -174,6 +174,7 @@ test("descrição resumida usa campo contornado nos dois modos sem alterar a dic
     const html = get("tableResults").innerHTML;
     assert.match(html, /class="requested-item-summary"><span class="tender-item-value table-item-description"><span>Papel<\/span><\/span><button/);
     assert.match(html, /data-description="Papel &lt;completo&gt;" data-unit="UN"/);
+    assert.doesNotMatch(html, /class="requested-item-unit"/);
   }
 });
 

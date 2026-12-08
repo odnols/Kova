@@ -298,38 +298,74 @@ test("cabeçalho separa departamento e omite o nome repetido da licitação", as
   assert.equal(elements.get("orderDepartment").hidden, false);
   assert.equal(elements.get("orderDesdobros").textContent, "Desdobros: 12, 45");
   const page = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
-  assert.match(page, /id="orderItemsPane" class="detail-left">\s*<section id="statusSection"/);
+  assert.match(page, /id="regularOrderItemsLayout" class="regular-order-items-layout hidden">[\s\S]*id="statusSection"/);
   assert.match(page, /id="orderInfoPane" class="detail-right">[\s\S]*id="deliveryMap"/);
 });
 
 test("guias da dispensa exibem itens ou endereço e anexos sem perder a edição", async () => {
   const location = { name: "Almoxarifado", description: "Rua A" };
   const { elements, maps } = await setup({ deliveryLocation: location });
-  assert.equal(elements.get("exemptionTabs").classList.contains("hidden"), false);
+  assert.equal(elements.get("detailTabs").classList.contains("hidden"), false);
   assert.equal(elements.get("orderItemsPane").classList.contains("hidden"), false);
   assert.equal(elements.get("orderInfoPane").classList.contains("hidden"), true);
   assert.equal(maps.length, 0);
   const price = elements.get("exemptionItems").children[0].children[6].children[0].children[1];
   price.value = "8";
   price.listeners.input();
-  elements.get("exemptionInfoTab").listeners.click();
+  elements.get("detailInfoTab").listeners.click();
   assert.equal(elements.get("orderItemsPane").classList.contains("hidden"), true);
   assert.equal(elements.get("orderInfoPane").classList.contains("hidden"), false);
-  assert.equal(elements.get("exemptionInfoTab")["aria-selected"], "true");
-  assert.equal(elements.get("exemptionItemsTab").tabIndex, -1);
+  assert.equal(elements.get("detailInfoTab")["aria-selected"], "true");
+  assert.equal(elements.get("detailItemsTab").tabIndex, -1);
   assert.equal(maps.length, 1);
   assert.equal(maps[0].location, location);
-  elements.get("exemptionInfoTab").listeners.keydown({ key: "ArrowRight", preventDefault() {} });
+  elements.get("detailInfoTab").listeners.keydown({ key: "ArrowRight", preventDefault() {} });
   assert.equal(elements.get("orderItemsPane").classList.contains("hidden"), false);
   assert.equal(elements.get("orderInfoPane").classList.contains("hidden"), true);
-  assert.equal(elements.get("exemptionItemsTab").focused, true);
+  assert.equal(elements.get("detailItemsTab").focused, true);
   assert.equal(price.value, "8");
-  elements.get("exemptionInfoTab").listeners.click();
+  elements.get("detailInfoTab").listeners.click();
   assert.equal(maps.length, 1);
   const regular = await setup({ origem: "pregao" });
-  assert.equal(regular.elements.get("exemptionTabs").classList.contains("hidden"), true);
+  assert.equal(regular.elements.get("detailTabs").classList.contains("hidden"), false);
   assert.equal(regular.elements.get("orderItemsPane").classList.contains("hidden"), false);
-  assert.equal(regular.elements.get("orderInfoPane").classList.contains("hidden"), false);
+  assert.equal(regular.elements.get("orderInfoPane").classList.contains("hidden"), true);
+  assert.equal(regular.elements.get("regularOrderItemsLayout").classList.contains("with-status"), true);
+  assert.equal(regular.elements.get("statusSection").classList.contains("hidden"), false);
+});
+
+test("guia de AF mostra todos os itens e separa status de local e anexos", async () => {
+  const location = { name: "Almoxarifado", description: "Rua A" };
+  const { elements, maps } = await setup({
+    origem: "pregao", status: "em aberto", deliveryLocation: location,
+    itens: [
+      { codigo: 1, descricao: "Papel", fullDescription: "Papel A4", unidade: "Resma", quantidade: 5,
+        quantidade_entregue: 2, valor_unitario: 3, valor_total: 15 },
+      { codigo: 2, descricao: "Caneta", unidade: "Unidade", quantidade: 10,
+        quantidade_entregue: 0, valor_unitario: 1, valor_total: 10 }
+    ]
+  });
+  const rows = elements.get("orderItems").children;
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].children[2].children[0].children[0].textContent, "Papel");
+  assert.equal(rows[0].children[2].children[0].children[1].dataset.description, "Papel A4");
+  assert.equal(rows[0].children[3].children[0].textContent, "Resma");
+  assert.equal(rows[1].children[2].children[0].children[0].textContent, "Caneta");
+  assert.equal(elements.get("orderItemsPane").classList.contains("hidden"), false);
+  assert.equal(elements.get("orderInfoPane").classList.contains("hidden"), true);
+  assert.equal(maps.length, 0);
+
+  elements.get("detailInfoTab").listeners.click();
+  assert.equal(elements.get("orderItemsPane").classList.contains("hidden"), true);
+  assert.equal(elements.get("orderInfoPane").classList.contains("hidden"), false);
+  assert.equal(maps.length, 1);
+  assert.equal(maps[0].location, location);
+
+  elements.get("detailInfoTab").listeners.keydown({ key: "ArrowLeft", preventDefault() {} });
+  assert.equal(elements.get("orderItemsPane").classList.contains("hidden"), false);
+  assert.equal(elements.get("orderInfoPane").classList.contains("hidden"), true);
+  assert.equal(elements.get("statusSection").classList.contains("hidden"), false);
+  assert.equal(elements.get("regularOrderItemsLayout").classList.contains("with-status"), true);
 });
 
 test("detalhes indicam ausência de desdobro em pedido antigo", async () => {

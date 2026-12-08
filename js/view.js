@@ -93,7 +93,11 @@
     const supplierName = supplierKey($("supplierNameSearch").value);
     const query = $("searchInput").value.trim().toLocaleLowerCase("pt-BR");
     const status = currentStatusFilter;
-    let filtered = orders.filter((order) => order.origem !== "dispensa" || order.status === "pendente");
+    let filtered = orders.filter((order) => {
+      if (order.origem !== "dispensa") return true;
+      return order.status === "pendente" ||
+        (order.status === "aprovado" && ["comprador", "administrador"].includes(role));
+    });
     if (urlTenderId) filtered = filtered.filter((order) => order.tenderId === urlTenderId);
     if (supplierName) filtered = filtered.filter((order) => supplierKey(order.fornecedor).includes(supplierName));
     if (code) {

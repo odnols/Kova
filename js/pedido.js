@@ -15,10 +15,12 @@
   let following = false;
   let followSequence = 0;
   let deliveryMapKey = "";
-  let activeExemptionTab = "items";
+  let activeDetailTab = "items";
+  let detailTabsEnabled = false;
   let catalogDescriptions = new Map();
   const hideDeliveryDescription = bindDescriptionTooltip($("deliveryItems"), $("deliveryItemDescription"));
   const hideExemptionDescription = bindDescriptionTooltip($("exemptionItems"), $("deliveryItemDescription"));
+  const hideOrderDescription = bindDescriptionTooltip($("orderItems"), $("deliveryItemDescription"));
   const desdobroFields = window.OrderData.bindDesdobroFields(
     $("formalizationAFDesdobro"), $("formalizationAFAdditionalDesdobros"), $("formalizationAFAddDesdobro"));
   const formalizationDesdobrosOS = window.OrderData.bindDesdobroFields(
@@ -59,8 +61,49 @@
     $("statusDocumentType").required = needed;
     $("statusDocumentNumber").required = needed;
   };
+  const renderOrderItems = () => {
+    const list = $("orderItems");
+    list.replaceChildren();
+    order.itens.forEach((item) => {
+      const row = document.createElement("tr");
+      const addCell = (value) => {
+        const cell = document.createElement("td");
+        const field = document.createElement("span");
+        field.className = "tender-item-value";
+        field.textContent = value == null || value === "" ? "—" : String(value);
+        cell.appendChild(field);
+        row.appendChild(cell);
+      };
+      addCell(item.lot ?? item.lote);
+      addCell(item.number ?? item.numero);
+      const description = document.createElement("td");
+      const summary = document.createElement("div");
+      summary.className = "supplier-item-description";
+      const name = document.createElement("span");
+      name.className = "tender-item-value";
+      name.textContent = shortItemDescription(item.descricao);
+      const info = document.createElement("button");
+      info.type = "button";
+      info.className = "tender-description-info";
+      info.dataset.description = item.fullDescription || catalogDescriptions.get(item.catalogItemId) || item.descricao;
+      info.dataset.unit = item.unidade || "";
+      info.setAttribute("aria-label", `Descrição completa de ${item.descricao}`);
+      info.setAttribute("aria-describedby", "deliveryItemDescription");
+      info.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>';
+      summary.append(name, info);
+      description.appendChild(summary);
+      row.appendChild(description);
+      addCell(item.unidade);
+      addCell(`${item.quantidade}${item.quantidade_cancelada ? ` (cancelado: ${item.quantidade_cancelada})` : ""}`);
+      addCell(item.quantidade_entregue);
+      addCell(window.OrderData.money(item.valor_unitario));
+      addCell(window.OrderData.money(item.valor_total ??
+        (item.quantidade - (item.quantidade_cancelada || 0)) * item.valor_unitario));
+      list.appendChild(row);
+    });
+  };
   const renderDeliveryMap = () => {
-    if (order.origem === "dispensa" && activeExemptionTab !== "info") return;
+    if (detailTabsEnabled && activeDetailTab !== "info") return;
     if (order.origem !== "dispensa" && !Object.hasOwn(order, "deliveryLocation")) return;
     const mapKey = JSON.stringify(order.deliveryLocation || null);
     if (deliveryMapKey !== mapKey) {
@@ -68,41 +111,44 @@
       window.DeliveryMap.render($("deliveryMap"), order.deliveryLocation);
     }
   };
-  const exemptionTabs = [
-    { name: "items", tab: "exemptionItemsTab", pane: "orderItemsPane" },
-    { name: "info", tab: "exemptionInfoTab", pane: "orderInfoPane" }
+  const detailTabs = [
+    { name: "items", tab: "detailItemsTab", pane: "orderItemsPane" },
+    { name: "info", tab: "detailInfoTab", pane: "orderInfoPane" }
   ];
-  const showExemptionTab = (name) => {
-    activeExemptionTab = name;
-    exemptionTabs.forEach((entry) => {
+  const showDetailTab = (name) => {
+    activeDetailTab = name;
+    detailTabs.forEach((entry) => {
       const selected = entry.name === name;
       $(entry.tab).setAttribute("aria-selected", String(selected));
       $(entry.tab).tabIndex = selected ? 0 : -1;
       $(entry.pane).classList.toggle("hidden", !selected);
     });
+    hideDeliveryDescription();
     hideExemptionDescription();
+    hideOrderDescription();
     if (order && name === "info") renderDeliveryMap();
   };
-  exemptionTabs.forEach((entry, index) => {
-    $(entry.tab).addEventListener("click", () => showExemptionTab(entry.name));
+  detailTabs.forEach((entry, index) => {
+    $(entry.tab).addEventListener("click", () => showDetailTab(entry.name));
     $(entry.tab).addEventListener("keydown", (event) => {
       let next;
-      if (event.key === "ArrowRight") next = (index + 1) % exemptionTabs.length;
-      else if (event.key === "ArrowLeft") next = (index + exemptionTabs.length - 1) % exemptionTabs.length;
+      if (event.key === "ArrowRight") next = (index + 1) % detailTabs.length;
+      else if (event.key === "ArrowLeft") next = (index + detailTabs.length - 1) % detailTabs.length;
       else if (event.key === "Home") next = 0;
-      else if (event.key === "End") next = exemptionTabs.length - 1;
+      else if (event.key === "End") next = detailTabs.length - 1;
       else return;
       event.preventDefault();
-      showExemptionTab(exemptionTabs[next].name);
-      $(exemptionTabs[next].tab).focus();
+      showDetailTab(detailTabs[next].name);
+      $(detailTabs[next].tab).focus();
     });
   });
-  const configureDetailTabs = (isExemption) => {
-    $("exemptionTabs").classList.toggle("hidden", !isExemption);
-    $("detailLayout").classList.toggle("exemption-layout", isExemption);
-    exemptionTabs.forEach((entry) => {
+  const configureDetailTabs = (enabled) => {
+    detailTabsEnabled = enabled;
+    $("detailTabs").classList.toggle("hidden", !enabled);
+    $("detailLayout").classList.toggle("tabbed-detail-layout", enabled);
+    detailTabs.forEach((entry) => {
       const pane = $(entry.pane);
-      if (isExemption) {
+      if (enabled) {
         pane.setAttribute("role", "tabpanel");
         pane.setAttribute("aria-labelledby", entry.tab);
         pane.setAttribute("tabindex", "0");
@@ -113,11 +159,12 @@
         pane.removeAttribute("tabindex");
       }
     });
-    if (isExemption) showExemptionTab(activeExemptionTab);
+    if (enabled) showDetailTab(activeDetailTab);
   };
   const render = () => {
     hideDeliveryDescription();
     hideExemptionDescription();
+    hideOrderDescription();
     const editable = ["comprador", "administrador"].includes(role) && order.identificado && !order.pedidoPai;
     $("editOrderLink").classList.toggle("hidden", !editable);
     if (editable) $("editOrderLink").href = `criar.html?id=${encodeURIComponent(order.id)}`;
@@ -168,6 +215,7 @@
     $("statusDocumentType").value = order.tipo_documento;
     $("statusDocumentNumber").value = order.AF;
     updateStatusFields();
+    renderOrderItems();
     if (role === "fornecedor") {
       $("deliverySection").classList.toggle("hidden", order.status !== "em aberto");
       const items = $("deliveryItems");
@@ -624,10 +672,9 @@
     list.replaceChildren();
     const cancellations = order.cancelamentos || [];
     if (!cancellations.length) {
-      const empty = document.createElement("p");
-      empty.className = "muted";
-      empty.textContent = "Nenhuma solicitação de cancelamento.";
-      list.appendChild(empty);
+      const item = document.createElement("li");
+      item.textContent = "Nenhuma solicitação de cancelamento.";
+      list.appendChild(item);
       return;
     }
     cancellations.forEach((cancellation) => {
@@ -769,7 +816,11 @@
       }));
     }
     const isGroup = Boolean(order.pedidoPai);
-    configureDetailTabs(isExemption);
+    const canChangeStatus = !isExemption && !isGroup && ["comprador", "administrador"].includes(role);
+    configureDetailTabs(!isGroup);
+    $("regularOrderItemsLayout").classList.toggle("hidden", isExemption);
+    $("regularOrderItemsLayout").classList.toggle("with-status", canChangeStatus);
+    $("regularOrderItemsSection").classList.toggle("hidden", role === "fornecedor" && order.status === "em aberto");
     $("exemptionSection").classList.toggle("hidden", !isExemption);
     $("statusSection").classList.toggle("hidden", isExemption || isGroup || !["comprador", "administrador"].includes(role));
     $("cancellationSection").classList.toggle("hidden", isExemption || isGroup);

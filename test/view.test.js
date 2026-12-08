@@ -321,7 +321,7 @@ test("pedidos finalizados destacam o cartão em verde e exibem a data de finaliz
   assert.doesNotMatch(supplier.get("ordersList").innerHTML, /Prazo de entrega:|Em aberto/);
 });
 
-test("consulta omite dispensas aprovadas da lista e das estatísticas", async () => {
+test("consulta mantém dispensas aprovadas acessíveis para formalização", async () => {
   const approved = { ...order, id: "DISP-APROVADA", origem: "dispensa", status: "aprovado" };
   const pending = { ...order, id: "DISP-PENDENTE", origem: "dispensa", status: "pendente" };
   const formalized = { ...order, id: "DISP-FORMALIZADA", origem: "dispensa", status: "formalizado" };
@@ -330,11 +330,15 @@ test("consulta omite dispensas aprovadas da lista e das estatísticas", async ()
   const elements = await setup({ orders: [approved, pending, formalized, rejected, regular] });
   const html = elements.get("ordersList").innerHTML;
 
-  assert.doesNotMatch(html, /DISP-APROVADA/);
+  assert.match(html, /DISP-APROVADA/);
+  assert.match(html, /href="pedido\.html\?id=DISP-APROVADA">Detalhes<\/a>/);
   assert.doesNotMatch(html, /DISP-FORMALIZADA|DISP-INDEFERIDA/);
   assert.match(html, /DISP-PENDENTE/);
   assert.match(html, /PED-REGULAR/);
-  assert.equal(elements.get("totalOrders").textContent, 2);
+  assert.equal(elements.get("totalOrders").textContent, 3);
+
+  const supplierView = await setup({ role: "fornecedor", orders: [approved] });
+  assert.doesNotMatch(supplierView.get("ordersList").innerHTML, /DISP-APROVADA/);
 });
 
 test("filtro atrasado mostra somente pedidos em aberto vencidos e mantém o contorno vermelho", async () => {

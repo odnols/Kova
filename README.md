@@ -47,6 +47,8 @@ Na consulta de pedidos, a pílula da AF/OS identificada abre seus detalhes, que 
 
 Na atualização das quantidades entregues, fornecedores também podem consultar lote, item e descrição completa pelo ícone **(i)**.
 
+Nos detalhes da AF/OS, a guia **Itens** lista todos os itens e o status; **Local de entrega e anexos** reúne o endereço e os arquivos do pedido.
+
 As informações de item exibem a descrição completa e, quando cadastrada, a unidade de medida em destaque abaixo. Itens antigos sem esses dados mantêm a descrição disponível no pedido.
 
 A guia **Entregas** agrupa pedidos por local de entrega, exceto pendentes, indeferidos e pedidos-pai. Solicitadores veem os pedidos de seus departamentos, fornecedores os de seu fornecedor e compradores todos; pedidos sem local cadastrado aparecem em **Endereço não informado**. Os cartões têm rolagem horizontal e mostram até três itens com lote, número e quantidade, além de um link para os detalhes. Cada AF mostra seu valor em aberto, e o total do endereço soma os valores em aberto das AFs exibidas, sem incluir OS. Em cada endereço, **Ver AFs em aberto** mostra somente as AFs em aberto, sem itens, e a soma de seus valores em aberto; **Voltar aos cartões** restaura a visualização normal. Compradores podem editar AF/OS elegíveis pelos detalhes. Publique a API atualizada antes do site.
@@ -112,6 +114,8 @@ Em **Exibição**, o modo **Editável** separa os itens por fornecedor e permite
 No modo **Editável**, ao deslocar horizontalmente uma tabela, as demais acompanham até o limite de rolagem de cada uma.
 
 O comprador aprova ou indefere a dispensa; uma solicitação indeferida não pode ser reenviada. Após a aprovação, adicione os fornecedores cadastrados e arraste os itens para eles; pelo teclado, selecione o item com Enter e pressione Enter no fornecedor. Itens que não gerarão documento podem ser marcados como fracassados e não podem ser arrastados. Informe os preços finais e os números das AFs/OSs. Use **Salvar rascunho** para continuar a distribuição depois; alterações não salvas não são preservadas. Ao encerrar, todos os itens ainda pendentes devem estar distribuídos ou marcados como fracassados. Cada fornecedor recebe uma AF para seus materiais e patrimônio e uma OS para seus serviços, quando houver; também é possível encerrar uma dispensa com todos os itens fracassados. A geração é feita em conjunto, e os itens fracassados tornam-se definitivos. Cada AF/OS gerada possui link público próprio, exibido nos detalhes. Os itens e o fornecedor dessas AF/OS não podem ser alterados pela edição geral. Publique a API e o site atualizados em conjunto.
+
+Dispensas aprovadas permanecem na lista de pedidos para que o comprador possa continuar a formalização.
 
 Cadastros recém-criados ficam disponíveis nas pesquisas da própria página sem recarregá-la. Ao voltar para uma aba aberta de cadastros, criação de pedido ou formalização de dispensa, as opções são atualizadas preservando os dados preenchidos.
 

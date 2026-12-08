@@ -147,7 +147,7 @@
             return `<tr>
               <td><span class="tender-item-value">${escapeHtml([...row.lots].join(" / "))}</span></td>
               <td><span class="tender-item-value">${escapeHtml([...row.numbers].join(" / "))}</span></td>
-              <td><div class="requested-item-summary"><span class="tender-item-value table-item-description"><span>${escapeHtml(row.description)}</span></span><button type="button" class="item-info" data-description="${escapeHtml(row.fullDescription)}" data-unit="${escapeHtml(row.unit)}" aria-label="Descrição completa de ${escapeHtml(row.description)}" aria-describedby="tableDescription">i</button></div>${row.unit ? `<span class="requested-item-unit">${escapeHtml(row.unit)}</span>` : ""}</td>
+              <td><div class="requested-item-summary"><span class="tender-item-value table-item-description"><span>${escapeHtml(row.description)}</span></span><button type="button" class="item-info" data-description="${escapeHtml(row.fullDescription)}" data-unit="${escapeHtml(row.unit)}" aria-label="Descrição completa de ${escapeHtml(row.description)}" aria-describedby="tableDescription">i</button></div></td>
               <td><span class="tender-item-value">${escapeHtml(formatQuantity(row.total))}</span></td>
               <td><span class="tender-item-value">${price}</span></td>
               ${departments.map(([id]) => `<td${departmentClass(id)}><div class="table-department-quantities">${row.quantities.has(id)

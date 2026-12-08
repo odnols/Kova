@@ -51,34 +51,45 @@
     <p id="detailsStatus" class="muted small" role="status"></p>
     <div id="detailsContent" class="hidden">
       <button id="followOrder" class="btn btn-secondary btn-small" type="button" disabled>Acompanhamento</button>
-      <div id="exemptionTabs" class="tender-settings-tabs exemption-tabs hidden" role="tablist" aria-label="Detalhes da dispensa">
-        <button id="exemptionItemsTab" class="btn btn-secondary" type="button" role="tab" aria-controls="orderItemsPane" aria-selected="true">Itens</button>
-        <button id="exemptionInfoTab" class="btn btn-secondary" type="button" role="tab" aria-controls="orderInfoPane" aria-selected="false" tabindex="-1">Endereço e anexos</button>
+      <div id="detailTabs" class="tender-settings-tabs detail-tabs hidden" role="tablist" aria-label="Detalhes do pedido">
+        <button id="detailItemsTab" class="btn btn-secondary" type="button" role="tab" aria-controls="orderItemsPane" aria-selected="true">Itens</button>
+        <button id="detailInfoTab" class="btn btn-secondary" type="button" role="tab" aria-controls="orderInfoPane" aria-selected="false" tabindex="-1">Local de entrega e anexos</button>
       </div>
       <div id="detailLayout" class="detail-layout">
         <div id="orderItemsPane" class="detail-left">
-          <section id="statusSection" class="panel hidden">
-            <h2>Status do pedido</h2>
-            <form id="statusForm">
-              <div class="field"><label for="orderStatus">Status</label><select id="orderStatus">
-                  <option value="pendente" disabled>Pendente</option>
-                  <option value="em aberto">Em aberto</option>
-                  <option value="concluido">Concluído</option>
-                  <option value="indeferido">Indeferido</option>
-                </select></div>
-              <div id="statusDocumentFields" class="hidden">
-                <div class="field"><label for="statusDocumentType">Tipo de documento</label><select id="statusDocumentType">
-                    <option value="">Selecione AF ou OS</option>
-                    <option value="AF">AF - materiais</option>
-                    <option value="OS">OS - serviços</option>
-                  </select></div>
-                <div class="field"><label for="statusDocumentNumber">Número da AF/OS</label><input id="statusDocumentNumber"
-                    type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80"><span class="field-hint">Somente
-                    dígitos; o ano é o da data do pedido.</span></div>
+          <div id="regularOrderItemsLayout" class="regular-order-items-layout hidden">
+            <section id="regularOrderItemsSection" class="panel">
+              <h2>Itens da AF/OS</h2>
+              <div class="table-scroll">
+                <table class="items-table supplier-items order-detail-items">
+                  <thead><tr><th>Lote</th><th>Item</th><th>Descrição</th><th>Unidade</th><th>Qtd. pedida</th><th>Qtd. entregue</th><th>Preço unitário</th><th>Total</th></tr></thead>
+                  <tbody id="orderItems"></tbody>
+                </table>
               </div>
-              <div class="dialog-actions"><button class="btn btn-primary" type="submit">Atualizar status</button></div>
-            </form>
-          </section>
+            </section>
+            <section id="statusSection" class="panel hidden">
+              <h2>Status do pedido</h2>
+              <form id="statusForm">
+                <div class="field"><label for="orderStatus">Status</label><select id="orderStatus">
+                    <option value="pendente" disabled>Pendente</option>
+                    <option value="em aberto">Em aberto</option>
+                    <option value="concluido">Concluído</option>
+                    <option value="indeferido">Indeferido</option>
+                  </select></div>
+                <div id="statusDocumentFields" class="hidden">
+                  <div class="field"><label for="statusDocumentType">Tipo de documento</label><select id="statusDocumentType">
+                      <option value="">Selecione AF ou OS</option>
+                      <option value="AF">AF - materiais</option>
+                      <option value="OS">OS - serviços</option>
+                    </select></div>
+                  <div class="field"><label for="statusDocumentNumber">Número da AF/OS</label><input id="statusDocumentNumber"
+                      type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80"><span class="field-hint">Somente
+                      dígitos; o ano é o da data do pedido.</span></div>
+                </div>
+                <div class="dialog-actions"><button class="btn btn-primary" type="submit">Atualizar status</button></div>
+              </form>
+            </section>
+          </div>
           <section id="deliverySection" class="panel hidden">
             <h2>Quantidades entregues</h2>
             <p class="muted small">Informe o total já entregue em cada item. As alterações ficam registradas nos comentários.</p>
