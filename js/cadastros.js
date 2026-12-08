@@ -97,6 +97,10 @@
     if (count === 0) {
       $("bulkEditToolbar").hidden = true;
       selectedItems.clear();
+      $("bulkTypeSelector").value = "";
+      $("bulkNatureSelector").value = "";
+      $("bulkUnitSelector").value = "";
+      $("bulkEditApplyBtn").disabled = true;
     } else {
       $("bulkEditToolbar").hidden = false;
       $("bulkEditCount").textContent = `${count} selecionado${count !== 1 ? "s" : ""}`;
@@ -137,30 +141,70 @@
   });
   
   $("bulkTypeSelector").addEventListener("change", (e) => {
-    if (e.target.value && selectedItems.size > 0) {
-      $("bulkEditApplyBtn").disabled = false;
-    }
+    updateBulkEditApplyButton();
   });
+  
+  $("bulkNatureSelector").addEventListener("change", (e) => {
+    updateBulkEditApplyButton();
+  });
+  
+  $("bulkUnitSelector").addEventListener("change", (e) => {
+    updateBulkEditApplyButton();
+  });
+  
+  const updateBulkEditApplyButton = () => {
+    const hasType = $("bulkTypeSelector").value;
+    const hasNature = $("bulkNatureSelector").value;
+    const hasUnit = $("bulkUnitSelector").value;
+    if ((hasType || hasNature || hasUnit) && selectedItems.size > 0) {
+      $("bulkEditApplyBtn").disabled = false;
+    } else {
+      $("bulkEditApplyBtn").disabled = true;
+    }
+  };
   
   $("bulkEditApplyBtn").addEventListener("click", async () => {
     const newType = $("bulkTypeSelector").value;
-    if (!newType || selectedItems.size === 0) return;
-    if (!confirm(`Alterar tipo de ${selectedItems.size} item${selectedItems.size !== 1 ? "ns" : ""} para "${newType}"?`)) return;
+    const newNature = $("bulkNatureSelector").value;
+    const newUnit = $("bulkUnitSelector").value;
+    
+    if ((!newType && !newNature && !newUnit) || selectedItems.size === 0) return;
+    
+    const changes = [];
+    if (newType) changes.push(`tipo para "${newType}"`);
+    if (newNature) {
+      const nature = natures.find(n => n.id === newNature);
+      changes.push(`natureza para "${nature?.name}"`);
+    }
+    if (newUnit) {
+      const unit = units.find(u => u.id === newUnit);
+      changes.push(`unidade para "${unit?.name}"`);
+    }
+    
+    if (!confirm(`Alterar ${changes.join(", ")} de ${selectedItems.size} item${selectedItems.size !== 1 ? "ns" : ""}?`)) return;
     
     $("bulkEditApplyBtn").disabled = true;
     $("catalogError").textContent = "";
+    
     try {
+      const updateData = {};
+      if (newType) updateData.itemType = newType;
+      if (newNature) updateData.natureId = newNature;
+      if (newUnit) updateData.unitId = newUnit;
+      
       await Promise.all(Array.from(selectedItems).map((itemId) =>
         request(`/api/catalog-items/${encodeURIComponent(itemId)}`, {
           auth: true,
           method: "PATCH",
-          body: JSON.stringify({ itemType: newType })
+          body: JSON.stringify(updateData)
         })
       ));
       selectedItems.clear();
       $("bulkTypeSelector").value = "";
+      $("bulkNatureSelector").value = "";
+      $("bulkUnitSelector").value = "";
       await load();
-      $("itemStatus").textContent = "Tipo alterado com sucesso.";
+      $("itemStatus").textContent = "Itens alterados com sucesso.";
     } catch (error) {
       showError(error);
       $("bulkEditApplyBtn").disabled = false;
@@ -170,6 +214,8 @@
   $("bulkEditCancelBtn").addEventListener("click", () => {
     selectedItems.clear();
     $("bulkTypeSelector").value = "";
+    $("bulkNatureSelector").value = "";
+    $("bulkUnitSelector").value = "";
     updateBulkEditUI();
     render();
   });
@@ -690,6 +736,10 @@
     const selectedNature = $("itemNature").value;
     $("itemNature").replaceChildren(option("", "Sem natureza"), ...natures.map((nature) => option(nature.id, window.OrderData.natureLabel(nature))));
     $("itemNature").value = selectedNature;
+    
+    // Atualizar selects de edição em massa
+    $("bulkNatureSelector").replaceChildren(option("", "Mudar natureza para..."), ...natures.map((nature) => option(nature.id, window.OrderData.natureLabel(nature))));
+    $("bulkUnitSelector").replaceChildren(option("", "Mudar unidade para..."), ...units.map((unit) => option(unit.id, unit.name)));
 
     const renderList = (element, items, renderFn) => {
       element.replaceChildren();
