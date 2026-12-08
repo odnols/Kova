@@ -132,7 +132,7 @@ Na criação e edição, o seletor mostra o nome salvo do local. Nos detalhes da
 - Sem login: consulta apenas os pedidos liberados associados ao código informado na URL; sem código, a página sugere entrar no sistema. Mensagens e notas fiscais não são disponibilizadas.
 - Solicitador: cria pedidos e envia mensagens. A tela de criação exige uma sessão válida de solicitador ou comprador.
 - Comprador: cria e edita pedidos, altera status e envia mensagens.
-- Na edição, compradores e administradores podem excluir permanentemente pedidos comuns pendentes sem entregas, notas fiscais ou histórico de cancelamento. Os comentários são apagados e o saldo reservado volta à licitação. Dispensas e suas AF/OS não podem ser excluídas por essa operação. Publique a API atualizada junto com o site.
+- Na edição, compradores e administradores podem excluir permanentemente pedidos comuns pendentes ou em aberto sem entregas, notas fiscais ou histórico de cancelamento. Os comentários são apagados e o saldo reservado volta à licitação. Dispensas e suas AF/OS não podem ser excluídas por essa operação. Publique a API atualizada junto com o site.
 - Administrador: possui as mesmas permissões de comprador e é criado pelo comando administrativo da API.
 - Fornecedor: acessa apenas os pedidos liberados vinculados ao código de sua conta, altera prazos, envia mensagens e anexa notas fiscais PDF ou XML de até 5 MB, informando o número da nota. Pedidos concluídos continuam disponíveis.
 

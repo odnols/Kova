@@ -1135,11 +1135,12 @@ test("erro de exclusão permanece na edição e permite tentar novamente", async
   assert.equal(window.location.href, "");
 });
 
-test("exclusão fica oculta para pedido não pendente e para dispensa ou pedido vinculado", async () => {
+test("exclusão fica disponível para pedidos em aberto e oculta para concluídos ou dispensas", async () => {
   const base = { id: "PED-000001", versao: 1, status: "pendente", data: "2026-12-04", data_entrega: "2026-12-15",
     descricao: "Pedido", fornecedor: "Loja", codigo_fornecedor: "a".repeat(16), comentarios: [], itens: [] };
-  for (const changes of [{ status: "em aberto" }, { status: "concluido" },
-    { origem: "dispensa" }, { dispensaId: "PED-000002" }]) {
+  const open = await setup({ ...base, status: "em aberto" });
+  assert.equal(open.elements.get("deleteOrder").hidden, false);
+  for (const changes of [{ status: "concluido" }, { origem: "dispensa" }, { dispensaId: "PED-000002" }]) {
     const { elements } = await setup({ ...base, ...changes });
     assert.equal(elements.get("deleteOrder").hidden, true);
   }
