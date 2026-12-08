@@ -132,7 +132,23 @@
           <p id="itemStatus" class="muted" role="status"></p>
         </div>
         <div id="itemListPanel" class="panel registration-panel" hidden>
-          <h2>Itens cadastrados</h2>
+          <div class="items-list-header">
+            <h2>Itens cadastrados</h2>
+            <div class="items-controls">
+              <button id="toggleMissingDataFilter" class="btn btn-secondary btn-small" type="button" title="Filtrar itens com dados incompletos">📋 Dados faltando</button>
+              <div id="bulkEditToolbar" class="bulk-edit-toolbar" hidden>
+                <span id="bulkEditCount">0 selecionados</span>
+                <select id="bulkTypeSelector" class="bulk-edit-select">
+                  <option value="">Mudar tipo para...</option>
+                  <option value="material">Material</option>
+                  <option value="servico">Serviço</option>
+                  <option value="patrimonio">Patrimônio</option>
+                </select>
+                <button id="bulkEditApplyBtn" class="btn btn-primary btn-small" type="button">Aplicar</button>
+                <button id="bulkEditCancelBtn" class="btn btn-secondary btn-small" type="button">Cancelar</button>
+              </div>
+            </div>
+          </div>
           <div id="itemList"></div>
         </div>
       </section>

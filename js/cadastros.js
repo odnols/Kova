@@ -16,6 +16,8 @@
   let locationSaving = false;
   let loadSequence = 0;
   let activeTab = "tenders";
+  let selectedItems = new Set();
+  let showMissingDataOnly = false;
   const tenderAllocationSyncers = new WeakMap();
   const formChanges = {
     tender: window.FormChanges($("tenderForm"), () => ({
@@ -54,6 +56,9 @@
     }
   };
   const recent = (entries) => entries.slice(0, 10);
+  const hasIncompleteData = (item) => {
+    return !item.name || !item.itemType || !item.unitId || !item.unit;
+  };
   const localDate = () => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -77,11 +82,29 @@
     activeTab = name;
     $("searchCatalog").value = "";
     $("catalogSearchResults").hidden = true;
+    selectedItems.clear();
+    updateBulkEditUI();
     document.querySelectorAll("[data-tab]").forEach((button) => {
       button.setAttribute("aria-current", button.dataset.tab === name ? "page" : "false");
       $(`tab-${button.dataset.tab}`).hidden = button.dataset.tab !== name;
     });
   };
+  
+  const updateBulkEditUI = () => {
+    if (!$("bulkEditToolbar")) return;
+    const count = selectedItems.size;
+    if (count === 0) {
+      $("bulkEditToolbar").hidden = true;
+      selectedItems.clear();
+    } else {
+      $("bulkEditToolbar").hidden = false;
+      $("bulkEditCount").textContent = `${count} selecionado${count !== 1 ? "s" : ""}`;
+    }
+    document.querySelectorAll(".item-checkbox").forEach((cb) => {
+      cb.checked = selectedItems.has(cb.dataset.itemId);
+    });
+  };
+  
   document.querySelectorAll("[data-tab]").forEach((button) => button.addEventListener("click", () => showTab(button.dataset.tab)));
   const tenderPanes = [
     { name: "general", tab: "tenderGeneralTab", pane: "tenderGeneralPane" },
@@ -105,6 +128,50 @@
   else showTab("tenders");
 
   $("searchCatalog").addEventListener("input", () => updateSearch());
+  
+  $("toggleMissingDataFilter").addEventListener("click", () => {
+    showMissingDataOnly = !showMissingDataOnly;
+    $("toggleMissingDataFilter").classList.toggle("active", showMissingDataOnly);
+    render();
+  });
+  
+  $("bulkTypeSelector").addEventListener("change", (e) => {
+    if (e.target.value && selectedItems.size > 0) {
+      $("bulkEditApplyBtn").disabled = false;
+    }
+  });
+  
+  $("bulkEditApplyBtn").addEventListener("click", async () => {
+    const newType = $("bulkTypeSelector").value;
+    if (!newType || selectedItems.size === 0) return;
+    if (!confirm(`Alterar tipo de ${selectedItems.size} item${selectedItems.size !== 1 ? "ns" : ""} para "${newType}"?`)) return;
+    
+    $("bulkEditApplyBtn").disabled = true;
+    $("catalogError").textContent = "";
+    try {
+      await Promise.all(Array.from(selectedItems).map((itemId) =>
+        request(`/api/catalog-items/${encodeURIComponent(itemId)}`, {
+          auth: true,
+          method: "PATCH",
+          body: JSON.stringify({ itemType: newType })
+        })
+      ));
+      selectedItems.clear();
+      $("bulkTypeSelector").value = "";
+      await load();
+      $("itemStatus").textContent = "Tipo alterado com sucesso.";
+    } catch (error) {
+      showError(error);
+      $("bulkEditApplyBtn").disabled = false;
+    }
+  });
+  
+  $("bulkEditCancelBtn").addEventListener("click", () => {
+    selectedItems.clear();
+    $("bulkTypeSelector").value = "";
+    updateBulkEditUI();
+    render();
+  });
 
   const initializeMap = () => {
     if (map) return;
@@ -700,10 +767,35 @@
       return label;
     });
 
-    renderList($("itemList"), items, (item, row, index) => {
+    renderList($("itemList"), items.filter(item => !showMissingDataOnly || hasIncompleteData(item)), (item, row, index) => {
       row.className += " catalog-item-row";
+      row.dataset.itemId = item.id;
+      
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.className = "item-checkbox";
+      checkbox.dataset.itemId = item.id;
+      checkbox.checked = selectedItems.has(item.id);
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) selectedItems.add(item.id);
+        else selectedItems.delete(item.id);
+        updateBulkEditUI();
+      });
+      row.appendChild(checkbox);
+      
       const actions = document.createElement("div");
       actions.className = "registration-actions";
+      
+      const isIncomplete = hasIncompleteData(item);
+      if (isIncomplete) {
+        const warningIcon = document.createElement("span");
+        warningIcon.className = "incomplete-data-warning";
+        warningIcon.title = "Este item possui dados incompletos";
+        warningIcon.setAttribute("aria-label", "Aviso: dados incompletos");
+        warningIcon.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>';
+        actions.appendChild(warningIcon);
+      }
+      
       const edit = document.createElement("button");
       edit.type = "button";
       edit.className = "btn btn-secondary btn-small";
