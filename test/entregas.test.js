@@ -74,6 +74,7 @@ test("agrupa por endereço, mostra até três itens e destaca prazos", async () 
   assert.match(html, /aria-label="Lote L&lt;1"[^>]*>L&lt;1<\/span><span[^>]*aria-label="Item 2"[^>]*>2<\/span>/);
   assert.match(html, /class="tender-item-value delivery-item-quantity">Qtd\.: 2/);
   assert.match(html, /data-unit="Caixa &quot;grande&quot;"/);
+  assert.match(html, /<div class="table-scroll"><table class="items-table consolidated-table">/);
   assert.doesNotMatch(html, /Caderno|PED-3|PED-4|PED-5|PED-6|PED-9|PED-10/);
 });
 

@@ -933,6 +933,12 @@ body {
   margin: 12px 0;
 }
 
+.delivery-location .table-scroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .delivery-location .items-table th {
   text-align: center;
 }
@@ -4350,17 +4356,25 @@ input {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
   gap: 16px;
   margin-bottom: 16px;
 }
 
 .items-list-header h2 {
   margin: 0;
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .items-controls {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
   gap: 12px;
   align-items: center;
 }
@@ -4377,6 +4391,9 @@ input {
 
 .bulk-edit-toolbar {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
   gap: 12px;
   align-items: center;
   padding: 12px;
@@ -4400,6 +4417,9 @@ input {
 }
 
 .bulk-edit-select {
+  flex: 1 1 140px;
+  min-width: 0;
+  max-width: 100%;
   padding: 6px 8px;
   border: 1px solid #d7e1e7;
   border-radius: 4px;

@@ -191,7 +191,7 @@
       if (newType) updateData.itemType = newType;
       if (newNature) updateData.natureId = newNature;
       if (newUnit) updateData.unitId = newUnit;
-      
+
       await Promise.all(Array.from(selectedItems).map((itemId) =>
         request(`/api/catalog-items/${encodeURIComponent(itemId)}`, {
           auth: true,

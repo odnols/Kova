@@ -35,9 +35,9 @@
         <p class="muted small">${escapeHtml(order.fornecedor || "Fornecedor não informado")}</p>
       </div><span class="status-pill${order.status === "concluido" ? " concluido" : ""}">${escapeHtml(order.status === "concluido" ? "Finalizado" : order.status === "em aberto" ? "Em aberto" : order.status)}</span></div>
       <div class="supplier-order-meta"><span class="deadline-pill${deadlineClass}">Prazo de entrega: <strong>${escapeHtml(date)}</strong></span></div>
-      <table class="items-table consolidated-table"><thead><tr><th scope="col">Lote</th><th scope="col">Item</th><th scope="col">Descrição</th><th scope="col">Quantidade</th></tr></thead><tbody>${order.itens.map((item) =>
+      <div class="table-scroll"><table class="items-table consolidated-table"><thead><tr><th scope="col">Lote</th><th scope="col">Item</th><th scope="col">Descrição</th><th scope="col">Quantidade</th></tr></thead><tbody>${order.itens.map((item) =>
         `<tr><td><span class="tender-item-value">${escapeHtml(formatItemIndex(item.lot ?? item.lote))}</span></td><td><span class="tender-item-value">${escapeHtml(formatItemIndex(item.number ?? item.numero))}</span></td><td><div class="requested-item-summary"><span class="tender-item-value table-item-description"><span>${escapeHtml(shortItemDescription(item.descricao))}</span></span><button type="button" class="item-info" data-description="${escapeHtml(item.fullDescription || item.descricao)}" data-unit="${escapeHtml(item.unidade || "")}" aria-label="Descrição completa de ${escapeHtml(item.descricao)}" aria-describedby="deliveryDescription">i</button></div></td><td><span class="tender-item-value">${escapeHtml(item.quantidade)}</span></td></tr>`
-      ).join("")}</tbody></table>
+      ).join("")}</tbody></table></div>
       <div class="supplier-card-bottom"><div class="supplier-card-totals"><span>${isAF(order) ? "Em aberto" : "Total"} <strong>${escapeHtml(money(isAF(order) ? order.valor_aberto : order.total))}</strong></span>${order.itens.length > 3 ? `<span>${order.itens.length} itens</span>` : ""}</div></div>
     </article>`;
   };

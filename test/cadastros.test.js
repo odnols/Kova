@@ -688,6 +688,53 @@ test("tipo do item é carregado na edição e obrigatório para itens antigos", 
   assert.equal(JSON.parse(calls.find((call) => call.options.method === "PATCH").options.body).itemType, "servico");
 });
 
+test("edição em lote permite alterar só o tipo enviando apenas o campo selecionado", async () => {
+  const { elements, calls } = await setup("", null, { data: {
+    "/api/catalog-items": [
+      { id: "i1", name: "Mesa", itemType: "material", natureId: "n1", unitId: "u1" },
+      { id: "i2", name: "Cadeira", itemType: "material", natureId: "n2", unitId: "u2" }
+    ]
+  } });
+  for (const row of elements.get("itemList").children) {
+    const checkbox = row.children[1];
+    checkbox.checked = true;
+    checkbox.listeners.change();
+  }
+  elements.get("bulkTypeSelector").value = "servico";
+  elements.get("bulkTypeSelector").listeners.change();
+  assert.equal(elements.get("bulkEditApplyBtn").disabled, false);
+  await elements.get("bulkEditApplyBtn").listeners.click();
+  const updates = calls.filter((call) => call.url.startsWith("/api/catalog-items/") && call.options.method === "PATCH");
+  assert.deepEqual(updates.map((update) => [update.url, JSON.parse(update.options.body)]), [
+    ["/api/catalog-items/i1", { itemType: "servico" }],
+    ["/api/catalog-items/i2", { itemType: "servico" }]
+  ]);
+});
+
+test("edição em lote permite alterar vários campos sem incluir campos não selecionados", async () => {
+  const { elements, calls } = await setup("", null, { data: {
+    "/api/item-natures": [{ id: "n1", name: "Consumo" }, { id: "n2", name: "Patrimônio" }],
+    "/api/catalog-items": [
+      { id: "i1", name: "Mesa", itemType: "material", natureId: "n1", unitId: "u1" },
+      { id: "i2", name: "Cadeira", itemType: "material", natureId: "n1", unitId: "u1" }
+    ]
+  } });
+  for (const row of elements.get("itemList").children) {
+    const checkbox = row.children[1];
+    checkbox.checked = true;
+    checkbox.listeners.change();
+  }
+  elements.get("bulkTypeSelector").value = "patrimonio";
+  elements.get("bulkNatureSelector").value = "n2";
+  elements.get("bulkTypeSelector").listeners.change();
+  await elements.get("bulkEditApplyBtn").listeners.click();
+  const updates = calls.filter((call) => call.url.startsWith("/api/catalog-items/") && call.options.method === "PATCH");
+  assert.deepEqual(updates.map((update) => [update.url, JSON.parse(update.options.body)]), [
+    ["/api/catalog-items/i1", { itemType: "patrimonio", natureId: "n2" }],
+    ["/api/catalog-items/i2", { itemType: "patrimonio", natureId: "n2" }]
+  ]);
+});
+
 test("cadastro de item informa quando a API não confirma o tipo", async () => {
   const { elements } = await setup("", null, {
     request: (url, options) => options.method === "POST" && url === "/api/catalog-items"
