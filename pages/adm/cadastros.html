@@ -19,10 +19,10 @@
 
 <body data-page="cadastros">
   <header class="topbar">
-    <a class="brand" href="../../index.html" aria-label="Kovarex - Início"><span class="brand-mark" aria-hidden="true">K</span></a>
+    <div class="brand-group"><a class="brand" href="../../index.html" aria-label="Kovarex - Início"><span class="brand-mark" aria-hidden="true">K</span></a><a class="nav-link home-nav-link" href="../../index.html">Início</a></div>
     <nav class="main-nav" aria-label="Navegação principal">
       <a class="nav-link create-link" href="../pedidos/criar.html">Novo pedido</a>
-      <a class="nav-link" href="../pedidos/pedidos.html">Pedidos</a>
+      <a class="nav-link nav-order-link" href="../pedidos/pedidos.html">Pedidos</a>
       <a class="nav-link nav-table-link create-link hidden" href="../pedidos/tabela.html">Tabela</a>
       <a id="authButton" class="nav-link" href="#login">Entrar</a>
     </nav>
@@ -57,7 +57,6 @@
       <section id="tab-tenders">
         <div class="panel">
           <h2>Licitações</h2>
-          <p class="muted">Informe o total de cada item. Por padrão, os departamentos compartilham o saldo da licitação.</p>
           <form id="tenderForm">
             <div class="tender-settings-tabs" role="tablist" aria-label="Configurações do pregão">
               <button id="tenderGeneralTab" class="btn btn-secondary" type="button" role="tab"
@@ -86,6 +85,7 @@
             <section id="tenderItemsPane" class="tender-settings-pane" role="tabpanel"
               aria-labelledby="tenderItemsTab" hidden>
               <div class="tender-item-settings">
+                <p class="muted">Informe o total de cada item. Por padrão, os departamentos compartilham o saldo da licitação.</p>
                 <p class="field-hint">Gerencie os itens do pregão nesta guia.</p>
                 <label class="tender-limit-toggle"><input id="tenderLimitsByDepartment" type="checkbox"> Definir limites por departamento</label>
                 <p class="field-hint">Ao ativar, informe os departamentos e seus limites em cada item com vencedor. Departamentos sem limite não poderão solicitar o item.</p>
@@ -102,6 +102,12 @@
         </div>
         <div id="tenderListPanel" class="panel registration-panel" hidden>
           <h2>Licitações cadastradas</h2>
+          <div class="tender-status-filters" role="group" aria-label="Filtrar licitações por status">
+            <button id="registeredTendersAll" class="pill-btn active" type="button" aria-pressed="true">Todos</button>
+            <button id="registeredTendersSoon" class="pill-btn" type="button" aria-pressed="false">Expirando em breve</button>
+            <button id="registeredTendersClosed" class="pill-btn" type="button" aria-pressed="false">Encerrados</button>
+          </div>
+          <p id="registeredTendersStatus" class="muted" role="status"></p>
           <div id="tenderList"></div>
         </div>
       </section>

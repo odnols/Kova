@@ -15,10 +15,10 @@
 
 <body>
   <header class="topbar">
-    <a class="brand" href="index.html" aria-label="Kovarex - Início"><span class="brand-mark" aria-hidden="true">K</span></a>
+    <div class="brand-group"><a class="brand" href="index.html" aria-label="Kovarex - Início"><span class="brand-mark" aria-hidden="true">K</span></a><a class="nav-link home-nav-link" href="index.html">Início</a></div>
     <nav class="main-nav" aria-label="Navegação principal">
       <a class="nav-link create-link" href="pages/pedidos/criar.html">Novo pedido</a>
-      <a class="nav-link" href="pages/pedidos/pedidos.html">Pedidos</a>
+      <a class="nav-link nav-order-link" href="pages/pedidos/pedidos.html">Pedidos</a>
       <a class="nav-link nav-table-link create-link hidden" href="pages/pedidos/tabela.html">Tabela</a>
       <a id="authButton" class="nav-link" href="#login">Entrar</a>
     </nav>
@@ -38,10 +38,15 @@
         sistema</a>
     </section>
     <section id="homeTenders" class="panel registration-panel" hidden>
-      <h2>Pregões cadastrados</h2>
+      <h2>Licitações cadastradas</h2>
       <div class="field home-tender-search">
-        <label for="homeTenderSearch">Pesquisar pregões</label>
-        <input id="homeTenderSearch" type="search" placeholder="Nome ou número do pregão" autocomplete="off">
+        <label for="homeTenderSearch">Pesquisar licitações</label>
+        <input id="homeTenderSearch" type="search" placeholder="Nome ou número da licitação" autocomplete="off">
+      </div>
+      <div class="tender-status-filters" role="group" aria-label="Filtrar licitações por status">
+        <button id="homeTendersAll" class="pill-btn active" type="button" aria-pressed="true">Todos</button>
+        <button id="homeTendersSoon" class="pill-btn" type="button" aria-pressed="false">Expirando em breve</button>
+        <button id="homeTendersClosed" class="pill-btn" type="button" aria-pressed="false">Encerrados</button>
       </div>
       <p id="homeTendersStatus" class="muted" role="status"></p>
       <div id="homeTendersList" class="home-tenders-grid"></div>
@@ -50,7 +55,7 @@
   <dialog id="tenderItemsDialog" class="dialog tender-items-dialog" aria-labelledby="tenderItemsTitle" data-backdrop-close="closeTenderItems">
     <div class="dialog-head">
       <div>
-        <h2 id="tenderItemsTitle">Itens do pregão</h2>
+        <h2 id="tenderItemsTitle">Itens da licitação</h2>
         <p id="tenderItemsNumber" class="muted small tender-items-number" hidden></p>
       </div>
       <button id="closeTenderItems" type="button" class="icon-btn" aria-label="Fechar">×</button>

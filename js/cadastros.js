@@ -17,6 +17,7 @@
   let locationSaving = false;
   let loadSequence = 0;
   let activeTab = "tenders";
+  let tenderFilter = "all";
   let selectedItems = new Set();
   let showMissingDataOnly = false;
   const tenderAllocationSyncers = new WeakMap();
@@ -64,9 +65,12 @@
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   };
-  const tenderExpirationInfo = (today, expiresOn) => {
+  const tenderExpirationInfo = (today, expiresOn, items) => {
     if (!expiresOn) return { label: "Sem data de expiração informada", tone: "" };
-    if (expiresOn <= today) return { label: "Expirado", tone: "expired" };
+    if (expiresOn <= today) {
+      const label = !items.length ? "Sem itens cadastrados" : items.every((item) => !item.supplierId) ? "Fracassado" : "Expirado";
+      return { label, tone: "expired" };
+    }
     const start = new Date(`${today}T00:00:00Z`);
     const end = new Date(`${expiresOn}T00:00:00Z`);
     const days = Math.round((end - start) / 86400000);
@@ -664,6 +668,79 @@
   $("closeSupplierRepresentatives").addEventListener("click", () => $("supplierRepresentativesDialog").close());
   $("supplierRepresentativesDialog").addEventListener("close", () => { representativesSequence++; });
 
+  const renderTenderList = () => {
+    $("tenderList").replaceChildren();
+    const today = localDate();
+    const filtered = tenders.filter((tender) => {
+      const tone = tenderExpirationInfo(today, tender.expiresOn, tender.items).tone;
+      return tenderFilter === "closed" ? tone === "expired" :
+        tenderFilter === "soon" ? tone === "warning" || tone === "overdue" : tone !== "expired";
+    });
+    $("registeredTendersStatus").textContent = filtered.length ? "" : "Nenhuma licitação encontrada neste filtro.";
+    recent(filtered).forEach((tender) => {
+      const row = document.createElement("div");
+      row.className = "registration-row tender-registration-row";
+      const content = document.createElement("div");
+      content.className = "tender-registration-content";
+      const title = document.createElement("strong");
+      title.textContent = `${tender.name} (${tender.items.length} itens)${tender.incompleta ? " — aguardando limites dos departamentos" : ""}`;
+      const number = document.createElement("span");
+      number.className = "muted small";
+      number.textContent = `Número: ${tender.number || "Não informado"}`;
+      const expirationInfo = tenderExpirationInfo(today, tender.expiresOn, tender.items);
+      const expiration = document.createElement("span");
+      expiration.className = `deadline-pill${expirationInfo.tone ? ` ${expirationInfo.tone}` : ""}`;
+      expiration.textContent = expirationInfo.label;
+      content.append(title, number, expiration);
+      const actions = document.createElement("div");
+      actions.className = "registration-actions tender-registration-actions";
+      const viewOrders = document.createElement("a");
+      viewOrders.href = `../pedidos/pedidos.html?tender=${encodeURIComponent(tender.id)}`;
+      viewOrders.className = "btn btn-secondary btn-small";
+      viewOrders.textContent = "Ver pedidos";
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "btn btn-secondary btn-small";
+      edit.textContent = "Editar";
+      edit.addEventListener("click", () => editTender(tender));
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "btn btn-secondary btn-small btn-danger";
+      remove.textContent = "Excluir";
+      setDeleteAvailability(remove, "tenders", tender.id);
+      remove.addEventListener("click", async () => {
+        if (!confirm(`Excluir a licitação ${tender.name}?`)) return;
+        edit.disabled = remove.disabled = true;
+        $("catalogError").textContent = "";
+        try {
+          await request(`/api/tenders/${encodeURIComponent(tender.id)}`, { method: "DELETE", auth: true });
+          if (editingTender === tender.id) resetTender();
+          await load();
+        } catch (error) {
+          window.alert(error.message);
+          edit.disabled = remove.disabled = false;
+          await load().catch(showError);
+        }
+      });
+      actions.append(viewOrders, edit, remove);
+      row.append(content, actions);
+      $("tenderList").appendChild(row);
+    });
+  };
+  const tenderFilters = [
+    { button: $("registeredTendersAll"), value: "all" },
+    { button: $("registeredTendersSoon"), value: "soon" },
+    { button: $("registeredTendersClosed"), value: "closed" }
+  ];
+  tenderFilters.forEach(({ button, value }) => button.addEventListener("click", () => {
+    tenderFilter = value;
+    tenderFilters.forEach((filter) => {
+      const active = filter.value === tenderFilter;
+      filter.button.classList.toggle("active", active);
+      filter.button.setAttribute("aria-pressed", String(active));
+    });
+    renderTenderList();
+  }));
   const render = () => {
     $("supplierListPanel").hidden = !suppliers.length;
     $("supplierList").replaceChildren();
@@ -942,58 +1019,8 @@
       return `<strong>${location.name}</strong>`;
     });
 
-    $("tenderList").replaceChildren();
     $("tenderStatus").textContent = tenders.length ? "" : "Nenhuma licitação cadastrada.";
-    const today = localDate();
-    recent(tenders).forEach((tender) => {
-      const row = document.createElement("div");
-      row.className = "registration-row tender-registration-row";
-      const content = document.createElement("div");
-      content.className = "tender-registration-content";
-      const title = document.createElement("strong");
-      title.textContent = `${tender.name} (${tender.items.length} itens)${tender.incompleta ? " — aguardando limites dos departamentos" : ""}`;
-      const number = document.createElement("span");
-      number.className = "muted small";
-      number.textContent = `Número: ${tender.number || "Não informado"}`;
-      const expirationInfo = tenderExpirationInfo(today, tender.expiresOn);
-      const expiration = document.createElement("span");
-      expiration.className = `deadline-pill${expirationInfo.tone ? ` ${expirationInfo.tone}` : ""}`;
-      expiration.textContent = expirationInfo.label;
-      content.append(title, number, expiration);
-      const actions = document.createElement("div");
-      actions.className = "registration-actions tender-registration-actions";
-      const viewOrders = document.createElement("a");
-      viewOrders.href = `../pedidos/pedidos.html?tender=${encodeURIComponent(tender.id)}`;
-      viewOrders.className = "btn btn-secondary btn-small";
-      viewOrders.textContent = "Visão geral";
-      const edit = document.createElement("button");
-      edit.type = "button";
-      edit.className = "btn btn-secondary btn-small";
-      edit.textContent = "Editar";
-      edit.addEventListener("click", () => editTender(tender));
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "btn btn-secondary btn-small btn-danger";
-      remove.textContent = "Excluir";
-      setDeleteAvailability(remove, "tenders", tender.id);
-      remove.addEventListener("click", async () => {
-        if (!confirm(`Excluir a licitação ${tender.name}?`)) return;
-        edit.disabled = remove.disabled = true;
-        $("catalogError").textContent = "";
-        try {
-          await request(`/api/tenders/${encodeURIComponent(tender.id)}`, { method: "DELETE", auth: true });
-          if (editingTender === tender.id) resetTender();
-          await load();
-        } catch (error) {
-          window.alert(error.message);
-          edit.disabled = remove.disabled = false;
-          await load().catch(showError);
-        }
-      });
-      actions.append(viewOrders, edit, remove);
-      row.append(content, actions);
-      $("tenderList").appendChild(row);
-    });
+    renderTenderList();
 
     const unreadNotifications = userNotifications.filter((n) => !n.readBy || !n.readBy.includes(sessionStorage.getItem("kova_username")));
     $("userNotificationsList").replaceChildren();
@@ -1050,8 +1077,8 @@
         const code = document.createElement("p");
         code.className = "muted";
         code.textContent = registration.supplierName
-          ? `Fornecedor: ${registration.supplierName} · CPF/CNPJ: ${window.OrderData.formatTaxDocument(registration.supplierCnpj)}`
-          : `Fornecedor não cadastrado · Código: ${registration.supplierCode}`;
+          ? `Fornecedor: ${registration.supplierName} · CPF/CNPJ: ${registration.supplierCnpj ? window.OrderData.formatTaxDocument(registration.supplierCnpj) : "não informado"}`
+          : "Fornecedor não cadastrado.";
         details.appendChild(code);
         if (registration.supplierContact) {
           const contact = document.createElement("p");
@@ -1518,7 +1545,7 @@
       { title: "Locais de entrega", tab: "locations", edit: editLocation, entries: locations.filter((l) => matches(l.name, l.description)).map((l) => [l.name, l.description, l]) },
       { title: "Fornecedores", tab: "suppliers", edit: editSupplier, entries: suppliers.filter((s) => matches(s.name, s.cnpj, window.OrderData.formatTaxDocument(s.cnpj))).map((s) => [s.name, window.OrderData.formatTaxDocument(s.cnpj), s]) },
       { title: "Departamentos", tab: "departments", edit: (department) => window.DepartmentAdmin.edit(department), entries: departments.filter((d) => matches(d.name)).map((d) => [d.name, "", d]) },
-      { title: "Solicitações de cadastro", tab: "users", entries: registrations.filter((r) => matches(r.displayName, r.username, r.supplierCode)).map((r) => [r.displayName, `Usuário: ${r.username}${r.supplierCode ? ` · Código: ${r.supplierCode}` : ""}`, r]) }
+      { title: "Solicitações de cadastro", tab: "users", entries: registrations.filter((r) => matches(r.displayName, r.username, r.supplierCode, r.supplierName, r.supplierCnpj)).map((r) => [r.displayName, `Usuário: ${r.username}${r.supplierCnpj ? ` · CPF/CNPJ: ${window.OrderData.formatTaxDocument(r.supplierCnpj)}` : ""}`, r]) }
     ];
     const results = $("catalogSearchResults");
     results.replaceChildren();

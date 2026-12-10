@@ -61,11 +61,10 @@ test("não repete erros definitivos nem aceita resposta de saúde inválida", as
   await assert.rejects(invalid.waitForApi(), /resposta de inicialização inválida/);
 });
 
-test("edição mostra fornecedor em pedidos de dispensa e licitação", () => {
-  const source = fs.readFileSync(path.join(__dirname, "..", "js", "create.js"), "utf8");
-  assert.match(source, /exemption = order\.origem === "dispensa"/);
-  assert.match(source, /setEditSupplierFields\(exemption \|\| linkedOrder\)/);
-  assert.match(source, /for \(const id of \["supplier", "supplierDocument", "supplierCode"\]/);
+test("edição apresenta CPF/CNPJ somente para leitura sem expor o código interno", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "criar.html"), "utf8");
+  assert.match(html, /<label for="supplierDocument">CPF\/CNPJ<\/label><input\s+id="supplierDocument"[^>]*readonly/);
+  assert.doesNotMatch(html, /id="supplierCode"|id="copySupplierCode"/);
 });
 
 test("barra superior separa ação de sair e marca botões administrativos", () => {

@@ -1,8 +1,9 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const { money, shortItemDescription, formatDate, loadOrders, setStatus, orderLabel, orderIdentifier, formatTaxDocument, supplierKey, bindDescriptionTooltip } = window.OrderData;
+  const { money, shortItemDescription, formatDate, loadOrders, setStatus, orderLabel, orderIdentifier, formatTaxDocument, supplierKey, normalizeTaxDocument, supplierCodeFromDocument, bindDescriptionTooltip } = window.OrderData;
   let orders = [];
+  let sharedOrders = [];
   let currentOrder = null;
   let pendingStatus = null;
   let departments = [];
@@ -13,7 +14,8 @@
   let loadSequence = 0;
   let currentStatusFilter = "";
   let loadedShareCode = "";
-  let shortShareMode = false;
+  let documentSupplierCode = "";
+  let lookupSequence = 0;
   const isShortShareCode = (code) => /^[A-Za-z0-9]{10}$/.test(code);
   const isLegacyCode = (code) => /^(?:[0-9a-f]{16}|[0-9a-f]{32}|[0-9a-f]{64})$/i.test(code);
 
@@ -60,8 +62,6 @@
     const isRequesterOrBuyer = authenticated && ["solicitador", "comprador", "administrador"].includes(role);
     const canFilterStatus = isRequesterOrBuyer || (authenticated && role === "fornecedor");
     $("publicNotice").hidden = authenticated;
-    $("supplierSearchFields").hidden = !isRequesterOrBuyer;
-    $("supplierFilterPanel").hidden = !canFilterStatus;
     const pillButtonsContainer = $("supplierPillButtons");
     pillButtonsContainer.hidden = !canFilterStatus;
     pillButtonsContainer.querySelectorAll(".pill-btn.auth-only").forEach((btn) => {
@@ -88,44 +88,39 @@
   };
   
   const getFilteredOrders = () => {
-    const rawCode = $("supplierCodeSearch").value.trim();
-    const code = isShortShareCode(rawCode) ? rawCode : rawCode.toLowerCase();
-    const supplierName = supplierKey($("supplierNameSearch").value);
-    const query = $("searchInput").value.trim().toLocaleLowerCase("pt-BR");
+    const rawQuery = $("searchInput").value.trim();
+    const query = supplierKey(rawQuery);
+    const normalizedDocument = normalizeTaxDocument(rawQuery);
+    const shareQuery = isLegacyCode(rawQuery) ? rawQuery.toLowerCase() : rawQuery;
     const status = currentStatusFilter;
-    let filtered = orders.filter((order) => {
+    const existingIds = new Set(orders.map((order) => order.id));
+    const combined = [...orders, ...sharedOrders.filter((order) => !existingIds.has(order.id))];
+    const sharedIds = new Set(sharedOrders.map((order) => order.id));
+    let filtered = combined.filter((order) => {
       if (order.origem !== "dispensa") return true;
       return order.status === "pendente" ||
         (order.status === "aprovado" && ["comprador", "administrador"].includes(role));
     });
     if (urlTenderId) filtered = filtered.filter((order) => order.tenderId === urlTenderId);
-    if (supplierName) filtered = filtered.filter((order) => supplierKey(order.fornecedor).includes(supplierName));
-    if (code) {
-      const isHexCode = isLegacyCode(code);
-      const isShareCode = isShortShareCode(code);
-      const isTaxDoc = /^(?:\d{11}|[0-9a-z]{14})$/.test(code);
-      
-      if (!isHexCode && !isShareCode && !isTaxDoc) return { orders: [], code, invalidCode: true };
-      
-      filtered = filtered.filter((order) => {
-        if (isHexCode || isShareCode) {
-          if (code === loadedShareCode) return true;
-          return authenticated
-            ? order.codigo_fornecedor === code || order.codigo_publico === code
-            : (order.codigo_publico || order.codigo_fornecedor) === code;
-        }
-        return String(order.fornecedor || "").toLocaleLowerCase("pt-BR").includes(code);
-      });
-    }
     if (status) filtered = status === "atrasado"
       ? filtered.filter(isOverdue)
       : filtered.filter((order) => order.status === status);
     if (query) {
-      filtered = filtered.filter((order) => window.OrderData.matchesOrderIdentifier(order, query.toUpperCase()) ||
-        [order.id, orderIdentifier(order), orderLabel(order), order.descricao, order.AF]
-          .some((value) => String(value || "").toLocaleLowerCase("pt-BR").includes(query)));
+      filtered = filtered.filter((order) =>
+        (shareQuery === loadedShareCode && sharedIds.has(order.id)) ||
+        (documentSupplierCode && order.codigo_fornecedor === documentSupplierCode) ||
+        window.OrderData.matchesOrderIdentifier(order, rawQuery.toUpperCase()) ||
+        [order.id, orderIdentifier(order), orderLabel(order), order.descricao, order.titulo, order.AF,
+          order.fornecedor, order.codigo_fornecedor, order.codigo_publico, order.cnpj_fornecedor]
+          .some((value) => supplierKey(value).includes(query)) ||
+        (/\d/.test(normalizedDocument) && normalizeTaxDocument(order.cnpj_fornecedor).includes(normalizedDocument)));
     }
-    return { orders: filtered.filter((order) => !order.pedidoPai), code, invalidCode: false };
+    const code = shareQuery === loadedShareCode && sharedOrders.length ? shareQuery
+      : isLegacyCode(rawQuery) && filtered.some((order) =>
+        order.codigo_fornecedor === rawQuery.toLowerCase() || order.codigo_publico === rawQuery.toLowerCase()) ? rawQuery : "";
+    const visible = filtered.filter((order) => !order.pedidoPai);
+    const sameSupplier = new Set(visible.map((order) => order.codigo_fornecedor || order.fornecedor)).size <= 1;
+    return { orders: visible, code: sameSupplier ? code : "", sameSupplier };
   };
   const updateStats = (all) => {
     const filtered = all.filter((order) => !order.pedidoPai);
@@ -147,11 +142,10 @@
           ? `<button class="action-btn status-action" data-action="status" data-status="em aberto" data-id="${escapeHtml(order.id)}" type="button">Liberar pedido</button>` : ""}`
         : ""}
     </div>`;
-  const renderRegularOrders = (filtered, invalidCode) => {
+  const renderRegularOrders = (filtered) => {
     if (!filtered.length) {
-      const message = invalidCode
-        ? "Informe um código do fornecedor."
-        : orders.length ? "Nenhum pedido corresponde aos filtros selecionados." : "Nenhum pedido cadastrado."
+      const message = orders.length || sharedOrders.length
+        ? "Nenhum pedido corresponde aos filtros selecionados." : "Nenhum pedido cadastrado.";
       $("ordersList").innerHTML = `<div class="empty-state"><div class="empty-symbol">⌕</div><strong>${message}</strong></div>`;
       return;
     }
@@ -182,7 +176,7 @@
       </article>`;
     }).join("");
   };
-  const renderSupplierOrders = (filtered, code) => {
+  const renderSupplierOrders = (filtered) => {
     if (!filtered.length) {
       $("ordersList").innerHTML = `<div class="empty-state"><strong>${orders.length ? "Nenhum pedido encontrado para este código e status." : "Nenhum pedido cadastrado."}</strong></div>`;
       return;
@@ -257,52 +251,83 @@
       $("ordersList").innerHTML = '<div class="empty-state"><strong>Código inválido.</strong><p>Verifique o link recebido ou <a href="#login" data-login data-login-next="pedidos.html">entre no sistema</a>.</p></div>';
       return;
     }
+    if (!authenticated && !urlCodeValue) {
+      updateStats([]);
+      $("ordersList").innerHTML = '<div class="empty-state"><strong>Abra um link de compartilhamento ou entre na sua conta para pesquisar pedidos.</strong></div>';
+      return;
+    }
     const result = getFilteredOrders();
     updateStats(result.orders);
-    if (result.code && result.invalidCode) {
-      renderRegularOrders([], true);
-    } else if (result.code) {
-      renderSupplierOrders(result.orders, result.code);
-    } else if (role === "fornecedor" && result.orders.length) {
-      renderSupplierOrders(result.orders, result.orders[0].codigo_fornecedor);
+    if ((!authenticated && urlCodeValue) || result.code) {
+      renderSupplierOrders(result.orders);
+    } else if (role === "fornecedor" && result.orders.length && result.sameSupplier) {
+      renderSupplierOrders(result.orders);
     } else {
-      renderRegularOrders(result.orders, false);
+      renderRegularOrders(result.orders);
     }
   };
   const load = async () => {
     const sequence = ++loadSequence;
-    const rawCode = $("supplierCodeSearch").value.trim();
+    const rawCode = urlCode.trim();
     const isShortCode = isShortShareCode(rawCode);
     const code = isShortCode ? rawCode : rawCode.toLowerCase();
     const isHexCode = isLegacyCode(code);
     const isTaxDoc = /^(?:\d{11}|[0-9a-z]{14})$/.test(code);
-    shortShareMode = isShortCode;
     
     if (!authenticated && code && !isHexCode && !isShortCode && !isTaxDoc) {
       orders = [];
       renderOrders();
       return;
     }
+    if (!authenticated && !code) {
+      renderOrders();
+      return;
+    }
     try {
       const [loaded, depts] = await Promise.all([
-        loadOrders(authenticated && !isShortCode && code.length !== 64 ? "" : code),
+        loadOrders(authenticated ? "" : code),
         authenticated ? window.DepartmentData.load() : Promise.resolve([])
       ]);
       if (sequence !== loadSequence) return;
       orders = loaded;
-      loadedShareCode = isShortCode || (code.length === 64 && isHexCode) ? code : "";
       departments = depts;
       const withoutCode = orders.find((order) => order.fornecedor && !order.codigo_fornecedor);
       if (withoutCode) {
         $("codeMigrationNotice").classList.remove("hidden");
-        $("legacyEditLink").href = `criar.html?id=${encodeURIComponent(withoutCode.id)}`;
       }
       renderOrders();
+      if (authenticated) updateSearchLookup();
     } catch (error) {
       if (sequence !== loadSequence) return;
       orders = [];
       updateStats(orders);
       $("ordersList").innerHTML = `<div class="empty-state"><strong>Não foi possível carregar os pedidos</strong><p>${escapeHtml(error.message)}</p></div>`;
+    }
+  };
+  const updateSearchLookup = async () => {
+    const sequence = ++lookupSequence;
+    const query = $("searchInput").value.trim();
+    const normalized = normalizeTaxDocument(query);
+    const shareCode = authenticated && (isShortShareCode(query) || /^[a-f0-9]{64}$/i.test(query))
+      ? (isShortShareCode(query) ? query : query.toLowerCase()) : "";
+    const taxDocument = /\d/.test(normalized) && /^(?:\d{11}|[A-Z0-9]{14})$/.test(normalized) ? normalized : "";
+    sharedOrders = [];
+    loadedShareCode = "";
+    documentSupplierCode = "";
+    $("searchStatus").textContent = "";
+    renderOrders();
+    if (!shareCode && !taxDocument) return;
+    try {
+      const supplierCode = taxDocument ? await supplierCodeFromDocument(taxDocument) : "";
+      if (sequence !== lookupSequence) return;
+      const shared = shareCode ? await loadOrders(shareCode) : [];
+      if (sequence !== lookupSequence) return;
+      documentSupplierCode = supplierCode;
+      sharedOrders = shared;
+      loadedShareCode = shareCode;
+      renderOrders();
+    } catch (error) {
+      if (sequence === lookupSequence) $("searchStatus").textContent = `Não foi possível concluir a pesquisa: ${error.message}`;
     }
   };
   const downloadOrder = (order) => {
@@ -322,20 +347,10 @@
     toast(`Status de ${orderLabel(updated)} alterado para “${statusName(updated.status)}”.`);
   };
 
-  $("supplierCodeSearch").value = urlCode;
-  $("supplierCodeSearch").readOnly = !authenticated;
+  $("searchInput").value = authenticated ? urlCode : "";
+  if (!authenticated) $("searchInput").placeholder = "Pesquisar pedidos do fornecedor consultado";
   if (urlTenderId) $("ordersHeading").textContent = "Pedidos deste pregão";
-  if (!authenticated) $("supplierCodeSearch").placeholder = "Código informado no link";
-  $("searchInput").addEventListener("input", renderOrders);
-  $("supplierNameSearch").addEventListener("input", renderOrders);
-  $("supplierCodeSearch").addEventListener("input", () => {
-    const code = $("supplierCodeSearch").value.trim();
-    if (authenticated && (isShortShareCode(code) || shortShareMode)) {
-      load();
-    } else {
-      renderOrders();
-    }
-  });
+  $("searchInput").addEventListener("input", updateSearchLookup);
   initializeFilterUI();
   const hideItemDescription = bindDescriptionTooltip($("ordersList"), $("itemDescription"));
   $("ordersList").addEventListener("click", async (event) => {

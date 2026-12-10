@@ -15,10 +15,10 @@
 
 <body>
   <header class="topbar">
-    <a class="brand" href="../../index.html" aria-label="Kovarex - Início"><span class="brand-mark" aria-hidden="true">K</span></a>
+    <div class="brand-group"><a class="brand" href="../../index.html" aria-label="Kovarex - Início"><span class="brand-mark" aria-hidden="true">K</span></a><a class="nav-link home-nav-link" href="../../index.html">Início</a></div>
     <nav class="main-nav" aria-label="Navegação principal">
       <a class="nav-link create-link" href="criar.html">Novo pedido</a>
-      <a class="nav-link active" href="pedidos.html" aria-current="page">Pedidos</a>
+      <a class="nav-link nav-order-link active" href="pedidos.html" aria-current="page">Pedidos</a>
       <a class="nav-link nav-table-link create-link hidden" href="tabela.html">Tabela</a>
       <a id="authButton" class="nav-link" href="#login">Entrar</a>
     </nav>
@@ -50,16 +50,11 @@
       <article class="stat-card summary-open"><span class="stat-label">Valor em aberto</span><strong id="openValue">R$
           0,00</strong><span class="stat-foot">Saldo a entregar</span></article>
     </div>
-    <section class="panel supplier-filter" id="supplierFilterPanel" hidden>
-      <div class="supplier-filter-searches" id="supplierSearchFields" hidden>
-        <div class="supplier-search-field">
-          <label for="supplierNameSearch">Pesquisar fornecedor</label>
-          <input id="supplierNameSearch" type="search" placeholder="Digite o nome do fornecedor" autocomplete="off">
-        </div>
-        <div class="supplier-search-field">
-          <label for="supplierCodeSearch">Filtrar fornecedor por código, CPF ou CNPJ</label>
-          <input id="supplierCodeSearch" type="search" placeholder="Cole o código, CPF ou CNPJ do fornecedor" autocomplete="off">
-        </div>
+    <section class="panel supplier-filter" id="supplierFilterPanel">
+      <div class="supplier-search-field">
+        <label for="searchInput">Pesquisar pedidos ou fornecedores</label>
+        <input id="searchInput" type="search" placeholder="AF/OS, código ou fornecedor, por nome, CNPJ ou CPF" autocomplete="off">
+        <span id="searchStatus" class="field-hint" role="status"></span>
       </div>
       <div class="supplier-pill-buttons" id="supplierPillButtons" role="group" aria-labelledby="orderStatusLabel" hidden>
         <span class="supplier-filter-label" id="orderStatusLabel">Status dos pedidos</span>
@@ -72,9 +67,8 @@
       </div>
     </section>
     <div id="codeMigrationNotice" class="notice hidden">
-      <strong>Há pedidos sem código de fornecedor</strong>
-      <p>Edite os pedidos antigos e informe o CPF/CNPJ para gerar o código correspondente.</p>
-      <a id="legacyEditLink" class="btn btn-secondary btn-small" href="#">Editar pedido</a>
+      <strong>Há pedidos sem fornecedor vinculado</strong>
+      <p>Procure um administrador para regularizar o vínculo desses pedidos.</p>
     </div>
     <section class="panel">
       <div class="list-toolbar">
@@ -82,8 +76,6 @@
           <h2 id="ordersHeading">Lista de pedidos</h2>
           <p class="muted small">Os dados são carregados pela API.</p>
         </div>
-        <div class="search-box"><span>⌕</span><input id="searchInput" type="search"
-            placeholder="Pesquisar número, descrição, AF ou OS..." aria-label="Pesquisar pedidos"></div>
       </div>
       <div id="ordersList" class="orders-list" aria-live="polite">
         <div class="empty-state"><strong>Carregando pedidos...</strong></div>

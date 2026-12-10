@@ -13,7 +13,7 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "order-data.
 const order = { id: "PED-1", departmentId: "d1", descricao: "Pedido", fornecedor: "Loja",
   codigo_fornecedor: "a".repeat(16), status: "em aberto", itens: [], total: 0, valor_entregue: 0, valor_aberto: 0 };
 
-async function setup({ code = "", tenderId = "", error = null, orders: loadedOrders, status = "", role = "comprador", authenticated = true } = {}) {
+async function setup({ code = "", tenderId = "", error = null, orders: loadedOrders, lookupResults = {}, status = "", role = "comprador", authenticated = true } = {}) {
   const elements = new Map();
   const requestedCodes = [];
   const buttons = ["", "pendente", "indeferido", "em aberto", "atrasado", "concluido"].map((status, index) => ({
@@ -36,8 +36,15 @@ async function setup({ code = "", tenderId = "", error = null, orders: loadedOrd
     OrderData: { money: String, formatDate: String, orderLabel: orderDataWindow.OrderData.orderLabel, orderIdentifier: orderDataWindow.OrderData.orderIdentifier,
       shortItemDescription: orderDataWindow.OrderData.shortItemDescription,
       bindDescriptionTooltip: orderDataWindow.OrderData.bindDescriptionTooltip,
+      matchesOrderIdentifier: orderDataWindow.OrderData.matchesOrderIdentifier,
+      normalizeTaxDocument: orderDataWindow.OrderData.normalizeTaxDocument,
+      formatTaxDocument: orderDataWindow.OrderData.formatTaxDocument,
+      supplierCodeFromDocument: async () => "a".repeat(16),
       supplierKey: (name) => String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR"),
-      loadOrders: async (code) => { requestedCodes.push(code); if (error) throw new Error(error); return loadedOrders || [order]; } },
+      loadOrders: async (code) => { requestedCodes.push(code); if (error) throw new Error(error);
+        const result = Object.hasOwn(lookupResults, code) ? lookupResults[code] : loadedOrders || [order];
+        if (result instanceof Error) throw result;
+        return result; } },
     DepartmentData: { load: async () => [{ id: "d1", color: "#123456" }] }
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "view.js"), "utf8"), {
@@ -57,15 +64,15 @@ test("link de fornecedor consulta o código público com e sem sessão e mantém
   const orders = [{ ...order, id: "PED-A" }, { ...order, id: "PED-B", status: "concluido" }];
   for (const authenticated of [false, true]) {
     const elements = await setup({ code: code.toUpperCase(), authenticated, role: authenticated ? "comprador" : "", orders });
-    assert.equal(elements.requestedCodes[0], code);
+    assert.equal(elements.requestedCodes.at(-1), code);
     assert.match(elements.get("ordersList").innerHTML, /PED-A/);
     assert.match(elements.get("ordersList").innerHTML, /PED-B/);
     if (authenticated) {
       elements.buttons.find((button) => button.dataset.status === "concluido").listeners.click();
       assert.doesNotMatch(elements.get("ordersList").innerHTML, /PED-A/);
       assert.match(elements.get("ordersList").innerHTML, /PED-B/);
-      elements.get("supplierCodeSearch").value = "e".repeat(64);
-      elements.get("supplierCodeSearch").listeners.input();
+      elements.get("searchInput").value = "outro pedido";
+      await elements.get("searchInput").listeners.input();
       assert.doesNotMatch(elements.get("ordersList").innerHTML, /PED-B/);
     }
   }
@@ -80,11 +87,11 @@ test("código curto preserva maiúsculas na consulta pública e na pesquisa", as
   const code = "AbCdEf1234";
   for (const authenticated of [false, true]) {
     const elements = await setup({ code, authenticated, role: authenticated ? "comprador" : "" });
-    assert.equal(elements.requestedCodes[0], code);
+    assert.equal(elements.requestedCodes.at(-1), code);
     assert.match(elements.get("ordersList").innerHTML, /PED-1/);
     if (authenticated) {
-      elements.get("supplierCodeSearch").value = "aBcDeF1234";
-      elements.get("supplierCodeSearch").listeners.input();
+      elements.get("searchInput").value = "aBcDeF1234";
+      await elements.get("searchInput").listeners.input();
       await new Promise((resolve) => setImmediate(resolve));
       assert.equal(elements.requestedCodes.at(-1), "aBcDeF1234");
     }
@@ -99,8 +106,7 @@ test("compradores, administradores e solicitadores pesquisam fornecedores por no
   ];
   for (const role of ["comprador", "administrador", "solicitador"]) {
     const elements = await setup({ role, orders });
-    assert.equal(elements.get("supplierSearchFields").hidden, false);
-    const input = elements.get("supplierNameSearch");
+    const input = elements.get("searchInput");
     input.value = "sao jose";
     input.listeners.input();
     assert.match(elements.get("ordersList").innerHTML, /PED-A/);
@@ -116,13 +122,83 @@ test("compradores, administradores e solicitadores pesquisam fornecedores por no
   }
 });
 
-test("pesquisa de fornecedor permanece indisponível para fornecedor e consulta pública", async () => {
+test("pesquisa unificada também está disponível para fornecedor e consulta pública", async () => {
   const supplier = await setup({ role: "fornecedor" });
-  assert.equal(supplier.get("supplierSearchFields").hidden, true);
   assert.equal(supplier.get("supplierPillButtons").hidden, false);
   const publicView = await setup({ role: "", authenticated: false, code: "a".repeat(16) });
-  assert.equal(publicView.get("supplierFilterPanel").hidden, true);
   assert.match(publicView.get("ordersList").innerHTML, /supplier-card/);
+  publicView.get("searchInput").value = "inexistente";
+  await publicView.get("searchInput").listeners.input();
+  assert.doesNotMatch(publicView.get("ordersList").innerHTML, /PED-1/);
+  assert.deepEqual(publicView.requestedCodes, ["a".repeat(16)]);
+});
+
+test("consulta sem login exige link e não envia a pesquisa como código público", async () => {
+  const elements = await setup({ role: "", authenticated: false });
+  assert.equal(elements.requestedCodes.length, 0);
+  assert.match(elements.get("ordersList").innerHTML, /link de compartilhamento/);
+  const input = elements.get("searchInput");
+  input.value = "AbCdEf1234";
+  await input.listeners.input();
+  assert.equal(elements.requestedCodes.length, 0);
+  assert.match(elements.get("ordersList").innerHTML, /link de compartilhamento/);
+});
+
+test("campo único pesquisa pedidos, fornecedores, documentos e códigos com filtro de status", async () => {
+  const orders = [
+    { ...order, id: "PED-A", descricao: "Aquisição de papéis", fornecedor: "São José", cnpj_fornecedor: "12.345.678/0001-90",
+      data: "2026-01-01", identificado: true, tipo_documento: "AF", AF: "42", codigo_documento: "AF42.2026" },
+    { ...order, id: "PED-B", descricao: "Serviço", fornecedor: "Outra empresa", codigo_fornecedor: "b".repeat(16),
+      cnpj_fornecedor: "12345678901", status: "concluido" }
+  ];
+  const elements = await setup({ orders, lookupResults: { Fornecedor: [] } });
+  const input = elements.get("searchInput");
+  for (const query of ["PED-A", "papeis", "sao jose", "2026-AF-42", "AF42.2026",
+    "12.345.678/0001-90", "12345678000190", "a".repeat(16)]) {
+    input.value = query;
+    await input.listeners.input();
+    assert.match(elements.get("ordersList").innerHTML, /PED-A|AF 42/, query);
+    assert.doesNotMatch(elements.get("ordersList").innerHTML, /PED-B/, query);
+  }
+  input.value = "123.456.789-01";
+  await input.listeners.input();
+  assert.match(elements.get("ordersList").innerHTML, /PED-B/);
+  elements.buttons.find((button) => button.dataset.status === "em aberto").listeners.click();
+  assert.doesNotMatch(elements.get("ordersList").innerHTML, /PED-B/);
+  input.value = "";
+  await input.listeners.input();
+  assert.match(elements.get("ordersList").innerHTML, /AF 42/);
+  assert.doesNotMatch(elements.get("ordersList").innerHTML, /PED-B/);
+});
+
+test("pesquisa de código não oculta nomes de dez caracteres e ignora respostas antigas", async () => {
+  let resolveOld;
+  const old = new Promise((resolve) => { resolveOld = resolve; });
+  const visible = { ...order, id: "PED-NOME", fornecedor: "Fornecedor" };
+  const shared = { ...order, id: "PED-LINK", fornecedor: "Outra empresa" };
+  const elements = await setup({ orders: [visible], lookupResults: { Fornecedor: [], AbCdEf1234: old } });
+  const input = elements.get("searchInput");
+  input.value = "Fornecedor";
+  await input.listeners.input();
+  assert.match(elements.get("ordersList").innerHTML, /PED-NOME/);
+  input.value = "AbCdEf1234";
+  const pending = input.listeners.input();
+  input.value = "Fornecedor";
+  await input.listeners.input();
+  resolveOld([shared]);
+  await pending;
+  assert.match(elements.get("ordersList").innerHTML, /PED-NOME/);
+  assert.doesNotMatch(elements.get("ordersList").innerHTML, /PED-LINK/);
+});
+
+test("erros na consulta de código são informados sem apagar resultados locais", async () => {
+  const elements = await setup({ orders: [{ ...order, id: "PED-NOME", fornecedor: "Fornecedor" }],
+    lookupResults: { Fornecedor: new Error("API indisponível") } });
+  const input = elements.get("searchInput");
+  input.value = "Fornecedor";
+  await input.listeners.input();
+  assert.match(elements.get("searchStatus").textContent, /API indisponível/);
+  assert.match(elements.get("ordersList").innerHTML, /PED-NOME/);
 });
 
 test("consulta renderiza lista e cartões sem carregar mapas", async () => {

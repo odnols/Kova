@@ -32,11 +32,11 @@
       }
     }
   };
-  const render = (container, location) => {
+  const render = (container, location, title = "Local de entrega") => {
     clear(container);
     container.replaceChildren();
     const heading = document.createElement("strong");
-    heading.textContent = `Local de entrega: ${location?.name || "não informado"}`;
+    heading.textContent = `${title}: ${location?.name || "não informado"}`;
     const status = document.createElement("p");
     status.className = "muted small";
     container.appendChild(heading);
@@ -54,7 +54,7 @@
     const canvas = document.createElement("div");
     canvas.className = "delivery-map-canvas";
     canvas.hidden = true;
-    canvas.setAttribute("aria-label", `Mapa do local de entrega ${location.name}`);
+    canvas.setAttribute("aria-label", `Mapa do ${title.toLocaleLowerCase("pt-BR")} ${location.name}`);
     container.appendChild(canvas);
     const state = {};
     maps.set(container, state);

@@ -43,7 +43,8 @@ class Element {
 }
 
 async function setup(orderOverrides = {}, role = "comprador", {
-  deliveryResponse, shareError, shareCode = "AbCdEf1234", exemptionDocuments = [], documentError, popupBlocked = false
+  deliveryResponse, shareError, shareCode = "AbCdEf1234", exemptionDocuments = [], documentError, popupBlocked = false,
+  initialFollowing = false
 } = {}) {
   const elements = new Map();
   const events = {};
@@ -54,6 +55,7 @@ async function setup(orderOverrides = {}, role = "comprador", {
   const revokedUrls = [];
   const timers = [];
   const clearedTimers = [];
+  let following = initialFollowing;
   class TestURL extends URL {
     static createObjectURL(blob) { blobs.push(blob); return "blob:preview"; }
     static revokeObjectURL(url) { revokedUrls.push(url); }
@@ -87,7 +89,7 @@ async function setup(orderOverrides = {}, role = "comprador", {
       return preview;
     },
     CommentUI: { render() {} },
-    DeliveryMap: { render(container, location) { maps.push({ container, location }); } },
+    DeliveryMap: { render(container, location, title) { maps.push({ container, location, title }); }, clear() {} },
     OrderData: {
       bindUnitPriceInput: orderDataWindow.OrderData.bindUnitPriceInput,
       bindSupplierShare: orderDataWindow.OrderData.bindSupplierShare,
@@ -95,6 +97,7 @@ async function setup(orderOverrides = {}, role = "comprador", {
       shortItemDescription: orderDataWindow.OrderData.shortItemDescription,
       bindDescriptionTooltip: orderDataWindow.OrderData.bindDescriptionTooltip,
       bindDesdobroFields: orderDataWindow.OrderData.bindDesdobroFields,
+      pickupLocationDescription: orderDataWindow.OrderData.pickupLocationDescription,
       loadOrders: async () => [order], orderLabel: (value) => value.id, orderIdentifier: (value) => value.id,
       matchesOrderIdentifier: (value, id) => value.id === id, formatDate: (value) => value, money: String,
       setStatus: async (target, status, document) => {
@@ -115,7 +118,13 @@ async function setup(orderOverrides = {}, role = "comprador", {
           return new Blob(["pdf"], { type: "application/octet-stream" });
         }
         if (url.endsWith("/cancellation-attachments") || url.endsWith("/invoices")) return [];
-        if (url.endsWith("/follow")) return { following: false };
+        if (url.endsWith("/follow")) {
+          if (options?.method === "PUT") {
+            following = JSON.parse(options.body).following;
+            calls.push({ url, options });
+          }
+          return { following };
+        }
         if (url.endsWith("/delivery")) { calls.push(JSON.parse(options.body)); return deliveryResponse || order; }
         if (url.endsWith("/formalization-draft")) {
           const body = JSON.parse(options.body);
@@ -148,6 +157,31 @@ async function setup(orderOverrides = {}, role = "comprador", {
   await new Promise((resolve) => setImmediate(resolve));
   return { elements, events, calls, suppliers, clipboard, previews, blobs, revokedUrls, timers, clearedTimers, maps };
 }
+
+test("título dos itens acompanha o tipo do pedido e mantém alternativa para pedidos antigos", async () => {
+  for (const [type, title] of [["AF", "Itens da AF"], ["OS", "Itens da OS"], ["", "Itens do pedido"]]) {
+    const { elements } = await setup({ origem: "licitacao", tipo_documento: type });
+    assert.equal(elements.get("orderItemsTitle").textContent, title);
+  }
+});
+
+test("acompanhamento fica ao lado de voltar e identifica a ação disponível", async () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
+  assert.match(html, /id="followOrder"[^>]*>[^<]*<\/button><a class="btn btn-secondary" href="pedidos\.html">Voltar<\/a>/);
+  const { elements, calls } = await setup({ origem: "licitacao", tipo_documento: "AF" });
+  const button = elements.get("followOrder");
+  assert.equal(button.textContent, "🔔 Acompanhar pedido");
+  assert.equal(button["aria-pressed"], "false");
+  await button.listeners.click();
+  assert.equal(JSON.parse(calls.at(-1).options.body).following, true);
+  assert.equal(button.textContent, "🔕 Deixar de acompanhar");
+  assert.equal(button["aria-pressed"], "true");
+  await button.listeners.click();
+  assert.equal(JSON.parse(calls.at(-1).options.body).following, false);
+  assert.equal(button.textContent, "🔔 Acompanhar pedido");
+  const initiallyFollowing = await setup({ origem: "licitacao" }, "comprador", { initialFollowing: true });
+  assert.equal(initiallyFollowing.elements.get("followOrder").textContent, "🔕 Deixar de acompanhar");
+});
 
 test("documentos de dispensa abrem PDF autenticado e informam falhas", async () => {
   const options = { exemptionDocuments: [{ type: "termo", filename: "termo.pdf" }] };
@@ -346,6 +380,23 @@ test("guias da dispensa exibem itens ou endereço e anexos sem perder a edição
   assert.equal(regular.elements.get("statusSection").classList.contains("hidden"), false);
 });
 
+test("local de coleta aparece com mapa na guia de informações do pedido", async () => {
+  const pickupLocation = {
+    name: "Almoxarifado", cep: "01001-000", number: "12",
+    address: "Praça da Sé, Centro, São Paulo - SP", complement: "Portão lateral"
+  };
+  const { elements, maps } = await setup({
+    origem: "pregao", deliveryLocation: { name: "Recebimento", description: "Rua A" },
+    pickupRequired: true, pickupLocation
+  });
+  elements.get("detailInfoTab").listeners.click();
+  assert.equal(elements.get("pickupLocationPanel").classList.contains("hidden"), false);
+  assert.equal(maps.length, 2);
+  assert.equal(maps[1].title, "Local de coleta");
+  assert.equal(maps[1].location.name, "Almoxarifado");
+  assert.equal(maps[1].location.description, "CEP: 01001-000, Nº 12 - Praça da Sé, Centro, São Paulo - SP, Complemento: Portão lateral");
+});
+
 test("guia de AF mostra todos os itens e separa status de local e anexos", async () => {
   const location = { name: "Almoxarifado", description: "Rua A" };
   const { elements, maps } = await setup({
@@ -393,7 +444,7 @@ test("atalho de edição aparece somente para comprador em AF editável", async 
   const supplier = await setup(af, "fornecedor");
   assert.equal(supplier.elements.get("editOrderLink").classList.contains("hidden"), true);
   const protectedOrder = await setup({ ...af, dispensaId: "dispensa" }, "comprador");
-  assert.equal(protectedOrder.elements.get("editOrderLink").classList.contains("hidden"), true);
+  assert.equal(protectedOrder.elements.get("editOrderLink").classList.contains("hidden"), false);
 });
 
 test("prazo nos detalhes distingue pedidos em dia, atrasados e sem data", async () => {
@@ -484,8 +535,33 @@ test("entrega e cancelamento usam quantidades inteiras sem enviar o campo de can
   assert.equal(amount.disabled, true);
 });
 
+test("solicitador atualiza somente entregas de AF e OS identificadas em aberto", async () => {
+  const base = { origem: "pregao", status: "em aberto", identificado: true, tipo_documento: "AF", AF: "42", data: "2026-01-01",
+    itens: [{ codigo: 7, descricao: "Papel", quantidade: 5, quantidade_entregue: 2, quantidade_cancelada: 1, valor_unitario: 3 }] };
+  for (const tipo_documento of ["AF", "OS"]) {
+    const { elements, calls } = await setup({ ...base, tipo_documento, ...(tipo_documento === "OS" ? { dispensaId: "PED-000002" } : {}) }, "solicitador");
+    assert.equal(elements.get("deliverySection").classList.contains("hidden"), false);
+    assert.equal(elements.get("statusSection").classList.contains("hidden"), true);
+    assert.equal(elements.get("deliveryCancelHeader").hidden, true);
+    assert.equal(elements.get("deliveryPriceHeader").hidden, false);
+    const row = elements.get("deliveryItems").children[0];
+    assert.equal(row.children[3].children[0].textContent, "5 (cancelado: 1)");
+    assert.equal(row.children[5].children[0].textContent, "3");
+    const delivered = row.children[4].children[0];
+    assert.equal(delivered.max, "4");
+    delivered.value = "3";
+    const form = elements.get("deliveryForm");
+    await form.listeners.submit({ preventDefault() {}, currentTarget: form });
+    assert.deepEqual(calls[0].itens, [{ codigo: 7, quantidade_entregue: 3 }]);
+  }
+  for (const changes of [{ status: "concluido" }, { identificado: false }, { pedidoPai: true }, { tipo_documento: "" }]) {
+    const { elements } = await setup({ ...base, ...changes }, "solicitador");
+    assert.equal(elements.get("deliverySection").classList.contains("hidden"), true);
+  }
+});
+
 test("entregas mostram lote, item e descrição com dica acessível, inclusive após atualização", async () => {
-  const item = { codigo: 1, catalogItemId: "c1", lot: 2, number: 12, descricao: "Papel", fullDescription: "Papel completo", unidade: "Pacote",
+  const item = { codigo: 1, catalogItemId: "c1", itemType: "material", lot: 2, number: 12, descricao: "Papel", fullDescription: "Papel completo", unidade: "Pacote",
     quantidade: 5, quantidade_entregue: 2, valor_unitario: 3 };
   const { fullDescription, ...savedItem } = item;
   const { elements } = await setup({ status: "em aberto", itens: [item] }, "fornecedor", {

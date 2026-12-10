@@ -13,10 +13,10 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="../../index.html" aria-label="Kovarex - Início"><span class="brand-mark" aria-hidden="true">K</span></a>
+    <div class="brand-group"><a class="brand" href="../../index.html" aria-label="Kovarex - Início"><span class="brand-mark" aria-hidden="true">K</span></a><a class="nav-link home-nav-link" href="../../index.html">Início</a></div>
     <nav class="main-nav" aria-label="Navegação principal">
       <a class="nav-link create-link hidden" href="criar.html">Novo pedido</a>
-      <a class="nav-link" href="pedidos.html">Pedidos</a>
+      <a class="nav-link nav-order-link" href="pedidos.html">Pedidos</a>
       <a class="nav-link nav-table-link create-link hidden" href="tabela.html">Tabela</a>
       <a id="authButton" class="nav-link" href="#login">Entrar</a>
     </nav>
@@ -25,10 +25,14 @@
     <div class="page-heading">
       <div>
         <p class="eyebrow">CONSULTA</p>
-        <h1>Entregas por endereço</h1>
-        <p class="muted">Pedidos agrupados pelo local de entrega.</p>
+        <h1>Entregas e retiradas</h1>
+        <p class="muted">Pedidos agrupados pelo endereço correspondente.</p>
       </div>
       <a class="btn btn-secondary" href="pedidos.html">Voltar aos pedidos</a>
+    </div>
+    <div id="deliveryModeFilters" class="tender-status-filters" role="group" aria-label="Tipo de atendimento">
+      <button class="pill-btn active" type="button" data-delivery-mode="delivery" aria-pressed="true">Entrega</button>
+      <button class="pill-btn" type="button" data-delivery-mode="pickup" aria-pressed="false">Retira</button>
     </div>
     <p id="deliveryStatus" class="muted" role="status">Carregando entregas...</p>
     <div id="deliveryResults" class="delivery-results" aria-live="polite"></div>

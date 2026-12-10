@@ -9,7 +9,7 @@ const vm = require("node:vm");
 async function setup(summaryError = "") {
   const elements = new Map();
   class Element {
-    constructor(tag = "div") { this.tag = tag; this.children = []; this.dataset = {}; this.hidden = false; this.textContent = ""; this.value = ""; this.listeners = {}; this.style = {}; this.offsetWidth = 200; this.offsetHeight = 100; }
+    constructor(tag = "div") { this.tag = tag; this.children = []; this.dataset = {}; this.hidden = false; this.textContent = ""; this.value = ""; this.listeners = {}; this.style = {}; this.offsetWidth = 200; this.offsetHeight = 100; this.classList = { toggle() {} }; }
     append(...children) { children.forEach((child) => this.appendChild(child)); }
     appendChild(child) { child.parentElement = this; this.children.push(child); }
     replaceChildren(...children) { this.children = []; this.append(...children); }
@@ -93,26 +93,28 @@ test("início lista pregões, filtra nome e número e restringe o início do ped
   const { elements, values, events } = await setup();
   const list = elements.get("homeTendersList");
   assert.equal(elements.get("homeTenders").hidden, false);
-  assert.deepEqual(list.children.slice(0, 3).map((row) => row.children.find((child) => child.textContent.startsWith("Expir")).textContent), [
-    "Expirando em 1 dia", "Expirando em 2 meses", "Expirado"
+  assert.deepEqual(list.children.slice(0, 2).map((row) => row.children.find((child) => child.textContent.startsWith("Expir")).textContent), [
+    "Expirando em 1 dia", "Expirando em 2 meses"
   ]);
-  assert.equal(list.children[3].children[1].textContent, "Data de expiração não informada");
+  assert.equal(list.children[2].children[1].textContent, "Data de expiração não informada");
   const expirationClass = (name) => list.children.find((row) => row.children[0].textContent === name).children
     .find((child) => child.textContent.startsWith("Expir") || child.textContent.startsWith("Data de expiração")).className;
   assert.equal(expirationClass("Próximo"), "deadline-pill overdue");
   assert.equal(expirationClass("Futuro"), "deadline-pill warning");
-  assert.equal(expirationClass("Vence hoje"), "deadline-pill expired");
   assert.equal(expirationClass("Antigo"), "deadline-pill");
   assert.equal(expirationClass("Prazo longo"), "deadline-pill on-time");
   assert.equal(expirationClass("Um mês"), "deadline-pill warning");
   assert.equal(expirationClass("Três meses"), "deadline-pill warning");
+  elements.get("homeTendersClosed").listeners.click();
+  assert.equal(expirationClass("Vence hoje"), "deadline-pill expired");
   const failed = list.children.find((row) => row.children[0].textContent === "Fracassado");
   const failedStatus = failed.children.find((child) => String(child.className || "").startsWith("deadline-pill"));
   assert.equal(failedStatus.textContent, "Fracassado");
   assert.equal(failedStatus.className, "deadline-pill expired");
   const expiredActions = list.children.find((row) => row.children[0].textContent === "Vence hoje").children.at(-1);
   assert.ok(!expiredActions.children.some((child) => child.tag === "a"));
-  assert.equal(expiredActions.children.at(-1).textContent, "Indisponível para novo pedido");
+  assert.equal(expiredActions.children.at(-1).textContent, "Indisponível para novos pedidos");
+  elements.get("homeTendersAll").listeners.click();
   const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
   assert.match(css.match(/\.btn\s*\{([^}]+)\}/)[1], /text-decoration:\s*none/);
   const expiredStyle = css.match(/\.deadline-pill\.expired\s*\{([^}]+)\}/);
@@ -137,6 +139,35 @@ test("início lista pregões, filtra nome e número e restringe o início do ped
   await events.authchange();
   assert.equal(elements.get("homeTenders").hidden, true);
   assert.equal(list.children.length, 0);
+});
+
+test("filtros de pregões combinam status com pesquisa e mantêm fechados separados", async () => {
+  const { elements, data, events } = await setup();
+  data.tenders.push({ id: "i", name: "Fracassado futuro", number: "30/2026", expiresOn: "2027-01-04", fracassado: true });
+  await events.focus();
+  const list = elements.get("homeTendersList");
+  const names = () => list.children.map((row) => row.children[0].textContent);
+  assert.deepEqual(names(), ["Próximo", "Futuro", "Antigo", "Prazo longo", "Um mês", "Três meses"]);
+  const soon = elements.get("homeTendersSoon");
+  soon.listeners.click();
+  assert.deepEqual(names(), ["Próximo", "Futuro", "Um mês", "Três meses"]);
+  assert.equal(soon["aria-pressed"], "true");
+  assert.equal(elements.get("homeTendersAll")["aria-pressed"], "false");
+  const search = elements.get("homeTenderSearch");
+  search.value = "12/2026";
+  search.listeners.input();
+  assert.deepEqual(names(), ["Próximo"]);
+  elements.get("homeTendersClosed").listeners.click();
+  assert.deepEqual(names(), []);
+  assert.equal(elements.get("homeTendersStatus").textContent, "Nenhum pregão encontrado.");
+  search.value = "";
+  search.listeners.input();
+  assert.deepEqual(names(), ["Vence hoje", "Fracassado", "Fracassado futuro"]);
+  assert.equal(list.children[2].children.find((child) => child.className === "deadline-pill expired").textContent, "Fracassado");
+  assert.ok(!list.children[2].children.at(-1).children.some((child) => child.tag === "a"));
+  elements.get("homeTendersAll").listeners.click();
+  assert.equal(elements.get("homeTendersAll")["aria-pressed"], "true");
+  assert.equal(elements.get("homeTendersClosed")["aria-pressed"], "false");
 });
 
 test("início limita resultados a duas linhas e a pesquisa alcança pregões ocultos", async () => {
@@ -219,6 +250,21 @@ test("detalhes agrupam todos os itens por fornecedor e destacam desertos", async
   assert.equal(elements.get("tenderItemsNumber").hidden, true);
   assert.equal(elements.get("tenderItemsNumber").textContent, "");
   assert.equal(elements.get("tenderItemsStatus").textContent, data.error);
+});
+
+test("itens desertos aparecem após todos os fornecedores independentemente da ordem original", async () => {
+  const { elements, data } = await setup();
+  data.items = [
+    { description: "Deserto inicial", supplierId: "" },
+    { description: "Primeiro fornecedor", supplierId: "s1", supplierName: "Loja" },
+    { description: "Deserto posterior", supplierId: "" },
+    { description: "Segundo fornecedor", supplierId: "s2", supplierName: "Outro" }
+  ];
+  await elements.get("homeTendersList").children[0].children.at(-1).children[0].listeners.click();
+  const groups = elements.get("tenderItemsList").children;
+  assert.deepEqual(groups.map((group) => group.children[0].textContent), ["Loja", "Outro", "Itens desertos (sem fornecedor)"]);
+  const rows = groups[2].children[1].children[0].children[1].children;
+  assert.deepEqual(rows.map((row) => row.children[2].children[0].textContent), ["Deserto inicial", "Deserto posterior"]);
 });
 
 test("rolagem sincroniza fornecedores e itens desertos, inclusive após reabrir", async () => {

@@ -11,14 +11,18 @@
   <script src="../../js/motion.js" defer></script>
   <script src="../../js/topbar.js" defer></script>
   <link rel="stylesheet" href="../../css/style.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 </head>
 
 <body>
   <header class="topbar">
-    <a class="brand" href="../../index.html" aria-label="Kovarex - Início"><span class="brand-mark" aria-hidden="true">K</span></a>
+    <div class="brand-group"><a class="brand" href="../../index.html" aria-label="Kovarex - Início"><span class="brand-mark" aria-hidden="true">K</span></a><a class="nav-link home-nav-link" href="../../index.html">Início</a></div>
     <nav class="main-nav" aria-label="Navegação principal">
       <a class="nav-link active create-link" href="criar.html" aria-current="page">Novo pedido</a>
-      <a class="nav-link" href="pedidos.html">Pedidos</a>
+      <a class="nav-link nav-order-link" href="pedidos.html">Pedidos</a>
       <a class="nav-link nav-table-link create-link hidden" href="tabela.html">Tabela</a>
       <a id="authButton" class="nav-link" href="#login">Entrar</a>
     </nav>
@@ -51,17 +55,21 @@
               <div id="orderOriginField" class="field"><label for="orderOrigin">Tipo de pedido</label><select id="orderOrigin">
                   <option value="licitacao">Licitação</option><option value="dispensa">Dispensa de licitação</option>
                 </select></div>
+              <div id="tenderField" class="field"><label for="orderTender">Licitação</label><select id="orderTender">
+                  <option value="">Selecione uma licitação</option>
+                </select></div>
               <div id="orderDepartmentField" class="field"><label for="orderDepartment">Departamento</label><select
                   id="orderDepartment">
                   <option value="">Selecione um departamento</option>
-                </select></div>
-              <div id="tenderField" class="field"><label for="orderTender">Licitação</label><select id="orderTender">
-                  <option value="">Selecione uma licitação</option>
                 </select></div>
               <div id="deliveryLocationField" class="field"><label for="deliveryLocation">Local de
                   entrega</label><select id="deliveryLocation">
                   <option value="">Selecione um local</option>
                 </select><span id="deliveryLocationStatus" class="field-hint" role="status"></span></div>
+              <div id="pickupRequiredField" class="field hidden">
+                <label class="pickup-toggle" for="pickupRequired"><input id="pickupRequired" type="checkbox"> Necessita coleta</label>
+                <span class="field-hint">Ative quando o solicitador precisar retirar o pedido no endereço informado abaixo.</span>
+              </div>
               <div class="field"><label for="orderDate">Data</label><input id="orderDate" type="date" required></div>
               <div id="standardDesdobroField" class="field hidden">
                 <label for="desdobro">Desdobro</label>
@@ -77,24 +85,16 @@
                   type="text" maxlength="180" placeholder="Ex.: Aquisição de materiais" required></div>
               <div class="field"><label for="supplier">Fornecedor</label><input id="supplier" type="text"
                   maxlength="180" placeholder="Nome do fornecedor" required></div>
-              <div class="field"><label for="supplierDocument">CPF ou CNPJ do fornecedor</label><input
-                  id="supplierDocument" type="text" inputmode="text" maxlength="20" autocomplete="off"
-                  placeholder="Digite CPF ou CNPJ"><span class="field-hint">Até 11 dígitos, o campo usa o formato de
-                  CPF; a partir do 12º, usa o de CNPJ. O documento é usado localmente e não é salvo no banco.</span>
-              </div>
-              <div class="field"><label for="supplierCode">Código do fornecedor</label>
-                <div class="code-copy"><input id="supplierCode" type="text" placeholder="Gerado a partir do CPF/CNPJ"
-                    readonly><button id="copySupplierCode" class="btn btn-secondary btn-small" type="button"
-                    disabled>Copiar código</button></div><span class="field-hint">Primeiros 16 caracteres do SHA-256 do
-                  CPF/CNPJ normalizado. Não é anonimização; prefira CNPJ quando os pedidos forem públicos.</span><span
-                  id="copyCodeStatus" class="field-hint" role="status"></span>
+              <div class="field"><label for="supplierDocument">CPF/CNPJ</label><input
+                  id="supplierDocument" type="text" autocomplete="off" placeholder="CPF/CNPJ indisponível" readonly>
+                <span id="supplierDocumentStatus" class="field-hint" role="status"></span>
               </div>
               <div id="documentTypeField" class="field hidden"><label for="documentType">Tipo de documento</label><select id="documentType">
                   <option value="">Selecione AF ou OS</option>
                   <option value="AF">AF - materiais</option>
                   <option value="OS">OS - serviços</option>
                 </select></div>
-              <div class="field"><label for="afNumber">Número da AF/OS (opcional)</label><input id="afNumber"
+              <div class="field"><label id="afNumberLabel" for="afNumber">Número da AF/OS (opcional)</label><input id="afNumber"
                   type="text" inputmode="numeric" pattern="[0-9]+" maxlength="80" placeholder="Ex.: 8235"><span
                   class="field-hint">Somente dígitos. O ano será o da data do pedido; se o número ficar vazio, o
                   comprador deverá preenchê-lo ao liberar o pedido.</span></div>
@@ -102,6 +102,15 @@
                   type="date" required><span class="field-hint">Estimado em 7 dias úteis após a data do pedido, sem
                   feriados nacionais. Você pode alterar o prazo; mudar a data do pedido recalcula a estimativa.</span>
               </div>
+            </div>
+            <div id="pickupLocationFields" class="form-grid pickup-location-fields hidden">
+              <div class="field"><label for="pickupName">Local de coleta</label><input id="pickupName" type="text" maxlength="120" placeholder="Ex.: Almoxarifado central"></div>
+              <div class="field"><label for="pickupCep">CEP</label><input id="pickupCep" type="text" inputmode="numeric" maxlength="9" autocomplete="postal-code" placeholder="00000-000"><span id="pickupCepStatus" class="field-hint" role="status"></span></div>
+              <div class="field"><label for="pickupNumber">Número</label><input id="pickupNumber" type="text" inputmode="numeric" maxlength="12" placeholder="Número do local"></div>
+              <div class="field"><label for="pickupComplement">Complemento (opcional)</label><input id="pickupComplement" type="text" maxlength="120"></div>
+              <div class="field pickup-address-field"><label for="pickupAddress">Endereço</label><input id="pickupAddress" type="text" maxlength="240" autocomplete="street-address" placeholder="Rua, bairro e cidade"></div>
+              <div class="field pickup-preview-action"><span class="field-hint">Pesquise o CEP para preencher o endereço; confira os dados antes de exibir a prévia.</span><button id="pickupPreviewButton" class="btn btn-secondary btn-small" type="button">Buscar e exibir prévia</button></div>
+              <section id="pickupLocationPreview" class="panel delivery-map pickup-location-preview hidden" aria-live="polite"></section>
             </div>
             <div id="exemptionDesdobros" class="form-grid hidden">
               <div id="exemptionDesdobrosAFField" class="field" hidden>
@@ -127,7 +136,7 @@
             <p id="availabilityStatus" class="field-hint" role="status"></p>
             <div class="items-heading">
               <div>
-                <h3>Itens do pedido</h3>
+                <h3 id="orderItemsTitle">Itens do pedido</h3>
                 <p class="muted small">Adicione quantos itens/serviços forem necessários.</p>
               </div>
               <button id="addItemBtn" type="button" class="btn btn-secondary btn-small">＋ Adicionar
@@ -212,6 +221,7 @@
   <div id="toast" class="toast" role="status"></div>
   <script src="../../config/config.js"></script>
   <script src="../../js/order-data.js"></script>
+  <script src="../../js/delivery-map.js"></script>
   <script src="../../js/department-data.js"></script>
   <script src="../../js/auth-ui.js"></script>
   <script src="../../js/import-ui.js"></script>

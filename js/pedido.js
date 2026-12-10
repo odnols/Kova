@@ -15,6 +15,7 @@
   let following = false;
   let followSequence = 0;
   let deliveryMapKey = "";
+  let pickupMapKey = "";
   let activeDetailTab = "items";
   let detailTabsEnabled = false;
   let catalogDescriptions = new Map();
@@ -33,9 +34,10 @@
   });
   const setFollowing = (value) => {
     following = value;
-    $("followOrder").textContent = value ? "Deixar de acompanhar" : "Acompanhar pedido";
+    $("followOrder").textContent = value ? "🔕 Deixar de acompanhar" : "🔔 Acompanhar pedido";
     $("followOrder").setAttribute("aria-pressed", String(value));
     $("followOrder").disabled = false;
+    $("followOrder").classList.remove("hidden");
   };
   const refreshFollowing = async () => {
     const sequence = ++followSequence;
@@ -110,6 +112,20 @@
       deliveryMapKey = mapKey;
       window.DeliveryMap.render($("deliveryMap"), order.deliveryLocation);
     }
+    const pickupKey = JSON.stringify([Boolean(order.pickupRequired), order.pickupLocation || null]);
+    if (pickupMapKey !== pickupKey) {
+      pickupMapKey = pickupKey;
+      const pickupPanel = $("pickupLocationPanel");
+      window.DeliveryMap.clear(pickupPanel);
+      pickupPanel.replaceChildren();
+      pickupPanel.classList.toggle("hidden", !order.pickupRequired || !order.pickupLocation);
+      if (order.pickupRequired && order.pickupLocation) {
+        window.DeliveryMap.render(pickupPanel, {
+          name: order.pickupLocation.name,
+          description: window.OrderData.pickupLocationDescription(order.pickupLocation)
+        }, "Local de coleta");
+      }
+    }
   };
   const detailTabs = [
     { name: "items", tab: "detailItemsTab", pane: "orderItemsPane" },
@@ -174,6 +190,8 @@
     $("exemptionTitle").value = order.titulo || "";
     renderDeliveryMap();
     $("orderTitle").textContent = displayOrderLabel(order);
+    $("orderItemsTitle").textContent = ["AF", "OS"].includes(order.tipo_documento)
+      ? `Itens da ${order.tipo_documento}` : "Itens do pedido";
     
     supplierShare.render(order);
     
@@ -216,8 +234,13 @@
     $("statusDocumentNumber").value = order.AF;
     updateStatusFields();
     renderOrderItems();
-    if (role === "fornecedor") {
-      $("deliverySection").classList.toggle("hidden", order.status !== "em aberto");
+    const requesterDelivery = role === "solicitador" && order.identificado &&
+      ["AF", "OS"].includes(order.tipo_documento) && !order.pedidoPai;
+    const canUpdateDelivery = role === "fornecedor" || requesterDelivery;
+    $("deliverySection").classList.toggle("hidden", !canUpdateDelivery || order.status !== "em aberto");
+    $("deliveryPriceHeader").hidden = !requesterDelivery;
+    $("deliveryCancelHeader").hidden = requesterDelivery;
+    if (canUpdateDelivery) {
       const items = $("deliveryItems");
       items.replaceChildren();
       order.itens.forEach((item) => {
@@ -262,7 +285,7 @@
         const cancel = document.createElement("td");
         const remaining = item.quantidade - item.quantidade_entregue - (item.quantidade_cancelada || 0);
         const pending = (order.cancelamentos || []).some((entry) => entry.codigo === item.codigo && entry.status === "pendente");
-        if (remaining > 1e-9 && !pending) {
+        if (role === "fornecedor" && remaining > 1e-9 && !pending) {
           const type = document.createElement("select");
           type.setAttribute("aria-label", `Tipo de cancelamento: ${item.descricao}`);
           type.append(new Option("Selecione", ""), new Option("Parcial", "parcial"), new Option("Total", "total"));
@@ -302,10 +325,11 @@
             finally { button.disabled = false; }
           });
           cancel.append(type, amount, button);
-        } else {
+        } else if (role === "fornecedor") {
           cancel.textContent = pending ? "Solicitação pendente" : "Sem quantidade disponível";
         }
-        row.append(valueCell(item.lot ?? item.lote), valueCell(item.number ?? item.numero), description, total, quantity, cancel);
+        row.append(valueCell(item.lot ?? item.lote), valueCell(item.number ?? item.numero), description, total, quantity);
+        row.appendChild(requesterDelivery ? valueCell(window.OrderData.money(item.valor_unitario)) : cancel);
         items.appendChild(row);
       });
     }
@@ -823,7 +847,9 @@
     configureDetailTabs(!isGroup);
     $("regularOrderItemsLayout").classList.toggle("hidden", isExemption);
     $("regularOrderItemsLayout").classList.toggle("with-status", canChangeStatus);
-    $("regularOrderItemsSection").classList.toggle("hidden", role === "fornecedor" && order.status === "em aberto");
+    $("regularOrderItemsSection").classList.toggle("hidden", order.status === "em aberto" &&
+      (role === "fornecedor" || (role === "solicitador" && order.identificado &&
+        ["AF", "OS"].includes(order.tipo_documento) && !isGroup)));
     $("exemptionSection").classList.toggle("hidden", !isExemption);
     $("statusSection").classList.toggle("hidden", isExemption || isGroup || !["comprador", "administrador"].includes(role));
     $("cancellationSection").classList.toggle("hidden", isExemption || isGroup);

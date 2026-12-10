@@ -15,16 +15,25 @@ async function setup(orders, error = "") {
   const get = (id) => {
     if (!elements.has(id)) elements.set(id, {
       innerHTML: "", textContent: "", hidden: true, listeners: {},
+      dataset: {}, attributes: {}, filters: [],
+      classList: { toggle(name, value) { this[name] = value; } },
       replaceChildren() { this.innerHTML = ""; },
       addEventListener(type, handler) { this.listeners[type] = handler; },
-      contains() { return true; }
+      contains() { return true; },
+      querySelectorAll() { return this.filters; },
+      setAttribute(name, value) { this.attributes[name] = value; }
     });
     return elements.get(id);
   };
+  get("deliveryModeFilters").filters = ["delivery", "pickup"].map((mode) => ({
+    dataset: { deliveryMode: mode }, attributes: {}, classList: { toggle(name, value) { this[name] = value; } },
+    setAttribute(name, value) { this.attributes[name] = value; }
+  }));
   const window = {
     addEventListener(type, handler) { events[type] = handler; },
     OrderData: {
       shortItemDescription: orderDataWindow.OrderData.shortItemDescription,
+      pickupLocationDescription: orderDataWindow.OrderData.pickupLocationDescription,
       loadDeliveryOrders: async () => { if (error) throw new Error(error); return orders; },
       orderIdentifier: (order) => order.identifier || order.id,
       money: (value) => `R$ ${value.toFixed(2)}`,
@@ -71,10 +80,36 @@ test("agrupa por endereço, mostra até três itens e destaca prazos", async () 
   assert.match(html, /4 itens \(\+1\)/);
   assert.match(html, /R\$ 40\.00/);
   assert.match(html, /Em aberto <strong>R\$ 25\.00/);
-  assert.match(html, /aria-label="Lote L&lt;1"[^>]*>L&lt;1<\/span><span[^>]*aria-label="Item 2"[^>]*>2<\/span>/);
-  assert.match(html, /class="tender-item-value delivery-item-quantity">Qtd\.: 2/);
   assert.match(html, /data-unit="Caixa &quot;grande&quot;"/);
-  assert.doesNotMatch(html, /Caderno|PED-3|PED-4|PED-5|PED-6|PED-9|PED-10/);
+  assert.doesNotMatch(html, /PED-3|PED-4|PED-5|PED-6|PED-9|PED-10/);
+});
+
+test("cada AF mostra até três itens e a quantidade restante, sem limitar OS", async () => {
+  const items = ["Primeiro", "Segundo", "Terceiro", "Quarto", "Quinto", "Sexto"]
+    .map((descricao) => ({ descricao, quantidade: 1 }));
+  const base = { descricao: "Pedido", fornecedor: "Empresa", status: "em aberto",
+    total: 10, valor_aberto: 10, deliveryLocationId: "a", deliveryLocation: { name: "Alfa" } };
+  const { get } = await setup([
+    { ...base, id: "1", identifier: "2026-AF-1", itens: items.slice(0, 1) },
+    { ...base, id: "2", identifier: "2026-AF-2", itens: items.slice(0, 3) },
+    { ...base, id: "3", identifier: "2026-AF-3", itens: items.slice(0, 4) },
+    { ...base, id: "4", identifier: "2026-AF-4", itens: items },
+    { ...base, id: "5", identifier: "2026-OS-5", itens: items.slice(0, 4) }
+  ]);
+  const cards = get("deliveryResults").innerHTML.split('<article class="supplier-card">').slice(1)
+    .map((card) => card.slice(0, card.indexOf("</article>")));
+  assert.equal(cards.length, 5);
+  assert.match(cards[0], /Primeiro/);
+  assert.doesNotMatch(cards[0], /Segundo|\(\+/);
+  assert.match(cards[1], /Terceiro/);
+  assert.doesNotMatch(cards[1], /Quarto|\(\+/);
+  assert.match(cards[2], /Terceiro/);
+  assert.doesNotMatch(cards[2], /Quarto/);
+  assert.match(cards[2], /4 itens \(\+1\)/);
+  assert.match(cards[3], /6 itens \(\+3\)/);
+  assert.doesNotMatch(cards[3], /Quarto|Quinto|Sexto/);
+  assert.match(cards[4], /Quarto/);
+  assert.doesNotMatch(cards[4], /\(\+/);
 });
 
 test("resumo mostra apenas AFs em aberto do endereço e totais das AFs", async () => {
@@ -93,7 +128,7 @@ test("resumo mostra apenas AFs em aberto do endereço e totais das AFs", async (
   const alfa = html.slice(html.indexOf('<h2>Alfa</h2>'), html.indexOf('<h2>Beta</h2>'));
   const summary = alfa.slice(alfa.indexOf('id="delivery-summary-0"'));
   assert.match(alfa, /Valor em aberto das AFs do endereço: <strong>R\$ 24\.00/);
-  assert.match(alfa, /Em aberto <strong>R\$ 0\.00/);
+  assert.doesNotMatch(alfa, /2026-AF-3/);
   assert.match(alfa, /Total <strong>R\$ 40\.00/);
   assert.match(summary, /AF 1/);
   assert.match(summary, /AF 2/);
@@ -102,6 +137,23 @@ test("resumo mostra apenas AFs em aberto do endereço e totais das AFs", async (
   assert.doesNotMatch(summary, /R\$ 10\.00/);
   assert.match(summary, /Valor em aberto das AFs listadas: <strong>R\$ 24\.00/);
   assert.match(html, /Valor em aberto das AFs do endereço: <strong>R\$ 15\.00/);
+});
+
+test("resumo usa os mesmos estados de prazo dos cartões e mantém valor em aberto", async () => {
+  const base = { descricao: "Pedido", fornecedor: "Empresa", status: "em aberto", total: 10, valor_aberto: 4,
+    itens: [], deliveryLocationId: "a", deliveryLocation: { name: "Alfa" } };
+  const { get } = await setup([
+    { ...base, id: "1", identifier: "2026-AF-1", data_entrega: "2000-01-01" },
+    { ...base, id: "2", identifier: "2026-AF-2", data_entrega: "2099-12-31" },
+    { ...base, id: "3", identifier: "2026-AF-3", data_entrega: "" }
+  ]);
+  const html = get("deliveryResults").innerHTML;
+  const summary = html.slice(html.indexOf('id="delivery-summary-0"'));
+  assert.match(summary, /class="deadline-pill overdue">Prazo de entrega: <strong>2000-01-01/);
+  assert.match(summary, /class="deadline-pill on-time">Prazo de entrega: <strong>2099-12-31/);
+  assert.match(summary, /class="deadline-pill">Prazo de entrega: <strong>Não informado/);
+  assert.match(summary, /class="deadline-pill">Em aberto: <strong>R\$ 4\.00/);
+  assert.equal((summary.match(/class="table-document-link"/g) || []).length, 3);
 });
 
 test("alternância do resumo afeta apenas o endereço selecionado", async () => {
@@ -134,4 +186,33 @@ test("falhas e encerramento de sessão não mantêm entregas antigas", async () 
   await page.events.authchange();
   assert.equal(page.get("deliveryResults").innerHTML, "");
   assert.match(page.get("deliveryStatus").textContent, /Entre na sua conta/);
+});
+
+test("filtros Entrega e Retira mantêm pedidos de coleta fora da lista de entrega", async () => {
+  const base = { descricao: "Pedido", fornecedor: "Empresa", status: "em aberto", total: 40, valor_aberto: 25,
+    itens: [{ descricao: "Item", quantidade: 2 }] };
+  const collectionOrder = {
+    ...base, id: "PED-RETIRA", identifier: "2026-AF-71", pickupRequired: true,
+    pickupLocation: { name: "Almoxarifado", cep: "01001-000", number: "12", address: "Praça da Sé, Centro, São Paulo - SP", complement: "Portão lateral" },
+    deliveryLocationId: "delivery", deliveryLocation: { name: "Recebimento", description: "Rua A" }
+  };
+  const deliveryOrder = {
+    ...base, id: "PED-ENTREGA", identifier: "2026-AF-72", pickupRequired: false,
+    deliveryLocationId: "delivery", deliveryLocation: { name: "Recebimento", description: "Rua A" }
+  };
+  const { get } = await setup([collectionOrder, deliveryOrder]);
+  const results = get("deliveryResults");
+  assert.match(results.innerHTML, /AF 72/);
+  assert.doesNotMatch(results.innerHTML, /AF 71|Almoxarifado/);
+  const filters = get("deliveryModeFilters");
+  const pickupFilter = filters.filters.find((button) => button.dataset.deliveryMode === "pickup");
+  filters.listeners.click({ target: { closest: () => pickupFilter } });
+  assert.match(results.innerHTML, /AF 71/);
+  assert.match(results.innerHTML, /Almoxarifado/);
+  assert.match(results.innerHTML, /CEP: 01001-000, Nº 12/);
+  assert.doesNotMatch(results.innerHTML, /AF 72|Recebimento/);
+  const deliveryFilter = filters.filters.find((button) => button.dataset.deliveryMode === "delivery");
+  filters.listeners.click({ target: { closest: () => deliveryFilter } });
+  assert.match(results.innerHTML, /AF 72/);
+  assert.doesNotMatch(results.innerHTML, /AF 71/);
 });

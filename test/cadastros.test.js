@@ -156,6 +156,8 @@ test("configuração de pregão separa dados gerais, departamentos vinculados e 
   const itemsPane = html.match(/<section id="tenderItemsPane"[\s\S]*?<\/section>/)[0];
   assert.doesNotMatch(generalPane, /tenderLimitsByDepartment/);
   assert.match(itemsPane, /tenderLimitsByDepartment/);
+  assert.match(itemsPane, /Informe o total de cada item\./);
+  assert.equal((html.match(/Informe o total de cada item\./g) || []).length, 1);
   assert.equal(elements.get("tenderGeneralPane").hidden, false);
   assert.equal(elements.get("tenderDepartmentsPane").hidden, true);
   assert.equal(elements.get("tenderItemsPane").hidden, true);
@@ -259,12 +261,30 @@ test("pregões mostram número, prazo e acesso aos pedidos agrupados à direita"
   assert.equal(details.children[1].textContent, "Número: 010/2026");
   assert.match(details.children[2].textContent, /^Expirando em \d+ (?:dia|dias|mês|meses)$/);
   assert.equal(actions.className, "registration-actions tender-registration-actions");
-  assert.equal(actions.children[0].textContent, "Visão geral");
+  assert.equal(actions.children[0].textContent, "Ver pedidos");
   assert.equal(actions.children[0].href, "../pedidos/pedidos.html?tender=t1");
   assert.deepEqual(actions.children.map((button) => button.className), [
     "btn btn-secondary btn-small", "btn btn-secondary btn-small", "btn btn-secondary btn-small btn-danger"
   ]);
   assert.equal(withoutExpiration.children[0].children[2].textContent, "Sem data de expiração informada");
+});
+
+test("solicitações de fornecedor exibem CPF/CNPJ sem expor o código interno", async () => {
+  const hash = "a".repeat(16);
+  const registrations = [
+    { username: "teste", displayName: "Teste", role: "fornecedor", supplierCode: hash,
+      supplierName: "Loja", supplierCnpj: "12345678901" },
+    { username: "outro", displayName: "Outro", role: "fornecedor", supplierCode: hash }
+  ];
+  const { elements } = await setup("", null, { data: { "/api/registrations": registrations } });
+  const rows = elements.get("registrationsList").children;
+  assert.equal(rows[0].children[0].children[2].textContent, "Fornecedor: Loja · CPF/CNPJ: 123.456.789-01");
+  assert.equal(rows[1].children[0].children[2].textContent, "Fornecedor não cadastrado.");
+  elements.get("searchCatalog").value = "Teste";
+  elements.get("searchCatalog").listeners.input();
+  const result = elements.get("catalogSearchResults").children[0].children[1].children[0].children[1].textContent;
+  assert.match(result, /CPF\/CNPJ: 123\.456\.789-01/);
+  assert.doesNotMatch(result, new RegExp(hash));
 });
 
 test("expiração dos pregões segue as faixas de cor da página inicial", async () => {
@@ -282,7 +302,9 @@ test("expiração dos pregões segue as faixas de cor da página inicial", async
   };
   const { elements } = await setup("", null, { data: {
     "/api/tenders": [
-      { id: "expired", name: "Expirado", expiresOn: "2000-01-01", items: [] },
+      { id: "expired", name: "Expirado", expiresOn: "2000-01-01", items: [{ supplierId: "s1" }, {}] },
+      { id: "failed", name: "Fracassado", expiresOn: "2000-01-01", items: [{}, { supplierId: "" }] },
+      { id: "empty", name: "Sem itens", expiresOn: "2000-01-01", items: [] },
       { id: "short", name: "Menos de um mês", expiresOn: dateAfter(0, 10), items: [] },
       { id: "medium", name: "Até três meses", expiresOn: dateAfter(2), items: [] },
       { id: "long", name: "Mais de três meses", expiresOn: dateAfter(4), items: [] }
@@ -290,10 +312,53 @@ test("expiração dos pregões segue as faixas de cor da página inicial", async
   } });
   const expirationClass = (name) => elements.get("tenderList").children
     .find((row) => row.children[0].children[0].textContent.startsWith(name)).children[0].children[2].className;
+  elements.get("registeredTendersClosed").listeners.click();
   assert.equal(expirationClass("Expirado"), "deadline-pill expired");
+  assert.equal(expirationClass("Fracassado"), "deadline-pill expired");
+  const label = (name) => elements.get("tenderList").children
+    .find((row) => row.children[0].children[0].textContent.startsWith(name)).children[0].children[2].textContent;
+  assert.equal(label("Expirado"), "Expirado");
+  assert.equal(label("Fracassado"), "Fracassado");
+  assert.equal(label("Sem itens"), "Sem itens cadastrados");
+  elements.get("registeredTendersAll").listeners.click();
   assert.equal(expirationClass("Menos"), "deadline-pill overdue");
   assert.equal(expirationClass("Até"), "deadline-pill warning");
   assert.equal(expirationClass("Mais"), "deadline-pill on-time");
+});
+
+test("filtros de licitações separam encerradas e próximas antes de limitar aos dez registros", async () => {
+  const date = new Date();
+  date.setDate(date.getDate() + 10);
+  const soon = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  const active = Array.from({ length: 11 }, (_, index) => ({
+    id: `a${index}`, name: `Ativo ${index}`, expiresOn: "2099-12-31", items: [{ supplierId: "s1" }]
+  }));
+  const tenders = [
+    ...active,
+    { id: "soon", name: "Próximo", expiresOn: soon, items: [{ supplierId: "s1" }] },
+    { id: "expired", name: "Expirado", expiresOn: "2000-01-01", items: [{ supplierId: "s1" }] },
+    { id: "failed", name: "Fracassado", expiresOn: "2000-01-01", items: [{ supplierId: "" }] }
+  ];
+  const { elements, events } = await setup("", null, { data: { "/api/tenders": tenders } });
+  const names = () => elements.get("tenderList").children.map((row) => row.children[0].children[0].textContent);
+  assert.equal(names().length, 10);
+  elements.get("registeredTendersSoon").listeners.click();
+  assert.deepEqual(names(), ["Próximo (1 itens)"]);
+  assert.equal(elements.get("registeredTendersSoon")["aria-pressed"], "true");
+  assert.equal(elements.get("registeredTendersAll")["aria-pressed"], "false");
+  await events.focus.at(-1)();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(names(), ["Próximo (1 itens)"]);
+  elements.get("registeredTendersClosed").listeners.click();
+  assert.deepEqual(names(), ["Expirado (1 itens)", "Fracassado (1 itens)"]);
+  tenders.splice(11);
+  events.focus.at(-1)();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(names(), []);
+  assert.match(elements.get("registeredTendersStatus").textContent, /Nenhuma licitação/);
+  elements.get("registeredTendersAll").listeners.click();
+  assert.equal(names().length, 10);
+  assert.equal(elements.get("registeredTendersClosed")["aria-pressed"], "false");
 });
 
 test("departamentos não vinculados permanecem cinza e azul só indica alteração pendente", () => {

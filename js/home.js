@@ -17,6 +17,11 @@
   const status = document.getElementById("homeTendersStatus");
   const list = document.getElementById("homeTendersList");
   const search = document.getElementById("homeTenderSearch");
+  const filters = [
+    { button: document.getElementById("homeTendersAll"), value: "all" },
+    { button: document.getElementById("homeTendersSoon"), value: "soon" },
+    { button: document.getElementById("homeTendersClosed"), value: "closed" }
+  ];
   const dialog = document.getElementById("tenderItemsDialog");
   const itemsStatus = document.getElementById("tenderItemsStatus");
   const itemsList = document.getElementById("tenderItemsList");
@@ -28,9 +33,11 @@
   let today = "";
   let loading = false;
   let loadError = "";
+  let currentFilter = "all";
   const expirationInfo = (today, expiresOn, fracassado = false) => {
+    if (fracassado) return { label: "Fracassado", tone: "expired" };
     if (!expiresOn) return { label: "Data de expiração não informada", tone: "" };
-    if (expiresOn <= today) return { label: fracassado ? "Fracassado" : "Expirado", tone: "expired" };
+    if (expiresOn <= today) return { label: "Expirado", tone: "expired" };
     const start = new Date(`${today}T00:00:00Z`);
     const end = new Date(`${expiresOn}T00:00:00Z`);
     const days = Math.round((end - start) / 86400000);
@@ -79,6 +86,11 @@
         if (!groups.has(key)) groups.set(key, { name: key ? item.supplierName || "Fornecedor não informado" : "Itens desertos (sem fornecedor)", items: [] });
         groups.get(key).items.push(item);
       });
+      if (groups.has("")) {
+        const desert = groups.get("");
+        groups.delete("");
+        groups.set("", desert);
+      }
       groups.forEach((group, supplierId) => {
         const section = makeElement("section", undefined, "tender-items-group");
         section.appendChild(makeElement("h3", group.name));
@@ -154,7 +166,12 @@
   const renderTenders = () => {
     if (loading || loadError) return;
     const query = searchKey(search.value.trim());
-    const filtered = tenders.filter((tender) => [tender.name, tender.number].some((value) => searchKey(value).includes(query)));
+    const filtered = tenders.filter((tender) => {
+      const tone = expirationInfo(today, tender.expiresOn, tender.fracassado).tone;
+      const matchesStatus = currentFilter === "closed" ? tone === "expired" :
+        currentFilter === "soon" ? tone === "warning" || tone === "overdue" : tone !== "expired";
+      return matchesStatus && [tender.name, tender.number].some((value) => searchKey(value).includes(query));
+    });
     list.replaceChildren();
     status.textContent = !tenders.length ? "Nenhum pregão cadastrado." : !filtered.length ? "Nenhum pregão encontrado." : "";
     filtered.forEach((tender) => {
@@ -176,7 +193,7 @@
         link.href = `pages/pedidos/criar.html?tender=${encodeURIComponent(tender.id)}`;
         actions.appendChild(link);
       } else {
-        const unavailable = makeElement("span", "Indisponível para novo pedido", "muted small");
+        const unavailable = makeElement("span", "Indisponível para novos pedidos", "muted small");
         actions.appendChild(unavailable);
       }
       card.appendChild(actions);
@@ -221,6 +238,15 @@
     }
   };
   search.addEventListener("input", renderTenders);
+  filters.forEach(({ button, value }) => button.addEventListener("click", () => {
+    currentFilter = value;
+    filters.forEach((filter) => {
+      const active = filter.value === currentFilter;
+      filter.button.classList.toggle("active", active);
+      filter.button.setAttribute("aria-pressed", String(active));
+    });
+    renderTenders();
+  }));
   window.addEventListener("resize", limitTenderRows);
   if (window.ResizeObserver) {
     let width = -1;

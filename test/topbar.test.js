@@ -189,11 +189,13 @@ test("clique em campo de data editável abre o calendário nativo", () => {
 test("todas as páginas mantêm o símbolo como link para o início e o favicon azul", () => {
   const pages = [
     ["index.html", "index.html", "img/favicon.svg"],
+    ["pages/redefinir-senha.html", "../index.html", "../img/favicon.svg"],
     ["pages/adm/cadastros.html", "../../index.html", "../../img/favicon.svg"],
     ["pages/pedidos/criar.html", "../../index.html", "../../img/favicon.svg"],
+    ["pages/pedidos/entregas.html", "../../index.html", "../../img/favicon.svg"],
     ["pages/pedidos/pedido.html", "../../index.html", "../../img/favicon.svg"],
     ["pages/pedidos/pedidos.html", "../../index.html", "../../img/favicon.svg"],
-    ["pages/redefinir-senha.html", "../index.html", "../img/favicon.svg"]
+    ["pages/pedidos/tabela.html", "../../index.html", "../../img/favicon.svg"]
   ];
   pages.forEach(([file, home, icon]) => {
     const html = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
@@ -202,6 +204,7 @@ test("todas as páginas mantêm o símbolo como link para o início e o favicon 
     assert.ok(brand.includes(`href="${home}"`), file);
     assert.ok(brand.includes('aria-label="Kovarex - Início"'), file);
     assert.match(brand, /<span class="brand-mark" aria-hidden="true">K<\/span><\/a>$/);
+    assert.match(html, new RegExp(`<a class="nav-link home-nav-link" href="${home.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}">Início</a>`));
     assert.ok(html.includes(`rel="icon" type="image/svg+xml" href="${icon}"`), file);
   });
   const favicon = fs.readFileSync(path.join(__dirname, "..", "img", "favicon.svg"), "utf8");
@@ -209,8 +212,10 @@ test("todas as páginas mantêm o símbolo como link para o início e o favicon 
   assert.match(favicon, /fill="#fff"[^>]*>K<\/text>/);
 });
 
-test("cabeçalhos removem o link Início e apresentam Novo pedido antes de pedidos", () => {
+test("atalho Início fica junto ao K e é ocultado em telas pequenas", () => {
   const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
+  assert.match(css, /\.brand-group\s*\{[^}]*display:\s*flex/s);
+  assert.match(css, /@media\s*\(max-width:\s*760px\)[\s\S]*?\.home-nav-link\s*\{\s*display:\s*none/s);
   const primaryRule = css.match(/\.main-nav\s+\.nav-primary\s*\{([^}]*)\}/);
   assert.ok(primaryRule);
   const primaryOrder = Number(primaryRule[1].match(/\border:\s*(\d+)/)?.[1]);
@@ -243,7 +248,7 @@ test("cabeçalhos removem o link Início e apresentam Novo pedido antes de pedid
     assert.match(nav.slice(createPosition), /Novo pedido<\/a>/);
     assert.match(nav.slice(ordersPosition), /Pedidos<\/a>/);
     assert.match(nav.slice(tablePosition), /Tabela<\/a>/);
-    assert.doesNotMatch(nav, />Início<\/a>|Consultar pedidos/);
+    assert.doesNotMatch(nav, /Consultar pedidos/);
   });
 
 });

@@ -62,6 +62,11 @@
     return { render, load };
   };
   const deliveryLocationLabel = (location) => [location.name, location.description].filter(Boolean).join(" — ");
+  const pickupLocationDescription = (location) => {
+    if (!location) return "";
+    const address = [location.address, location.complement && `Complemento: ${location.complement}`].filter(Boolean).join(", ");
+    return `CEP: ${location.cep}, Nº ${location.number}${address ? ` - ${address}` : ""}`;
+  };
   const nationalHolidays = (year) => {
     const a = year % 19;
     const b = Math.floor(year / 100);
@@ -349,7 +354,7 @@
       ["pendente", "aprovado", "indeferido", "formalizado"].includes(statusValue) ? statusValue : "em aberto";
     const supplierCode = String(order.codigo_fornecedor || "").toLowerCase();
     if (supplierCode && !/^[0-9a-f]{16}$/.test(supplierCode)) {
-      throw new Error(`O pedido ${order.id} tem um código de fornecedor inválido. Use os primeiros 16 caracteres hexadecimais do código antigo.`);
+      throw new Error(`O vínculo do fornecedor do pedido ${order.id} é inválido. Solicite a regularização do cadastro.`);
     }
     if (order.tipo_documento !== undefined && !["", "AF", "OS"].includes(order.tipo_documento)) {
       throw new Error(`O pedido ${order.id} tem um tipo de documento inválido.`);
@@ -362,6 +367,19 @@
     if (order.codigos_documento !== undefined && (!Array.isArray(order.codigos_documento) ||
       order.codigos_documento.some((code) => typeof code !== "string"))) {
       throw new Error(`O pedido ${order.id} tem códigos de documento inválidos.`);
+    }
+    const pickupRequired = order.pickupRequired === undefined ? false : order.pickupRequired;
+    if (typeof pickupRequired !== "boolean") {
+      throw new Error(`O pedido ${order.id} tem uma indicação de coleta inválida.`);
+    }
+    const pickupLocation = pickupRequired ? order.pickupLocation : null;
+    if (pickupRequired && (!pickupLocation || typeof pickupLocation !== "object" || Array.isArray(pickupLocation) ||
+      typeof pickupLocation.name !== "string" || !pickupLocation.name.trim() ||
+      typeof pickupLocation.cep !== "string" || !/^\d{5}-\d{3}$/.test(pickupLocation.cep) ||
+      typeof pickupLocation.number !== "string" || !/^\d{1,12}$/.test(pickupLocation.number) ||
+      typeof pickupLocation.address !== "string" || !pickupLocation.address.trim() ||
+      (pickupLocation.complement !== undefined && typeof pickupLocation.complement !== "string"))) {
+      throw new Error(`O pedido ${order.id} tem um local de coleta inválido.`);
     }
     const shareCode = String(order.codigo_compartilhamento || "");
     if (shareCode && !/^[A-F0-9]{8}$/.test(shareCode)) {
@@ -412,6 +430,7 @@
       cnpj_fornecedor: supplierTaxId,
       AF: String(order.AF || order.af || ""),
       tipo_documento: order.tipo_documento || "",
+      pickupRequired, pickupLocation,
       desdobros: order.desdobros || [],
       status,
       codigo_compartilhamento: shareCode,
@@ -528,5 +547,5 @@
       method: "PATCH", auth: true, body: JSON.stringify(updateData)
     }));
   };
-  window.OrderData = Object.freeze({ money, shortItemDescription, natureLabel, bindSupplierShare, deliveryLocationLabel, estimateDeadline, bindUnitPriceInput, renderItemDescription, positionDescriptionTooltip, scrollDescriptionTooltip, bindDescriptionTooltip, bindSynchronizedScroll, bindDesdobroFields, formatDate, normalizeOrder, loadOrders, loadDeliveryOrders, saveOrder, setStatus, orderLabel, displayOrderLabel, orderIdentifier, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, lookupCep, cepAddress, bindCepAddress, supplierContactSummary, generateShareCode });
+  window.OrderData = Object.freeze({ money, shortItemDescription, natureLabel, bindSupplierShare, deliveryLocationLabel, pickupLocationDescription, estimateDeadline, bindUnitPriceInput, renderItemDescription, positionDescriptionTooltip, scrollDescriptionTooltip, bindDescriptionTooltip, bindSynchronizedScroll, bindDesdobroFields, formatDate, normalizeOrder, loadOrders, loadDeliveryOrders, saveOrder, setStatus, orderLabel, displayOrderLabel, orderIdentifier, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, lookupCep, cepAddress, bindCepAddress, supplierContactSummary, generateShareCode });
 })();
