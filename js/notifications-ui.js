@@ -33,9 +33,13 @@
   };
   const markRead = (entry, link) => {
     if (entry.read) return Promise.resolve(true);
-    if (pending.has(entry.id)) return pending.get(entry.id);
+    const key = `${entry.kind}:${entry.id}`;
+    if (pending.has(key)) return pending.get(key);
     const activeGeneration = generation;
-    const promise = window.OrderData.request(`/api/orders/${encodeURIComponent(entry.orderId)}/notifications/${encodeURIComponent(entry.id)}/read`, {
+    const endpoint = entry.kind === "user"
+      ? `/api/notifications/users/${encodeURIComponent(entry.id)}/read`
+      : `/api/orders/${encodeURIComponent(entry.orderId)}/notifications/${encodeURIComponent(entry.id)}/read`;
+    const promise = window.OrderData.request(endpoint, {
       method: "POST", auth: true
     }).then(() => {
       if (activeGeneration !== generation) return false;
@@ -48,8 +52,8 @@
     }).catch((failure) => {
       if (activeGeneration === generation) error.textContent = `Não foi possível marcar como vista: ${failure.message}`;
       return false;
-    }).finally(() => pending.delete(entry.id));
-    pending.set(entry.id, promise);
+    }).finally(() => { if (pending.get(key) === promise) pending.delete(key); });
+    pending.set(key, promise);
     return promise;
   };
   const render = (events) => {
@@ -64,16 +68,18 @@
     events.forEach((entry) => {
       const link = document.createElement("a");
       link.className = `comment notification-entry${entry.read ? "" : " notification-unread"}`;
-      const target = new URL("pages/pedidos/pedido.html", root);
-      target.searchParams.set("id", entry.orderId);
+      const target = new URL(entry.kind === "user" ? "pages/adm/cadastros.html" : "pages/pedidos/pedido.html", root);
+      target.searchParams.set(entry.kind === "user" ? "tab" : "id", entry.kind === "user" ? "users" : entry.orderId);
       link.href = target.href;
       const title = document.createElement("strong");
-      title.textContent = entry.orderLabel;
+      title.textContent = entry.kind === "user" ? "Nova solicitação de cadastro" : entry.orderLabel;
       const date = document.createElement("time");
       date.dateTime = entry.date;
       date.textContent = new Date(entry.date).toLocaleString("pt-BR");
       const text = document.createElement("p");
-      text.textContent = entry.text;
+      text.textContent = entry.kind === "user"
+        ? `${entry.displayName} (${entry.username}) · ${entry.role === "fornecedor" ? "Fornecedor" : "Solicitador"}`
+        : entry.text;
       link.append(title, date, text);
       link.addEventListener("mouseenter", () => { void markRead(entry, link); });
       link.addEventListener("focus", () => { void markRead(entry, link); });
@@ -96,23 +102,52 @@
     const activeGeneration = generation;
     const activeRevision = readRevision;
     try {
-      const result = await window.OrderData.request("/api/notifications", { auth: true });
+      const role = sessionStorage.getItem("kova_role");
+      const username = sessionStorage.getItem("kova_user");
+      const requests = [window.OrderData.request("/api/notifications", { auth: true })];
+      if (["comprador", "administrador"].includes(role)) {
+        requests.push(window.OrderData.request("/api/notifications/users", { auth: true }));
+      }
+      const responses = await Promise.allSettled(requests);
       if (activeGeneration !== generation) return;
       if (activeRevision !== readRevision) {
         refreshRequested = true;
         renderRequested ||= renderList;
         return;
       }
-      if (!result || !Number.isSafeInteger(result.unread) || result.unread < 0 || !Array.isArray(result.events)) {
-        throw new Error("Resposta de notificações inválida.");
-      }
-      setCount(result.unread);
+      const events = [];
+      let totalUnread = 0;
+      const failures = [];
+      responses.forEach((response, index) => {
+        if (response.status === "rejected") {
+          failures.push(response.reason.message);
+          return;
+        }
+        const result = response.value;
+        const entries = index === 0 ? result?.events : result?.notifications;
+        if (!result || !Number.isSafeInteger(result.unread) || result.unread < 0 || !Array.isArray(entries) ||
+            (index === 1 && !username)) {
+          failures.push("Resposta de notificações inválida.");
+          return;
+        }
+        totalUnread += result.unread;
+        events.push(...entries.map((entry) => index === 0 ? { ...entry, kind: "order" } : {
+          ...entry, kind: "user", date: entry.createdAt, read: Array.isArray(entry.readBy) && entry.readBy.includes(username)
+        }));
+      });
+      events.sort((a, b) => Number(a.read) - Number(b.read) || String(b.date).localeCompare(String(a.date)));
+      setCount(totalUnread);
+      const message = failures.length ? `Não foi possível carregar todas as notificações: ${failures.join(" ")}` : "";
+      error.textContent = message;
+      button.title = message;
       if (renderList) {
-        dialog.querySelector("#notificationHint").textContent = result.unread > result.events.filter((entry) => !entry.read).length
+        dialog.querySelector("#notificationHint").textContent = totalUnread > events.filter((entry) => !entry.read).length
           ? "Há mais notificações não lidas. Feche e abra a caixa após visualizar as exibidas." : "";
-        render(result.events);
+        render(events);
+        if (!events.length && failures.length) {
+          list.children[0].textContent = "Não foi possível carregar as notificações. Verifique a conexão e tente novamente.";
+        }
       }
-      error.textContent = "";
     } catch (failure) {
       if (activeGeneration === generation) {
         const message = `Não foi possível carregar as notificações: ${failure.message}`;
@@ -142,6 +177,7 @@
   dialog.addEventListener("close", () => { if (sessionStorage.getItem("kova_token")) void refresh(); });
   const updateAccess = () => {
     generation++;
+    pending.clear();
     const allowed = Boolean(sessionStorage.getItem("kova_token"));
     button.classList.toggle("hidden", !allowed);
     if (!allowed) {
@@ -154,6 +190,7 @@
   };
   window.addEventListener("authchange", updateAccess);
   window.addEventListener("notificationchange", () => { if (!dialog.open) void refresh(); });
+  window.addEventListener("userschange", () => { void refresh(dialog.open); });
   window.addEventListener("focus", () => { if (!dialog.open) void refresh(); });
   setInterval(() => { if (!document.hidden && !dialog.open) void refresh(); }, 30000);
   updateAccess();

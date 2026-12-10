@@ -120,3 +120,95 @@ test("falhas de conexão limpam a contagem e mostram erro em vez de notificaçã
   assert.match(list.children[0].textContent, /Não foi possível carregar as notificações/);
   assert.match(error.textContent, /API indisponível/);
 });
+
+test("solicitações aparecem junto a eventos de pedidos e são marcadas como lidas individualmente", async () => {
+  const nav = new Element("nav");
+  const badge = new Element("span");
+  const list = new Element("div");
+  const error = new Element("p");
+  const hint = new Element("p");
+  const closeButton = new Element("button");
+  const events = {};
+  const calls = [];
+  let userLoadFailure = false;
+  const userNotification = { id: "new-1", username: "novo", displayName: "Novo usuário", role: "solicitador",
+    createdAt: "2026-12-05T12:00:00.000Z", readBy: [] };
+  const document = {
+    currentScript: { src: "http://localhost:8765/js/notifications-ui.js" },
+    hidden: false, body: new Element("body"), querySelector: () => nav,
+    createElement(tag) {
+      const element = new Element(tag);
+      if (tag === "button") element.badge = badge;
+      if (tag === "dialog") Object.assign(element, { list, error, hint, closeButton });
+      return element;
+    }
+  };
+  const values = { kova_token: "token", kova_role: "comprador", kova_user: "bia" };
+  const sessionStorage = { getItem: (key) => values[key] || null };
+  const window = {
+    addEventListener(type, callback) { events[type] = callback; },
+    OrderData: { async request(url) {
+      calls.push(url);
+      if (url === "/api/notifications") return { unread: 1, events: [{ id: "event1", orderId: "PED-1",
+        orderLabel: "AF 1", text: "Nota nova", date: "2026-12-04T12:00:00.000Z", read: false }] };
+      if (url === "/api/notifications/users") {
+        if (userLoadFailure) throw new Error("Cadastros indisponíveis");
+        return { unread: userNotification.readBy.length ? 0 : 1, notifications: [userNotification] };
+      }
+      if (url === "/api/notifications/users/new-1/read") { userNotification.readBy.push("bia"); return; }
+      throw new Error("Rota inesperada");
+    } }
+  };
+  const location = { href: "" };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "notifications-ui.js"), "utf8"), {
+    document, window, sessionStorage, location, URL, setInterval() {}
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(badge.textContent, "2");
+  nav.children[0].listeners.click();
+  await new Promise((resolve) => setImmediate(resolve));
+  const userLink = list.children.find((entry) => entry.href.includes("cadastros.html"));
+  assert.match(userLink.href, /cadastros\.html\?tab=users$/);
+  assert.match(userLink.children[2].textContent, /Novo usuário/);
+  let prevented = false;
+  await userLink.listeners.click({ preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(location.href, userLink.href);
+  assert.equal(badge.textContent, "1");
+  assert.ok(calls.includes("/api/notifications/users/new-1/read"));
+  assert.equal(userLink.classList.contains("notification-unread"), false);
+  assert.equal(error.textContent, "");
+  assert.ok(events.userschange);
+  userLoadFailure = true;
+  events.userschange();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(badge.textContent, "1");
+  assert.match(error.textContent, /Cadastros indisponíveis/);
+  assert.ok(list.children.some((entry) => entry.href && entry.href.includes("pedido.html")));
+});
+
+test("fornecedor não consulta notificações administrativas", async () => {
+  const nav = new Element("nav");
+  const calls = [];
+  const document = {
+    currentScript: { src: "http://localhost:8765/js/notifications-ui.js" }, hidden: false,
+    body: new Element("body"), querySelector: () => nav,
+    createElement(tag) {
+      const element = new Element(tag);
+      if (tag === "button") element.badge = new Element();
+      if (tag === "dialog") Object.assign(element, { list: new Element(), error: new Element(),
+        hint: new Element(), closeButton: new Element() });
+      return element;
+    }
+  };
+  const window = { addEventListener() {}, OrderData: { async request(url) {
+    calls.push(url);
+    return { unread: 0, events: [] };
+  } } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "notifications-ui.js"), "utf8"), {
+    document, window, URL, setInterval() {},
+    sessionStorage: { getItem: (key) => ({ kova_token: "token", kova_role: "fornecedor" })[key] || null }
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls, ["/api/notifications"]);
+});

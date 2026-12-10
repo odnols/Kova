@@ -3,7 +3,6 @@
   const $ = (id) => document.getElementById(id);
   const request = window.OrderData.request;
   let units = [], natures = [], items = [], departments = [], tenders = [], locations = [], registrations = [], suppliers = [];
-  let userNotifications = [];
   let editingTender = "", editingUnit = "", editingNature = "", editingItem = "", editingLocation = "", editingSupplier = "";
   let deletionBlocks = {};
   let representativesSequence = 0;
@@ -195,7 +194,7 @@
       if (newType) updateData.itemType = newType;
       if (newNature) updateData.natureId = newNature;
       if (newUnit) updateData.unitId = newUnit;
-      
+
       await Promise.all(Array.from(selectedItems).map((itemId) =>
         request(`/api/catalog-items/${encodeURIComponent(itemId)}`, {
           auth: true,
@@ -1022,43 +1021,9 @@
     $("tenderStatus").textContent = tenders.length ? "" : "Nenhuma licitação cadastrada.";
     renderTenderList();
 
-    const unreadNotifications = userNotifications.filter((n) => !n.readBy || !n.readBy.includes(sessionStorage.getItem("kova_username")));
-    $("userNotificationsList").replaceChildren();
-    $("userNotificationsStatus").textContent = unreadNotifications.length ? "" : "Nenhuma notificação de novo usuário.";
-    unreadNotifications.forEach((notification) => {
-      const row = document.createElement("div");
-      row.className = "registration-row";
-      const name = document.createElement("strong");
-      name.textContent = notification.displayName;
-      const username = document.createElement("p");
-      username.className = "muted";
-      username.textContent = `Usuário: ${notification.username} · Perfil: ${notification.role === "fornecedor" ? "Fornecedor" : "Solicitador"} · Data: ${new Date(notification.createdAt).toLocaleString("pt-BR")}`;
-      const details = document.createElement("div");
-      details.append(name, username);
-      const actions = document.createElement("div");
-      actions.className = "registration-actions";
-      const viewButton = document.createElement("button");
-      viewButton.type = "button";
-      viewButton.className = "btn btn-primary btn-small";
-      viewButton.textContent = "Revisar";
-      viewButton.addEventListener("click", async () => {
-        try {
-          await request(`/api/notifications/users/${encodeURIComponent(notification.id)}/read`, { auth: true, method: "POST" });
-          notification.readBy = notification.readBy || [];
-          notification.readBy.push(sessionStorage.getItem("kova_username"));
-          row.style.opacity = "0.6";
-          viewButton.disabled = true;
-        } catch (error) {
-          $("userNotificationsError").textContent = `Erro ao marcar como lido: ${error.message}`;
-        }
-      });
-      actions.appendChild(viewButton);
-      row.append(details, actions);
-      $("userNotificationsList").appendChild(row);
-    });
-
+    $("registrationsPanel").hidden = !registrations.length;
     $("registrationsList").replaceChildren();
-    $("userStatus").textContent = registrations.length ? "" : "Nenhuma solicitação de cadastro pendente.";
+    $("userStatus").textContent = "";
     registrations.forEach((registration) => {
       const row = document.createElement("div");
       row.className = "registration-row";
@@ -1160,8 +1125,7 @@
       request("/api/units", { auth: true }), request("/api/item-natures", { auth: true }), request("/api/catalog-items", { auth: true }),
       window.DepartmentData.load(), request("/api/tenders", { auth: true }), request("/api/delivery-locations", { auth: true }),
       request("/api/registrations", { auth: true }), request("/api/suppliers", { auth: true }),
-      request("/api/catalog/deletion-blockers", { auth: true }), 
-      request("/api/notifications/users", { auth: true }).catch(() => ({ unread: 0, notifications: [] }))
+      request("/api/catalog/deletion-blockers", { auth: true })
     ]);
     if (sequence !== loadSequence) return;
     const blockers = data[8];
@@ -1170,7 +1134,6 @@
       throw new Error("A API retornou informações de vínculos inválidas.");
     }
     [units, natures, items, departments, tenders, locations, registrations, suppliers, deletionBlocks] = data;
-    userNotifications = (data[9] && data[9].notifications) || [];
     render();
     renderTenderDepartments(selectedTenderDepartments(), Boolean(editingTender), true);
     syncTenderAllocations();

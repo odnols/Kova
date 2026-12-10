@@ -753,6 +753,53 @@ test("tipo do item é carregado na edição e obrigatório para itens antigos", 
   assert.equal(JSON.parse(calls.find((call) => call.options.method === "PATCH").options.body).itemType, "servico");
 });
 
+test("edição em lote permite alterar só o tipo enviando apenas o campo selecionado", async () => {
+  const { elements, calls } = await setup("", null, { data: {
+    "/api/catalog-items": [
+      { id: "i1", name: "Mesa", itemType: "material", natureId: "n1", unitId: "u1" },
+      { id: "i2", name: "Cadeira", itemType: "material", natureId: "n2", unitId: "u2" }
+    ]
+  } });
+  for (const row of elements.get("itemList").children) {
+    const checkbox = row.children[1];
+    checkbox.checked = true;
+    checkbox.listeners.change();
+  }
+  elements.get("bulkTypeSelector").value = "servico";
+  elements.get("bulkTypeSelector").listeners.change();
+  assert.equal(elements.get("bulkEditApplyBtn").disabled, false);
+  await elements.get("bulkEditApplyBtn").listeners.click();
+  const updates = calls.filter((call) => call.url.startsWith("/api/catalog-items/") && call.options.method === "PATCH");
+  assert.deepEqual(updates.map((update) => [update.url, JSON.parse(update.options.body)]), [
+    ["/api/catalog-items/i1", { itemType: "servico" }],
+    ["/api/catalog-items/i2", { itemType: "servico" }]
+  ]);
+});
+
+test("edição em lote permite alterar vários campos sem incluir campos não selecionados", async () => {
+  const { elements, calls } = await setup("", null, { data: {
+    "/api/item-natures": [{ id: "n1", name: "Consumo" }, { id: "n2", name: "Patrimônio" }],
+    "/api/catalog-items": [
+      { id: "i1", name: "Mesa", itemType: "material", natureId: "n1", unitId: "u1" },
+      { id: "i2", name: "Cadeira", itemType: "material", natureId: "n1", unitId: "u1" }
+    ]
+  } });
+  for (const row of elements.get("itemList").children) {
+    const checkbox = row.children[1];
+    checkbox.checked = true;
+    checkbox.listeners.change();
+  }
+  elements.get("bulkTypeSelector").value = "patrimonio";
+  elements.get("bulkNatureSelector").value = "n2";
+  elements.get("bulkTypeSelector").listeners.change();
+  await elements.get("bulkEditApplyBtn").listeners.click();
+  const updates = calls.filter((call) => call.url.startsWith("/api/catalog-items/") && call.options.method === "PATCH");
+  assert.deepEqual(updates.map((update) => [update.url, JSON.parse(update.options.body)]), [
+    ["/api/catalog-items/i1", { itemType: "patrimonio", natureId: "n2" }],
+    ["/api/catalog-items/i2", { itemType: "patrimonio", natureId: "n2" }]
+  ]);
+});
+
 test("cadastro de item informa quando a API não confirma o tipo", async () => {
   const { elements } = await setup("", null, {
     request: (url, options) => options.method === "POST" && url === "/api/catalog-items"
@@ -1367,6 +1414,17 @@ test("resultado de solicitação pendente abre a análise da solicitação selec
   action.listeners.click();
   assert.equal(elements.get("tab-users").hidden, false);
   assert.equal(elements.get("registrationsList").children[1].children[1].children[0].focused, true);
+});
+
+test("solicitações de cadastro aparecem somente enquanto houver pendentes", async () => {
+  const pending = [{ username: "novo", displayName: "Novo", role: "solicitador", departmentIds: [] }];
+  const { elements, events } = await setup("", null, { data: { "/api/registrations": pending } });
+  assert.equal(elements.get("registrationsPanel").hidden, false);
+  pending.length = 0;
+  events.departmentschange.forEach((callback) => callback());
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(elements.get("registrationsPanel").hidden, true);
+  assert.equal(elements.get("registrationsList").children.length, 0);
 });
 
 test("pesquisa ignora acentos e restaura a guia anterior quando limpa", async () => {

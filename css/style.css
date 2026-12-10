@@ -951,6 +951,12 @@ body {
   margin: 12px 0;
 }
 
+.delivery-location .table-scroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .delivery-location .items-table th {
   text-align: center;
 }
@@ -1881,6 +1887,11 @@ input {
 #formalizedSuppliers ul {
     margin: 8px 0 0;
     padding-left: 20px
+}
+
+.formalization-expense select,
+.formalization-number-compact input {
+    max-width: 220px
 }
 
 #exemptionFiles {
@@ -3888,9 +3899,9 @@ input {
 
 .admin-tabs .admin-import-action {
   margin-left: auto;
-  border: 1px solid #b8c5d0;
-  background: #d7dfe6;
-  color: #253f77;
+  border: 1px solid #c99b3a;
+  background: #fff3dc;
+  color: #76500d;
 }
 
 [data-theme="dark"] .admin-tabs .admin-import-action {
@@ -4418,17 +4429,25 @@ input {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
   gap: 16px;
   margin-bottom: 16px;
 }
 
 .items-list-header h2 {
   margin: 0;
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .items-controls {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
   gap: 12px;
   align-items: center;
 }
@@ -4445,6 +4464,9 @@ input {
 
 .bulk-edit-toolbar {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
   gap: 12px;
   align-items: center;
   padding: 12px;
@@ -4468,6 +4490,9 @@ input {
 }
 
 .bulk-edit-select {
+  flex: 1 1 140px;
+  min-width: 0;
+  max-width: 100%;
   padding: 6px 8px;
   border: 1px solid #d7e1e7;
   border-radius: 4px;

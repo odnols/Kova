@@ -701,6 +701,48 @@ test("distribuição agrupa itens por fornecedor e tipo e exige classificar todo
   assert.equal(calls[0].encerrar, true);
 });
 
+test("distribuição exige despesa por item e agrupa documentos por desdobro", async () => {
+  const options = { desdobrosAF: [11, 22], desdobros: [11, 22], itens: [
+    { codigo: 1, itemType: "material", descricao: "Papel", quantidade: 1, valor_unitario: 3 },
+    { codigo: 2, itemType: "material", descricao: "Caneta", quantidade: 1, valor_unitario: 4 },
+    { codigo: 3, itemType: "material", descricao: "Mesa", quantidade: 1, valor_unitario: 5 }
+  ] };
+  const { elements, calls } = await setup(options);
+  addSupplier(elements, "fornecedor");
+  [0, 1, 2].forEach((index) => assign(elements, index, "s1"));
+  await submitFormalization(elements);
+  assert.match(elements.get("detailsError").textContent, /Selecione a despesa/);
+  const choose = (index, value) => {
+    const fields = elements.get("formalizationSuppliers").children[0].children.filter((child) =>
+      child.className === "field formalization-expense");
+    const select = fields[index].children[1];
+    select.value = String(value);
+    select.listeners.change();
+  };
+  choose(0, 11);
+  choose(1, 22);
+  choose(2, 11);
+  const fields = elements.get("formalizationSuppliers").children[0].children.filter((child) =>
+    child.className === "field formalization-number-compact");
+  assert.equal(fields.length, 2);
+  for (const [field, number] of fields.map((field, index) => [field, String(101 + index)])) {
+    field.children[1].value = number;
+    field.children[1].listeners.input();
+  }
+  await elements.get("saveFormalizationDraft").listeners.click();
+  const draft = calls[0].rascunho;
+  assert.deepEqual(draft.itens.map((item) => item.desdobro), [11, 22, 11]);
+  const restored = await setup({ ...options, formalizacaoRascunho: draft });
+  const restoredFields = restored.elements.get("formalizationSuppliers").children[0].children.filter((child) =>
+    child.className === "field formalization-number-compact");
+  assert.deepEqual(restoredFields.map((field) => field.children[1].value), ["101", "102"]);
+  await submitFormalization(restored.elements);
+  assert.deepEqual(restored.calls[0].formalizacoes.map(({ desdobro, numero, itens }) => [desdobro, numero, itens]), [
+    [11, "101", [{ codigo: 1, preco: 3 }, { codigo: 3, preco: 5 }]],
+    [22, "102", [{ codigo: 2, preco: 4 }]]
+  ]);
+});
+
 test("rascunho restaura fornecedores, preços e fracassados e pode ser salvo novamente", async () => {
   const { elements, calls } = await setup({ formalizacaoRascunho: {
     itens: [{ codigo: 1, supplierId: "s1", preco: 8, fracassado: false }],
@@ -763,6 +805,37 @@ test("dispensa antiga exige desdobros e permite encerrar todos fracassados", asy
   await submitFormalization(failed.elements);
   assert.deepEqual(failed.calls[0].formalizacoes, []);
   assert.deepEqual(failed.calls[0].fracassados, [1]);
+});
+
+test("dispensa antiga permite distribuir desdobros informados na formalização", async () => {
+  const { elements, calls } = await setup({ desdobros: undefined, itens: [
+    { codigo: 1, itemType: "material", descricao: "Papel", quantidade: 1, valor_unitario: 3 },
+    { codigo: 2, itemType: "material", descricao: "Caneta", quantidade: 1, valor_unitario: 4 }
+  ] });
+  addSupplier(elements, "fornecedor");
+  assign(elements, 0, "s1");
+  assign(elements, 1, "s1");
+  elements.get("formalizationAFDesdobro").value = "11";
+  elements.get("formalizationAFAddDesdobro").listeners.click();
+  const additional = elements.get("formalizationAFAdditionalDesdobros");
+  additional.children[0].children[0].value = "22";
+  additional.listeners.change();
+  let expenses = elements.get("formalizationSuppliers").children[0].children.filter((child) =>
+    child.className === "field formalization-expense");
+  expenses[0].children[1].value = "11";
+  expenses[0].children[1].listeners.change();
+  expenses = elements.get("formalizationSuppliers").children[0].children.filter((child) =>
+    child.className === "field formalization-expense");
+  expenses[1].children[1].value = "22";
+  expenses[1].children[1].listeners.change();
+  const fields = elements.get("formalizationSuppliers").children[0].children.filter((child) =>
+    child.className === "field formalization-number-compact");
+  fields.forEach((field, index) => {
+    field.children[1].value = String(101 + index);
+    field.children[1].listeners.input();
+  });
+  await submitFormalization(elements);
+  assert.deepEqual(calls[0].formalizacoes.map((doc) => [doc.desdobro, doc.desdobros]), [[11, [11, 22]], [22, [11, 22]]]);
 });
 
 test("comprador edita o título compartilhado e abre a edição de AF/OS de dispensa finalizada", async () => {

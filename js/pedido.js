@@ -346,6 +346,14 @@
     window.CommentUI.render(list, order.comentarios, "Nenhuma mensagem registrada.");
     refreshFollowing().catch(showError);
   };
+  const configuredDesdobros = (type) => {
+    const typed = order[`desdobros${type}`];
+    if (typed?.length) return typed;
+    if (!order.desdobrosAF?.length && !order.desdobrosOS?.length) return order.desdobros || [];
+    const otherType = type === "AF" ? "OS" : "AF";
+    return order.itens.some((item) => !item.formalizacaoId &&
+      (item.itemType === "servico" ? "OS" : "AF") === otherType) ? [] : order.desdobros || [];
+  };
   const renderExemption = () => {
     const buyer = ["comprador", "administrador"].includes(role);
     $("exemptionStatus").textContent = `Situação: ${order.status}`;
@@ -354,8 +362,8 @@
     const pendingItems = order.itens.filter((item) => !item.formalizacaoId);
     const hasAF = pendingItems.some((item) => item.itemType === "material" || item.itemType === "patrimonio");
     const hasOS = pendingItems.some((item) => item.itemType === "servico");
-    const afDesdobros = order.desdobrosAF?.length ? order.desdobrosAF : (!hasOS ? order.desdobros : []);
-    const osDesdobros = order.desdobrosOS?.length ? order.desdobrosOS : (!hasAF ? order.desdobros : []);
+    const afDesdobros = configuredDesdobros("AF");
+    const osDesdobros = configuredDesdobros("OS");
     $("formalizationAFGroup").hidden = !hasAF || Boolean(afDesdobros?.length);
     $("formalizationOSGroup").hidden = !hasOS || Boolean(osDesdobros?.length);
     $("formalizationAFDesdobroField").hidden = !hasAF || Boolean(afDesdobros?.length);
@@ -431,6 +439,13 @@
   };
   const documentType = (item) => item.itemType === "servico" ? "OS" : "AF";
   const draftItem = (item) => formalizationDraft.itens.find((entry) => entry.codigo === item.codigo);
+  const availableDesdobros = (type) => {
+    const configured = configuredDesdobros(type);
+    if (configured?.length) return configured;
+    const inputs = [$(`formalization${type}Desdobro`), ...$(`formalization${type}AdditionalDesdobros`).querySelectorAll("input")];
+    return [...new Set(inputs.map((input) => input.value.trim()).filter((value) => /^\d+$/.test(value))
+      .map(Number).filter((value) => Number.isSafeInteger(value) && value > 0))];
+  };
   const renderExemptionItems = () => {
     const list = $("exemptionItems");
     list.replaceChildren();
@@ -575,11 +590,41 @@
       hint.textContent = `${assigned.length} item(ns) vinculado(s). Solte itens aqui.`;
       dropTarget.appendChild(hint);
       const list = document.createElement("ul");
+      const expenseFields = [];
       assigned.forEach((entry) => {
         const item = order.itens.find((candidate) => candidate.codigo === entry.codigo);
         if (!item) return;
         const listItem = document.createElement("li");
         listItem.textContent = item.descricao;
+        const values = availableDesdobros(documentType(item));
+        if (values.length > 1) {
+          const field = document.createElement("div");
+          field.className = "field formalization-expense";
+          const label = document.createElement("label");
+          label.textContent = `${item.descricao} — Despesa (desdobro)`;
+          const select = document.createElement("select");
+          select.id = `formalization-expense-${item.codigo}`;
+          label.htmlFor = select.id;
+          select.setAttribute("aria-label", `Despesa de ${item.descricao}`);
+          const empty = document.createElement("option");
+          empty.value = "";
+          empty.textContent = "Selecione a despesa";
+          select.appendChild(empty);
+          values.forEach((value) => {
+            const option = document.createElement("option");
+            option.value = String(value);
+            option.textContent = String(value);
+            select.appendChild(option);
+          });
+          select.value = values.includes(entry.desdobro) ? String(entry.desdobro) : "";
+          select.addEventListener("change", () => {
+            entry.desdobro = select.value ? Number(select.value) : undefined;
+            renderFormalizationSuppliers();
+            $(select.id).focus();
+          });
+          field.append(label, select);
+          expenseFields.push(field);
+        }
         list.appendChild(listItem);
       });
       dropTarget.appendChild(list);
@@ -606,22 +651,41 @@
         assignItem(movingItemCodigo);
       });
       group.appendChild(dropTarget);
+      group.append(...expenseFields);
       for (const type of ["AF", "OS"]) {
-        if (!assigned.some((entry) => order.itens.some((item) => item.codigo === entry.codigo && documentType(item) === type))) continue;
-        const doc = formalizationDraft.documentos.find((entry) => entry.supplierId === supplierId && entry.tipo_documento === type);
-        const field = document.createElement("div");
-        field.className = "field";
-        const label = document.createElement("label");
-        label.textContent = `Número da ${type} — ${supplier?.name || "fornecedor indisponível"}`;
-        const input = document.createElement("input");
-        input.type = "text";
-        input.inputMode = "numeric";
-        input.maxLength = 80;
-        input.value = doc.numero;
-        input.setAttribute("aria-label", label.textContent);
-        input.addEventListener("input", () => { doc.numero = input.value; });
-        field.append(label, input);
-        group.appendChild(field);
+        const values = availableDesdobros(type);
+        const typed = assigned.filter((entry) => order.itens.some((item) => item.codigo === entry.codigo && documentType(item) === type));
+        const oldDoc = formalizationDraft.documentos.find((entry) =>
+          entry.supplierId === supplierId && entry.tipo_documento === type && entry.desdobro === undefined);
+        if (values.length > 1 && typed.length && oldDoc?.numero) {
+          const hint = document.createElement("p");
+          hint.className = "field-hint";
+          hint.textContent = `Número de ${type} do rascunho anterior: ${oldDoc.numero}. Informe-o na despesa correspondente.`;
+          group.appendChild(hint);
+        }
+        const groups = values.length > 1 ? values.filter((value) => typed.some((entry) => entry.desdobro === value))
+          : (typed.length ? [undefined] : []);
+        for (const desdobro of groups) {
+          let doc = formalizationDraft.documentos.find((entry) =>
+            entry.supplierId === supplierId && entry.tipo_documento === type && entry.desdobro === desdobro);
+          if (!doc) {
+            doc = { supplierId, tipo_documento: type, numero: "", ...(desdobro === undefined ? {} : { desdobro }) };
+            formalizationDraft.documentos.push(doc);
+          }
+          const field = document.createElement("div");
+          field.className = values.length > 1 ? "field formalization-number-compact" : "field";
+          const label = document.createElement("label");
+          label.textContent = `Número da ${type} — ${supplier?.name || "fornecedor indisponível"}${desdobro === undefined ? "" : ` — despesa ${desdobro}`}`;
+          const input = document.createElement("input");
+          input.type = "text";
+          input.inputMode = "numeric";
+          input.maxLength = 80;
+          input.value = doc.numero;
+          input.setAttribute("aria-label", label.textContent);
+          input.addEventListener("input", () => { doc.numero = input.value; });
+          field.append(label, input);
+          group.appendChild(field);
+        }
       }
       const remove = document.createElement("button");
       remove.type = "button";
@@ -637,6 +701,39 @@
       container.appendChild(group);
     }
   };
+  for (const type of ["AF", "OS"]) {
+    const updateDesdobros = () => {
+      const values = availableDesdobros(type);
+      if (values.length) {
+        let changed = false;
+        formalizationDraft.itens.forEach((entry) => {
+          const item = order.itens.find((candidate) => candidate.codigo === entry.codigo);
+          if (item && documentType(item) === type && entry.desdobro !== undefined && !values.includes(entry.desdobro)) {
+            delete entry.desdobro;
+            changed = true;
+          }
+        });
+        if (values.length === 1) {
+          for (const doc of formalizationDraft.documentos.filter((entry) => entry.tipo_documento === type && entry.desdobro === values[0])) {
+            const single = formalizationDraft.documentos.find((entry) =>
+              entry.supplierId === doc.supplierId && entry.tipo_documento === type && entry.desdobro === undefined);
+            if (single) single.numero = doc.numero;
+          }
+        }
+        formalizationDraft.documentos = formalizationDraft.documentos.filter((doc) => {
+          const keep = doc.tipo_documento !== type || doc.desdobro === undefined ||
+            (values.length > 1 && values.includes(doc.desdobro));
+          if (!keep && !values.includes(doc.desdobro)) changed = true;
+          return keep;
+        });
+        if (changed) $("detailsStatus").textContent = "Desdobros removidos: revise as despesas e os números da distribuição.";
+      }
+      renderFormalizationSuppliers();
+    };
+    $(`formalization${type}Desdobro`).addEventListener("change", updateDesdobros);
+    $(`formalization${type}AdditionalDesdobros`).addEventListener("change", updateDesdobros);
+    $(`formalization${type}AdditionalDesdobros`).addEventListener("click", updateDesdobros);
+  }
   const renderSupplierResults = () => {
     const input = $("formalizationSupplier");
     const results = $("formalizationSupplierResults");
@@ -988,27 +1085,34 @@
       const item = order.itens.find((candidate) => candidate.codigo === entry.codigo);
       return !item || (!entry.fracassado && !["material", "patrimonio", "servico"].includes(item.itemType));
     })) throw new Error("Não foi possível identificar o tipo de um item da dispensa.");
+    if (selected.some((entry) => {
+      if (entry.fracassado) return false;
+      const item = order.itens.find((candidate) => candidate.codigo === entry.codigo);
+      const values = availableDesdobros(documentType(item));
+      return values.length > 1 && !values.includes(entry.desdobro);
+    })) throw new Error("Selecione a despesa de cada item distribuído.");
     if (selected.some((entry) => !entry.fracassado && !formalizationDraft.documentos.some((doc) =>
       doc.supplierId === entry.supplierId &&
-      order.itens.some((item) => item.codigo === entry.codigo && documentType(item) === doc.tipo_documento)))) {
+      order.itens.some((item) => item.codigo === entry.codigo && documentType(item) === doc.tipo_documento &&
+        doc.desdobro === (availableDesdobros(doc.tipo_documento).length > 1 ? entry.desdobro : undefined))))) {
       throw new Error("A distribuição do fornecedor está incompleta. Remova e adicione o fornecedor novamente.");
     }
-    const pendingItems = order.itens.filter((item) => !item.formalizacaoId);
-    const hasAF = pendingItems.some((item) => item.itemType === "material" || item.itemType === "patrimonio");
-    const hasOS = pendingItems.some((item) => item.itemType === "servico");
-    const afDesdobros = order.desdobrosAF?.length ? order.desdobrosAF : (!hasOS ? order.desdobros : []);
-    const osDesdobros = order.desdobrosOS?.length ? order.desdobrosOS : (!hasAF ? order.desdobros : []);
+    const afDesdobros = configuredDesdobros("AF");
+    const osDesdobros = configuredDesdobros("OS");
     const formalizacoes = [];
     for (const doc of formalizationDraft.documentos) {
       const { supplierId, tipo_documento: type } = doc;
+      const values = availableDesdobros(type);
       const itens = selected.filter((entry) => !entry.fracassado && entry.supplierId === supplierId &&
-        order.itens.some((item) => item.codigo === entry.codigo && documentType(item) === type))
+        order.itens.some((item) => item.codigo === entry.codigo && documentType(item) === type) &&
+        doc.desdobro === (values.length > 1 ? entry.desdobro : undefined))
         .map(({ codigo, preco }) => ({ codigo, preco }));
       if (!itens.length) continue;
       const number = doc.numero.trim();
       if (!/^\d{1,80}$/.test(number)) throw new Error(`Informe o número da ${type} usando apenas dígitos.`);
       const hasDesdobros = type === "AF" ? afDesdobros?.length : osDesdobros?.length;
       const group = { supplierId, numero: number, itens };
+      if (doc.desdobro !== undefined) group.desdobro = doc.desdobro;
       if (!hasDesdobros) group.desdobros = type === "AF" ? desdobroFields.read() : formalizationDesdobrosOS.read();
       formalizacoes.push(group);
     }
