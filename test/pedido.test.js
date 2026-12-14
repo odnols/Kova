@@ -204,17 +204,30 @@ test("acompanhamento fica ao lado de voltar e identifica a ação disponível", 
   assert.match(html, /id="followOrder"[^>]*>[^<]*<\/button><a class="btn btn-secondary" href="pedidos\.html">Voltar<\/a>/);
   const { elements, calls } = await setup({ origem: "licitacao", tipo_documento: "AF" });
   const button = elements.get("followOrder");
-  assert.equal(button.textContent, "🔔 Acompanhar pedido");
+  assert.equal(button.textContent, "🔔 Acompanhar");
   assert.equal(button["aria-pressed"], "false");
   await button.listeners.click();
   assert.equal(JSON.parse(calls.at(-1).options.body).following, true);
-  assert.equal(button.textContent, "🔕 Deixar de acompanhar");
+  assert.equal(button.textContent, "🔕 Não acompanhar");
   assert.equal(button["aria-pressed"], "true");
   await button.listeners.click();
   assert.equal(JSON.parse(calls.at(-1).options.body).following, false);
-  assert.equal(button.textContent, "🔔 Acompanhar pedido");
+  assert.equal(button.textContent, "🔔 Acompanhar");
   const initiallyFollowing = await setup({ origem: "licitacao" }, "comprador", { initialFollowing: true });
-  assert.equal(initiallyFollowing.elements.get("followOrder").textContent, "🔕 Deixar de acompanhar");
+  assert.equal(initiallyFollowing.elements.get("followOrder").textContent, "🔕 Não acompanhar");
+});
+
+test("anexo sem PDF identifica o tipo do documento", async () => {
+  for (const type of ["AF", "OS"]) {
+    const { elements } = await setup({
+      origem: "licitacao", identificado: true, tipo_documento: type, AF: "42",
+      codigo_documento: `${type}42.2026`, data: "2026-12-01", status: "em aberto"
+    }, "comprador", { issuedDocument: null });
+    assert.equal(elements.get("issuedDocumentHeading").textContent, `PDF da ${type}`);
+    assert.equal(elements.get("issuedDocumentList").children[0].textContent, `Nenhum PDF da ${type} anexado.`);
+    assert.equal(elements.get("issuedDocumentFileLabel").textContent, `Anexar PDF da ${type} (até 5 MB)`);
+    assert.equal(elements.get("issuedDocumentForm").classList.contains("hidden"), false);
+  }
 });
 
 test("PDF da AF/OS pode ser visualizado por todos e gerenciado pelo comprador", async () => {
@@ -541,6 +554,14 @@ test("atalho de edição aparece somente para comprador em AF editável", async 
   assert.equal(supplier.elements.get("editOrderLink").classList.contains("hidden"), true);
   const protectedOrder = await setup({ ...af, dispensaId: "dispensa" }, "comprador");
   assert.equal(protectedOrder.elements.get("editOrderLink").classList.contains("hidden"), false);
+});
+
+test("atalho de edição identifica AF ou OS e mantém alternativa para pedidos antigos", async () => {
+  for (const [type, label] of [["AF", "Editar AF"], ["OS", "Editar OS"], ["", "Editar AF/OS"]]) {
+    const { elements } = await setup({ identificado: true, tipo_documento: type }, "comprador");
+    assert.equal(elements.get("editOrderLink").classList.contains("hidden"), false);
+    assert.equal(elements.get("editOrderLabel").textContent, label);
+  }
 });
 
 test("dispensa aprovada pode ser excluída nos detalhes por comprador e administrador", async () => {

@@ -328,11 +328,21 @@ body {
 .order-detail-value {
     display: inline-block;
     max-width: 100%;
-    padding: 4px 10px;
+    padding: 2px 10px;
     border-radius: 12px;
-    background: #dce3e9;
+    background: #bdcbd5;
     color: #27394b;
     overflow-wrap: anywhere
+}
+
+#orderDepartment,
+#orderDesdobros {
+    margin-top: 5px
+}
+
+#orderDescription .deadline-pill,
+#orderDescription .status-pill {
+    padding-block: 2px
 }
 
 [data-theme="dark"] .order-detail-value {

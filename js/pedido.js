@@ -61,7 +61,7 @@
   });
   const setFollowing = (value) => {
     following = value;
-    $("followOrder").textContent = value ? "🔕 Deixar de acompanhar" : "🔔 Acompanhar pedido";
+    $("followOrder").textContent = value ? "🔕 Não acompanhar" : "🔔 Acompanhar";
     $("followOrder").setAttribute("aria-pressed", String(value));
     $("followOrder").disabled = false;
     $("followOrder").classList.remove("hidden");
@@ -206,6 +206,7 @@
     const editable = ["comprador", "administrador"].includes(role) && order.identificado && !order.pedidoPai;
     $("editOrderLink").classList.toggle("hidden", !editable);
     if (editable) $("editOrderLink").href = `criar.html?id=${encodeURIComponent(order.id)}`;
+    $("editOrderLabel").textContent = `Editar ${["AF", "OS"].includes(order.tipo_documento) ? order.tipo_documento : "AF/OS"}`;
     const deletableExemption = ["comprador", "administrador"].includes(role) &&
       order.origem === "dispensa" && order.status === "aprovado";
     $("deleteApprovedExemption").classList.toggle("hidden", !deletableExemption);
@@ -983,6 +984,7 @@
     $("issuedDocumentSection").classList.toggle("hidden", !applicable);
     if (!applicable) return;
     $("issuedDocumentHeading").textContent = `PDF da ${order.tipo_documento}`;
+    $("issuedDocumentFileLabel").textContent = `Anexar PDF da ${order.tipo_documento} (até 5 MB)`;
     $("issuedDocumentForm").classList.add("hidden");
     $("issuedDocumentList").replaceChildren();
     const file = await request(`${path()}/issued-document`, { auth: true });
