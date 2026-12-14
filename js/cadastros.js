@@ -238,7 +238,7 @@
       changes.push(`unidade para "${unit?.name}"`);
     }
     
-    if (!confirm(`Alterar ${changes.join(", ")} de ${selectedItems.size} item${selectedItems.size !== 1 ? "ns" : ""}?`)) return;
+    if (!confirm(`Alterar ${changes.join(", ")} de ${selectedItems.size} ite${selectedItems.size === 1 ? "m" : "ns"}?`)) return;
     
     $("bulkEditApplyBtn").disabled = true;
     $("catalogError").textContent = "";
@@ -694,6 +694,7 @@
     editingTender = tender.id;
     ataExpirations = new Map((tender.atas || []).map((ata) => [ata.supplierId, ata.expiresOn || ""]));
     $("tenderName").value = tender.name;
+    $("tenderNumber").value = tender.number || "";
     $("tenderExpiresOn").value = tender.expiresOn || "";
     $("tenderLimitsByDepartment").checked = tender.limitsByDepartment === true;
     renderTenderDepartments(tender.departmentIds || [], true);
@@ -746,7 +747,7 @@
       const content = document.createElement("div");
       content.className = "tender-registration-content";
       const title = document.createElement("strong");
-      title.textContent = `${tender.name} (${tender.items.length} itens)${tender.incompleta ? " — aguardando limites dos departamentos" : ""}`;
+      title.textContent = `${tender.name} (${tender.items.length} ite${tender.items.length === 1 ? "m" : "ns"})${tender.incompleta ? " — aguardando limites dos departamentos" : ""}`;
       const number = document.createElement("span");
       number.className = "muted small";
       number.textContent = `Número: ${tender.number || "Não informado"}`;
@@ -1510,15 +1511,19 @@
         supplierId: row.dataset.supplierId,
         expiresOn: row.querySelector(".tender-ata-date").value
       }));
+      const number = $("tenderNumber").value.trim();
       const saved = await send(currentTenderId ? `/api/tenders/${encodeURIComponent(currentTenderId)}` : "/api/tenders", currentTenderId ? "PUT" : "POST", {
-        name: $("tenderName").value, expiresOn: $("tenderExpiresOn").value,
+        name: $("tenderName").value, number, expiresOn: $("tenderExpiresOn").value,
         limitsByDepartment: $("tenderLimitsByDepartment").checked,
         departmentIds, items: entries, atas
       });
       const savedTenderId = currentTenderId || (typeof saved?.id === "string" ? saved.id : "");
       if (!savedTenderId) throw new Error("A API não retornou o identificador da licitação salva.");
-      const savedDepartmentIds = Array.isArray(saved?.departmentIds) ? saved.departmentIds : departmentIds;
       editingTender = savedTenderId;
+      if ((saved?.number || "") !== number) {
+        throw new Error("A licitação foi salva, mas a API não confirmou o número do pregão. Atualize a API e confira os dados.");
+      }
+      const savedDepartmentIds = Array.isArray(saved?.departmentIds) ? saved.departmentIds : departmentIds;
       renderTenderDepartments(savedDepartmentIds, true);
       await load();
       formChanges.tender.mark();
@@ -1530,6 +1535,7 @@
   $("addTenderItem").addEventListener("click", () => addTenderItem());
   $("tenderForm").addEventListener("invalid", (event) => {
     if (event.target.closest("#tenderItemsPane")) showTenderPane("items");
+    else if (event.target.closest("#tenderGeneralPane")) showTenderPane("general");
   }, true);
   $("tenderLimitsByDepartment").addEventListener("change", () => {
     $("tenderItems").querySelectorAll(".tender-allocations").forEach((section) => {

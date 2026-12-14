@@ -43,10 +43,9 @@
           </div>
         </form>
         <p id="orderDescription" class="muted"></p>
-        <p id="orderCancellationDate" class="muted small hidden"></p>
-        <p id="orderDepartment" class="muted" hidden></p>
-        <p id="orderDesdobros" class="muted"></p>
-      </div><div class="heading-actions order-detail-actions"><a id="editOrderLink" class="btn btn-primary hidden" href="criar.html">Editar AF/OS</a><button id="deleteApprovedExemption" class="btn btn-danger hidden" type="button">Excluir pedido</button><button id="followOrder" class="btn btn-secondary hidden" type="button" disabled>Acompanhamento</button><a class="btn btn-secondary" href="pedidos.html">Voltar</a></div>
+        <p id="orderDepartment" class="muted" hidden><span id="orderDepartmentLabel"></span><span id="orderDepartmentValue" class="order-detail-value"></span></p>
+        <p id="orderDesdobros" class="muted"><span id="orderDesdobrosLabel"></span><span id="orderDesdobrosValue" class="order-detail-value"></span></p>
+      </div><div class="heading-actions order-detail-actions"><a id="editOrderLink" class="btn btn-primary hidden" href="criar.html"><span aria-hidden="true">✏️</span> Editar AF/OS</a><button id="deleteApprovedExemption" class="btn btn-danger hidden" type="button">Excluir pedido</button><button id="followOrder" class="btn btn-secondary hidden" type="button" disabled>Acompanhamento</button><a class="btn btn-secondary" href="pedidos.html">Voltar</a></div>
     </div>
     <p id="detailsError" class="error" role="alert"></p>
     <p id="detailsStatus" class="muted small" role="status"></p>
@@ -173,6 +172,15 @@
           <section class="panel detail-attachments">
             <h2>Anexos</h2>
             <div class="attachments-tabs">
+              <div id="issuedDocumentSection" class="attachment-group hidden">
+                <h3 id="issuedDocumentHeading">PDF da AF/OS</h3>
+                <ul id="issuedDocumentList"></ul>
+                <form id="issuedDocumentForm" class="hidden">
+                  <label for="issuedDocumentFile">Anexar PDF da AF/OS (até 5 MB)</label>
+                  <input id="issuedDocumentFile" type="file" accept=".pdf,application/pdf" required>
+                  <div class="dialog-actions"><button class="btn btn-primary" type="submit">Enviar PDF</button></div>
+                </form>
+              </div>
               <div id="invoicesSection" class="attachment-group">
                 <h3>Notas fiscais</h3>
                 <ul id="invoicesList"></ul>

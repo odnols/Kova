@@ -201,7 +201,8 @@
       }
       
       const actions = makeElement("div", undefined, "home-tender-actions");
-      const itemsButton = makeElement("button", "Ver itens", "btn btn-secondary btn-small");
+      const itemsButton = makeElement("button", "📋 Ver itens", "btn btn-secondary btn-small");
+      itemsButton.setAttribute("aria-label", "Ver itens");
       itemsButton.type = "button";
       itemsButton.addEventListener("click", () => showItems(tender));
       actions.appendChild(itemsButton);

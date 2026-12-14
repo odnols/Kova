@@ -195,6 +195,7 @@ body {
 }
 
 .main-nav .nav-admin-action {
+    border: 1px solid #ffffff24;
     background: #ffffff08
 }
 
@@ -322,6 +323,21 @@ body {
 
 #exemptionTitleForm {
     margin-bottom: 12px
+}
+
+.order-detail-value {
+    display: inline-block;
+    max-width: 100%;
+    padding: 4px 10px;
+    border-radius: 12px;
+    background: #dce3e9;
+    color: #27394b;
+    overflow-wrap: anywhere
+}
+
+[data-theme="dark"] .order-detail-value {
+    background: #374554;
+    color: #e3eaf0
 }
 
 .muted {
@@ -1325,6 +1341,12 @@ body {
     color: #24784c
 }
 
+.status-pill.cancelado,
+[data-theme="dark"] .status-pill.cancelado {
+    background: #000;
+    color: #fff
+}
+
 .status-pill.completion-date-pill {
     background: #24784c;
     color: #fff;
@@ -1987,7 +2009,8 @@ input {
     gap: 8px
 }
 
-#exemptionFiles .table-document-link {
+#exemptionFiles .table-document-link,
+#issuedDocumentList .table-document-link {
     max-width: 100%;
     text-align: left;
     overflow-wrap: anywhere;
@@ -3167,6 +3190,18 @@ input {
     padding-top: 0
 }
 
+#issuedDocumentSection.hidden + #invoicesSection {
+    border-top: none;
+    padding-top: 0
+}
+
+.issued-document-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px
+}
+
 #exemptionDocumentsSection {
     border-top: none;
     padding-top: 0
@@ -3339,6 +3374,7 @@ input {
     font: 13px Arial, sans-serif
 }
 
+#issuedDocumentList,
 #invoicesList,
 #cancellationsList .attachment-empty-list {
     padding-left: 20px;
@@ -3346,6 +3382,7 @@ input {
     font-size: 12px
 }
 
+#issuedDocumentList li,
 #invoicesList li,
 #cancellationsList .attachment-empty-list li {
     margin: 8px 0
@@ -3401,6 +3438,7 @@ input {
 [data-theme="dark"] .order-financial,
 [data-theme="dark"] .supplier-order-meta>span,
 [data-theme="dark"] .supplier-card-totals,
+[data-theme="dark"] #issuedDocumentList,
 [data-theme="dark"] #invoicesList,
 [data-theme="dark"] #cancellationsList .attachment-empty-list {
     color: #a4b2c7
@@ -4070,8 +4108,20 @@ input {
     padding: 0.25rem 0 1rem;
 }
 
-.tender-general-fields .field+.field {
-    margin-top: 1.25rem;
+.tender-general-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+}
+
+.tender-expiration-field {
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 760px) {
+    .tender-general-fields {
+        grid-template-columns: 1fr;
+    }
 }
 
 .tender-item-settings {

@@ -125,6 +125,8 @@ test("página e navegação disponibilizam a tabela aos perfis autorizados", () 
     assert.ok(page.includes(`id="${id}"`), id);
   }
   assert.match(page, /src="\.\.\/\.\.\/js\/tabela\.js"/);
+  assert.match(page, /data-mode="editable"[^>]*><span aria-hidden="true">✏️<\/span> Editável<\/button>/);
+  assert.match(page, /data-mode="condensed"[^>]*><span aria-hidden="true">📋<\/span> Condensado<\/button>/);
   for (const [file, link] of [
     ["index.html", "pages/pedidos/tabela.html"],
     ["pages/adm/cadastros.html", "../pedidos/tabela.html"],
@@ -136,7 +138,7 @@ test("página e navegação disponibilizam a tabela aos perfis autorizados", () 
     assert.ok(html.includes(`href="${link}">Tabela</a>`), file);
   }
   const orders = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedidos.html"), "utf8");
-  assert.match(orders, /class="btn btn-success create-link hidden" href="tabela.html">Tabela/);
+  assert.match(orders, /class="btn btn-success create-link hidden" href="tabela.html"><span aria-hidden="true">📊<\/span> Tabela/);
 });
 
 test("modo condensado reúne fornecedores, respeita filtros e retorna ao modo editável", async () => {

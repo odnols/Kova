@@ -132,9 +132,10 @@ async function setup(endpoint, entry, extra = {}) {
         if (url.startsWith("/api/departments") && ["POST", "PATCH"].includes(options.method)) {
           return JSON.parse(options.body);
         }
+        if (url.startsWith("/api/tenders/") && options.method === "PUT") return JSON.parse(options.body);
         if (extra.data && extra.data[url]) return extra.data[url];
         if (url === "/api/tenders" && options.method === "POST") {
-          return { id: "t-created", departmentIds: JSON.parse(options.body).departmentIds };
+          return { id: "t-created", ...JSON.parse(options.body) };
         }
         return url === endpoint ? [entry] : [];
       }
@@ -163,6 +164,8 @@ test("configuração de pregão separa dados gerais, departamentos vinculados e 
   const { elements } = await setup("", null, { departments: [{ id: "d1", name: "Saúde" }, { id: "d2", name: "Educação" }] });
   const html = fs.readFileSync(path.join(__dirname, "..", "pages", "adm", "cadastros.html"), "utf8");
   const generalPane = html.match(/<section id="tenderGeneralPane"[\s\S]*?<\/section>/)[0];
+  assert.match(generalPane, /id="tenderName"[\s\S]*id="tenderNumber"[\s\S]*id="tenderExpiresOn"/);
+  assert.match(generalPane, /pattern="\[0-9\]\{1,20\}\/\[0-9\]\{4\}"/);
   const itemsPane = html.match(/<section id="tenderItemsPane"[\s\S]*?<\/section>/)[0];
   assert.doesNotMatch(generalPane, /tenderLimitsByDepartment/);
   assert.match(itemsPane, /tenderLimitsByDepartment/);
@@ -386,14 +389,14 @@ test("filtros de licitações separam encerradas e próximas antes de limitar ao
   const names = () => elements.get("tenderList").children.map((row) => row.children[0].children[0].textContent);
   assert.equal(names().length, 10);
   elements.get("registeredTendersSoon").listeners.click();
-  assert.deepEqual(names(), ["Próximo (1 itens)"]);
+  assert.deepEqual(names(), ["Próximo (1 item)"]);
   assert.equal(elements.get("registeredTendersSoon")["aria-pressed"], "true");
   assert.equal(elements.get("registeredTendersAll")["aria-pressed"], "false");
   await events.focus.at(-1)();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(names(), ["Próximo (1 itens)"]);
+  assert.deepEqual(names(), ["Próximo (1 item)"]);
   elements.get("registeredTendersClosed").listeners.click();
-  assert.deepEqual(names(), ["Expirado (1 itens)", "Fracassado (1 itens)"]);
+  assert.deepEqual(names(), ["Expirado (1 item)", "Fracassado (1 item)"]);
   tenders.splice(11);
   events.focus.at(-1)();
   await new Promise((resolve) => setImmediate(resolve));
@@ -415,7 +418,7 @@ test("marca do item da licitação é preenchida, enviada e restaurada na ediç�
   const entry = { id: "ti1", itemId: "i1", lot: 1, number: 2, price: 3, total: 10,
     winnerMode: "item", supplierId: "s1", brand: "Marca original", allocations: [] };
   const { elements, calls } = await setup("", null, { data: {
-    "/api/tenders": [{ id: "t1", name: "Pregão", expiresOn: "2099-12-31", items: [entry] }],
+    "/api/tenders": [{ id: "t1", name: "Pregão", number: "010/2026", expiresOn: "2099-12-31", items: [entry] }],
     "/api/catalog-items": [{ id: "i1", name: "Produto", unitId: "u1", unit: "un" }],
     "/api/suppliers": [{ id: "s1", name: "Fornecedor", cnpj: "12345678000190" }]
   } });
@@ -427,11 +430,41 @@ test("marca do item da licitação é preenchida, enviada e restaurada na ediç�
   assert.equal(item.querySelector(".tender-price").value, "3.00");
   assert.equal(item.querySelector(".tender-brand").required, true);
   assert.equal(elements.get("tenderExpiresOn").value, "2099-12-31");
+  assert.equal(elements.get("tenderNumber").value, "010/2026");
+  elements.get("tenderNumber").value = " 011/2026 ";
   item.querySelector(".tender-brand").value = " Nova marca ";
   await submit(elements.get("tenderForm"));
   const update = calls.find((call) => call.url === "/api/tenders/t1" && call.options.method === "PUT");
   assert.equal(JSON.parse(update.options.body).items[0].brand, "Nova marca");
   assert.equal(JSON.parse(update.options.body).expiresOn, "2099-12-31");
+  assert.equal(JSON.parse(update.options.body).number, "011/2026");
+});
+
+test("edição de licitação sem número limpa o número carregado anteriormente", async () => {
+  const { elements } = await setup("", null, { data: { "/api/tenders": [
+    { id: "t1", name: "Primeiro", number: "010/2026", expiresOn: "2099-12-31", items: [] },
+    { id: "t2", name: "Segundo", expiresOn: "2099-12-31", items: [] }
+  ] } });
+  const edit = (index) => elements.get("tenderList").children[index].children[1].children
+    .find((button) => button.textContent === "Editar").listeners.click();
+  edit(0);
+  assert.equal(elements.get("tenderNumber").value, "010/2026");
+  edit(1);
+  assert.equal(elements.get("tenderNumber").value, "");
+});
+
+test("avisa quando a API antiga não confirma o número do pregão salvo", async () => {
+  const { elements, calls } = await setup("", null, {
+    request: async (url, options) => url === "/api/tenders" && options.method === "POST" ? { id: "t-created" } : []
+  });
+  elements.get("tenderName").value = "Pregão";
+  elements.get("tenderNumber").value = "010/2026";
+  elements.get("tenderExpiresOn").value = "2099-12-31";
+  await submit(elements.get("tenderForm"));
+  assert.match(elements.get("catalogError").textContent, /foi salva, mas a API não confirmou o número/);
+  assert.ok(calls.some((call) => call.url === "/api/tenders" && call.options.method === "POST"));
+  await submit(elements.get("tenderForm"));
+  assert.ok(calls.some((call) => call.url === "/api/tenders/t-created" && call.options.method === "PUT"));
 });
 
 test("itens da licitação exibem campos compactos e preservam modalidade do lote", async () => {

@@ -121,7 +121,7 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
   const data = {
     tenderRequests: 0,
     refreshError: "",
-    tenders: [
+    tenders: deleteOptions.tenders || [
       { id: "t1", name: "Pregão", canCreateOrders: true, 
         atas: [
           { supplierId: "s1", expiresOn: "2099-12-31" },
@@ -130,7 +130,7 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
       { id: "old", name: "Pregão expirado", expiresOn: "2000-01-01", canCreateOrders: true }
     ],
     departments: deleteOptions.departments || [{ id: "d1", name: "Saúde" }],
-    locations: [{ id: "l1", name: "Local" }],
+    locations: deleteOptions.locations || [{ id: "l1", name: "Local" }],
     units: [{ id: "u1", name: "Unidade" }],
     natures: [{ id: "n1", name: "Materiais de expediente" }],
     natureError: "",
@@ -1515,6 +1515,76 @@ test("exclusão fica disponível em qualquer status e para AF de dispensa, mas n
   }
 });
 
+test("departamentos aparecem em ordem alfabética ao criar e atualizar o formulário", async () => {
+  const departments = [
+    { id: "d1", name: "Saúde" }, { id: "d2", name: "Educação" },
+    { id: "d3", name: "Administração" }, { id: "d4", name: "ambulância" }
+  ];
+  const { elements } = await setup(null, "comprador", { departments, strictDepartmentSelect: true });
+  const select = elements.get("orderDepartment");
+  const names = () => select.children.map((option) => option.textContent);
+  const expected = ["Selecione um departamento", "Administração", "ambulância", "Educação", "Saúde"];
+  assert.deepEqual(names(), expected);
+  assert.deepEqual(departments.map((department) => department.name), ["Saúde", "Educação", "Administração", "ambulância"]);
+  elements.get("orderTender").value = "t1";
+  select.value = "d1";
+  select.listeners.change();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(names(), expected);
+  assert.equal(select.value, "d1");
+  const requester = await setup(null, "solicitador", { departments });
+  assert.deepEqual(requester.elements.get("orderDepartment").children.map((option) => option.textContent),
+    ["Selecione um departamento", "Saúde"]);
+});
+
+test("licitações e locais são ordenados pelo nome na criação e edição", async () => {
+  const tenders = [
+    { id: "t1", name: "Saúde", number: "001/2026", canCreateOrders: true },
+    { id: "t2", name: "Água", number: "020/2026", canCreateOrders: true },
+    { id: "t3", name: "Educação", canCreateOrders: true },
+    { id: "t4", name: "Inacessível", canCreateOrders: true, departmentIds: ["d2"] }
+  ];
+  const locations = [
+    { id: "l1", name: "Saúde", description: "Rua S" },
+    { id: "l2", name: "Água", description: "Rua A" },
+    { id: "l3", name: "Educação", description: "Rua E" }
+  ];
+  const options = { tenders, locations };
+  const names = (select) => select.children.map((entry) => entry.textContent);
+  const expectedLocations = ["Selecione um local", "Água — Rua A", "Educação — Rua E", "Saúde — Rua S"];
+  const created = await setup(null, "comprador", options);
+  assert.deepEqual(names(created.elements.get("orderTender")),
+    ["Selecione uma licitação", "020/2026 - Água", "Educação", "Inacessível", "001/2026 - Saúde"]);
+  assert.deepEqual(names(created.elements.get("deliveryLocation")), expectedLocations);
+  created.elements.get("orderTender").value = "t1";
+  created.elements.get("orderDepartment").value = "d1";
+  created.elements.get("deliveryLocation").value = "l1";
+  await created.events.focus.at(-1)();
+  assert.deepEqual(names(created.elements.get("orderTender")),
+    ["Selecione uma licitação", "020/2026 - Água", "Educação", "001/2026 - Saúde"]);
+  assert.equal(created.elements.get("orderTender").value, "t1");
+  assert.equal(created.elements.get("deliveryLocation").value, "l1");
+  assert.deepEqual(tenders.map((entry) => entry.id), ["t1", "t2", "t3", "t4"]);
+  assert.deepEqual(locations.map((entry) => entry.id), ["l1", "l2", "l3"]);
+
+  const base = { id: "PED-000001", identificado: true, status: "em aberto", versao: 1,
+    data: "2026-12-04", data_entrega: "2026-12-15", descricao: "Pedido", fornecedor: "Loja",
+    codigo_fornecedor: "a".repeat(16), departmentId: "d1", departmentName: "Saúde", deliveryLocationId: "l1",
+    tipo_documento: "AF", AF: "42", desdobros: [1], comentarios: [],
+    itens: [{ descricao: "Papel", quantidade: 1, quantidade_entregue: 0, valor_unitario: 5 }] };
+  for (const linked of [true, false]) {
+    const edited = await setup({ ...base, ...(linked ? { tenderId: "t1" } : { dispensaId: "PED-000002" }) },
+      "comprador", options);
+    assert.deepEqual(names(edited.elements.get("deliveryLocation")), expectedLocations);
+    assert.equal(edited.elements.get("deliveryLocation").value, "l1");
+    if (linked) {
+      assert.deepEqual(names(edited.elements.get("orderTender")),
+        ["Selecione uma licitação", "020/2026 - Água", "Educação", "Inacessível", "001/2026 - Saúde"]);
+      assert.equal(edited.elements.get("orderTender").value, "t1");
+    }
+  }
+});
+
 test("edição de AF e OS permite alterar o departamento sem descartar alterações", async () => {
   const base = { id: "PED-000001", identificado: true, status: "em aberto", versao: 1,
     data: "2026-12-04", data_entrega: "2026-12-15", descricao: "Pedido", fornecedor: "Loja",
@@ -1532,7 +1602,7 @@ test("edição de AF e OS permite alterar o departamento sem descartar alteraç�
       const department = elements.get("orderDepartment");
       assert.equal(department.disabled, false);
       assert.equal(department.value, "d1");
-      assert.ok(department.children.some((entry) => entry.value === "d2"));
+      assert.deepEqual(department.children.map((entry) => entry.textContent), ["Selecione um departamento", "Educação", "Saúde"]);
       elements.get("itemsBody").rows[0].querySelector(".item-quantity").value = "3";
       department.value = "d2";
       department.listeners.change();

@@ -28,6 +28,33 @@
     $("formalizationOSDesdobro"), $("formalizationOSAdditionalDesdobros"), $("formalizationOSAddDesdobro"));
   const path = () => `/api/orders/${encodeURIComponent(order.id)}`;
   const showError = (error) => { $("detailsError").textContent = error.message; };
+  const openPdf = async (button, url) => {
+    $("detailsError").textContent = "";
+    const preview = window.open("", "_blank");
+    if (!preview) {
+      showError(new Error("Permita janelas pop-up para visualizar o documento."));
+      return;
+    }
+    preview.opener = null;
+    button.disabled = true;
+    let objectUrl;
+    try {
+      const blob = await request(url, { auth: true, blob: true });
+      if (preview.closed) throw new Error("A aba de visualização foi fechada antes de carregar o documento.");
+      objectUrl = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
+      preview.location.href = objectUrl;
+      const timer = setInterval(() => {
+        if (preview.closed) {
+          clearInterval(timer);
+          URL.revokeObjectURL(objectUrl);
+        }
+      }, 1000);
+    } catch (error) {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      preview.close();
+      showError(error);
+    } finally { button.disabled = false; }
+  };
   const supplierShare = window.OrderData.bindSupplierShare({
     button: $("supplierShareLink"), status: $("supplierShareStatus"), fallback: $("supplierShareFallback"),
     input: $("supplierShareUrl"), request, onError: showError
@@ -206,10 +233,12 @@
     const isOverdue = order.status === "em aberto" && hasDeadline && order.data_entrega < localDate();
     const isOnTime = order.status === "em aberto" && hasDeadline && order.data_entrega >= localDate();
     const completed = order.status === "concluido";
+    const cancelled = order.status === "cancelado";
     const completedAt = completed ? completionDate(order) : "";
     
     const descriptionParts = [order.titulo || order.descricao, order.origem === "dispensa" ? "Dispensa de licitação" : order.fornecedor,
-      completed ? `Finalizado em: ${completedAt ? formatDate(completedAt) : "Não informado"}` : deadline];
+      completed ? `Finalizado em: ${completedAt ? formatDate(completedAt) : "Não informado"}`
+        : cancelled ? `Cancelado em: ${order.cancelledAt ? formatDate(order.cancelledAt) : "Não informado"}` : deadline];
     $("orderDescription").replaceChildren();
     descriptionParts.forEach((value, index) => {
       if (index) {
@@ -219,17 +248,17 @@
       }
       const part = document.createElement("span");
       part.textContent = value || "";
+      if (index === 0) part.className = "order-detail-value";
       if (index === 2) part.className = completed ? "status-pill concluido completion-date-pill"
-        : `deadline-pill${isOverdue ? " overdue" : isOnTime ? " on-time" : ""}`;
+        : cancelled ? "status-pill cancelado cancellation-date-pill"
+          : `deadline-pill${isOverdue ? " overdue" : isOnTime ? " on-time" : ""}`;
       $("orderDescription").appendChild(part);
     });
-    $("orderCancellationDate").textContent = `Data de cancelamento: ${order.cancelledAt ? formatDate(order.cancelledAt) : "Não informada"}`;
-    $("orderCancellationDate").classList.toggle("hidden", order.status !== "cancelado");
-    $("orderDepartment").textContent = order.departmentName ? `Departamento: ${order.departmentName}` : "";
+    $("orderDepartmentLabel").textContent = "Departamento: ";
+    $("orderDepartmentValue").textContent = order.departmentName || "";
     $("orderDepartment").hidden = !order.departmentName;
-    $("orderDesdobros").textContent = order.desdobros?.length
-      ? `Desdobro${order.desdobros.length > 1 ? "s" : ""}: ${order.desdobros.join(", ")}`
-      : "Desdobro: não informado";
+    $("orderDesdobrosLabel").textContent = `Desdobro${order.desdobros?.length > 1 ? "s" : ""}: `;
+    $("orderDesdobrosValue").textContent = order.desdobros?.length ? order.desdobros.join(", ") : "não informado";
     $("deadline").value = order.data_entrega;
     $("orderStatus").value = order.status;
     $("orderStatus").querySelector('option[value="concluido"]').disabled = ["pendente", "indeferido", "cancelado"].includes(order.status);
@@ -387,34 +416,8 @@
       button.type = "button";
       button.className = "table-document-link";
       button.textContent = `🔗 ${labels[file.type]} — ${file.filename}`;
-      button.addEventListener("click", async () => {
-        $("detailsError").textContent = "";
-        const preview = window.open("", "_blank");
-        if (!preview) {
-          showError(new Error("Permita janelas pop-up para visualizar o documento."));
-          return;
-        }
-        preview.opener = null;
-        button.disabled = true;
-        let url;
-        try {
-          const blob = await request(`/api/exemptions/${encodeURIComponent(order.id)}/documents/${encodeURIComponent(file.type)}`, { auth: true, blob: true });
-          if (preview.closed) throw new Error("A aba de visualização foi fechada antes de carregar o documento.");
-          url = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
-          preview.location.href = url;
-          const timer = setInterval(() => {
-            if (preview.closed) {
-              clearInterval(timer);
-              URL.revokeObjectURL(url);
-            }
-          }, 1000);
-        } catch (error) {
-          if (url) URL.revokeObjectURL(url);
-          preview.close();
-          showError(error);
-        }
-        finally { button.disabled = false; }
-      });
+      button.addEventListener("click", () => openPdf(button,
+        `/api/exemptions/${encodeURIComponent(order.id)}/documents/${encodeURIComponent(file.type)}`));
       files.appendChild(button);
     }
     renderExemptionItems();
@@ -612,7 +615,7 @@
       dropTarget.setAttribute("role", "button");
       dropTarget.setAttribute("aria-label", `Vincular item a ${supplier?.name || "fornecedor indisponível"}`);
       const hint = document.createElement("p");
-      hint.textContent = `${assigned.length} item(ns) vinculado(s). Solte itens aqui.`;
+      hint.textContent = `${assigned.length} ite${assigned.length === 1 ? "m" : "ns"} vinculado${assigned.length === 1 ? "" : "s"}. Solte itens aqui.`;
       dropTarget.appendChild(hint);
       const list = document.createElement("ul");
       const expenseFields = [];
@@ -974,6 +977,56 @@
       list.appendChild(item);
     });
   };
+  const loadIssuedDocument = async () => {
+    const applicable = order.origem !== "dispensa" && !order.pedidoPai && order.identificado &&
+      ["AF", "OS"].includes(order.tipo_documento) && order.AF;
+    $("issuedDocumentSection").classList.toggle("hidden", !applicable);
+    if (!applicable) return;
+    $("issuedDocumentHeading").textContent = `PDF da ${order.tipo_documento}`;
+    $("issuedDocumentForm").classList.add("hidden");
+    $("issuedDocumentList").replaceChildren();
+    const file = await request(`${path()}/issued-document`, { auth: true });
+    if (file !== null && (!file || typeof file.filename !== "string" || !file.filename)) {
+      throw new Error("A API retornou um documento da AF/OS inválido.");
+    }
+    const canManage = ["comprador", "administrador"].includes(role);
+    $("issuedDocumentForm").classList.toggle("hidden", !canManage || Boolean(file));
+    const list = $("issuedDocumentList");
+    list.replaceChildren();
+    const item = document.createElement("li");
+    if (!file) {
+      item.textContent = `Nenhum PDF da ${order.tipo_documento} anexado.`;
+    } else {
+      item.className = "issued-document-actions";
+      const view = document.createElement("button");
+      view.type = "button";
+      view.className = "table-document-link";
+      view.textContent = `🔗 ${file.filename}`;
+      view.addEventListener("click", () => openPdf(view, `${path()}/issued-document/file`));
+      item.appendChild(view);
+      if (canManage) {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "btn btn-secondary btn-small";
+        remove.textContent = "Excluir anexo";
+        remove.addEventListener("click", async () => {
+          if (!window.confirm(`Excluir o PDF da ${order.tipo_documento}?`)) return;
+          $("detailsError").textContent = "";
+          $("detailsStatus").textContent = "";
+          remove.disabled = true;
+          try {
+            await request(`${path()}/issued-document`, { method: "DELETE", auth: true });
+            try { await refresh(); }
+            catch (error) { throw new Error(`PDF excluído, mas não foi possível atualizar a página: ${error.message}`); }
+            $("detailsStatus").textContent = "PDF excluído.";
+          } catch (error) { showError(error); }
+          finally { remove.disabled = false; }
+        });
+        item.appendChild(remove);
+      }
+    }
+    list.appendChild(item);
+  };
   const refresh = async () => {
     const orders = await loadOrders();
     order = orders.find((candidate) => matchesOrderIdentifier(candidate, requestedId));
@@ -1023,6 +1076,7 @@
     if (!isExemption && !isGroup) await loadInvoices();
     $("detailsContent").classList.remove("hidden");
     await supplierShare.load(order);
+    await loadIssuedDocument();
   };
   const submit = (formId, handler, errorId = "detailsError", statusId = "detailsStatus") => {
     $(formId).addEventListener("submit", async (event) => {
@@ -1209,6 +1263,8 @@
     order = await setStatus(order, status, document);
     render();
     $("detailsStatus").textContent = "Status atualizado.";
+    try { await loadIssuedDocument(); }
+    catch (error) { throw new Error(`Status atualizado, mas não foi possível atualizar os anexos: ${error.message}`); }
     await supplierShare.load(order);
   });
   submit("deadlineForm", async () => {
@@ -1240,6 +1296,16 @@
     $("detailsStatus").textContent = "Nota fiscal enviada.";
     try { await refresh(); }
     catch (error) { throw new Error(`Nota fiscal enviada, mas não foi possível atualizar a página: ${error.message}`); }
+  });
+  submit("issuedDocumentForm", async () => {
+    if (!["comprador", "administrador"].includes(role)) throw new Error("Seu perfil não pode anexar o PDF.");
+    const form = new FormData();
+    form.append("file", $("issuedDocumentFile").files[0]);
+    await request(`${path()}/issued-document`, { method: "POST", auth: true, body: form });
+    $("issuedDocumentFile").value = "";
+    try { await refresh(); }
+    catch (error) { throw new Error(`PDF enviado, mas não foi possível atualizar a página: ${error.message}`); }
+    $("detailsStatus").textContent = "PDF anexado.";
   });
   if (!sessionStorage.getItem("kova_token")) {
     showError(new Error("Entre na sua conta para acessar os detalhes do pedido."));

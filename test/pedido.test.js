@@ -44,7 +44,7 @@ class Element {
 
 async function setup(orderOverrides = {}, role = "comprador", {
   deliveryResponse, shareError, shareCode = "AbCdEf1234", exemptionDocuments = [], documentError, popupBlocked = false,
-  initialFollowing = false, confirmDelete = true, deleteError
+  initialFollowing = false, confirmDelete = true, deleteError, issuedDocument = null, issuedDocumentError, issuedMetadataError
 } = {}) {
   const elements = new Map();
   const events = {};
@@ -111,6 +111,22 @@ async function setup(orderOverrides = {}, role = "comprador", {
       },
       supplierKey: (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase(),
       request: async (url, options) => {
+        if (url.endsWith("/issued-document/file")) {
+          calls.push({ url, options });
+          if (issuedDocumentError) throw new Error(issuedDocumentError);
+          return new Blob(["pdf"], { type: "application/pdf" });
+        }
+        if (url.endsWith("/issued-document")) {
+          if (!options?.method && issuedMetadataError) throw new Error(issuedMetadataError);
+          if (options?.method === "POST") {
+            calls.push({ url, options });
+            issuedDocument = { filename: "af.pdf" };
+          } else if (options?.method === "DELETE") {
+            calls.push({ url, options });
+            issuedDocument = null;
+          }
+          return issuedDocument;
+        }
         if (url === "/api/exemptions/PED-000001" && options?.method === "DELETE") {
           calls.push({ url, options });
           if (deleteError) throw new Error(deleteError);
@@ -159,7 +175,7 @@ async function setup(orderOverrides = {}, role = "comprador", {
   }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "pedido.js"), "utf8"), {
     document, window, sessionStorage, location: pageLocation,
-    history: { replaceState() {} }, URL: TestURL, URLSearchParams, Blob, Option, Event: class {}, navigator: { clipboard },
+    history: { replaceState() {} }, URL: TestURL, URLSearchParams, Blob, FormData, Option, Event: class {}, navigator: { clipboard },
     setTimeout() {},
     setInterval(callback, delay) { timers.push({ callback, delay }); return timers.length; },
     clearInterval(id) { clearedTimers.push(id); }
@@ -199,6 +215,50 @@ test("acompanhamento fica ao lado de voltar e identifica a ação disponível", 
   assert.equal(button.textContent, "🔔 Acompanhar pedido");
   const initiallyFollowing = await setup({ origem: "licitacao" }, "comprador", { initialFollowing: true });
   assert.equal(initiallyFollowing.elements.get("followOrder").textContent, "🔕 Deixar de acompanhar");
+});
+
+test("PDF da AF/OS pode ser visualizado por todos e gerenciado pelo comprador", async () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
+  assert.ok(html.indexOf('id="issuedDocumentSection"') < html.indexOf('id="invoicesSection"'));
+  const order = { origem: "licitacao", identificado: true, tipo_documento: "OS", AF: "42",
+    codigo_documento: "OS42.2026", data: "2026-12-01", status: "em aberto" };
+  for (const role of ["comprador", "administrador", "solicitador", "fornecedor"]) {
+    const result = await setup(order, role, { issuedDocument: { filename: "os.pdf" } });
+    assert.equal(result.elements.get("issuedDocumentSection").classList.contains("hidden"), false);
+    assert.equal(result.elements.get("issuedDocumentHeading").textContent, "PDF da OS");
+    const item = result.elements.get("issuedDocumentList").children[0];
+    assert.equal(item.children[0].textContent, "🔗 os.pdf");
+    assert.equal(item.children.length, ["comprador", "administrador"].includes(role) ? 2 : 1);
+    assert.equal(result.elements.get("issuedDocumentForm").classList.contains("hidden"), true);
+    await item.children[0].listeners.click();
+    assert.equal(result.calls.at(-1).url, "/api/orders/PED-000001/issued-document/file");
+    assert.equal(result.previews[0].location.href, "blob:preview");
+    assert.equal(result.blobs[0].type, "application/pdf");
+  }
+  const buyer = await setup(order, "comprador", { issuedDocument: { filename: "os.pdf" } });
+  await buyer.elements.get("issuedDocumentList").children[0].children[1].listeners.click();
+  assert.equal(buyer.calls.at(-1).options.method, "DELETE");
+  assert.equal(buyer.elements.get("issuedDocumentForm").classList.contains("hidden"), false);
+  assert.match(buyer.elements.get("issuedDocumentList").children[0].textContent, /Nenhum PDF/);
+  buyer.elements.get("issuedDocumentFile").files = [new Blob(["%PDF-1.4"], { type: "application/pdf" })];
+  const form = buyer.elements.get("issuedDocumentForm");
+  await form.listeners.submit({ preventDefault() {}, currentTarget: form });
+  assert.equal(buyer.calls.at(-1).options.method, "POST");
+  assert.equal(buyer.elements.get("issuedDocumentForm").classList.contains("hidden"), true);
+  assert.equal(buyer.elements.get("issuedDocumentList").children[0].children[0].textContent, "🔗 af.pdf");
+  const pending = await setup({ origem: "licitacao", identificado: false }, "comprador");
+  assert.equal(pending.elements.get("issuedDocumentSection").classList.contains("hidden"), true);
+  const unavailable = await setup(order, "comprador", { issuedMetadataError: "API indisponível" });
+  assert.match(unavailable.elements.get("detailsError").textContent, /API indisponível/);
+  assert.equal(unavailable.elements.get("detailsContent").classList.contains("hidden"), false);
+  assert.equal(unavailable.elements.get("issuedDocumentForm").classList.contains("hidden"), true);
+  const blocked = await setup(order, "fornecedor", { issuedDocument: { filename: "os.pdf" }, popupBlocked: true });
+  await blocked.elements.get("issuedDocumentList").children[0].children[0].listeners.click();
+  assert.match(blocked.elements.get("detailsError").textContent, /pop-up/);
+  const failure = await setup(order, "solicitador", { issuedDocument: { filename: "os.pdf" }, issuedDocumentError: "Falha na leitura" });
+  await failure.elements.get("issuedDocumentList").children[0].children[0].listeners.click();
+  assert.equal(failure.elements.get("detailsError").textContent, "Falha na leitura");
+  assert.equal(failure.previews[0].closed, true);
 });
 
 test("documentos de dispensa abrem PDF autenticado e informam falhas", async () => {
@@ -371,10 +431,15 @@ test("cabeçalho separa departamento e omite o nome repetido da licitação", as
   });
   assert.deepEqual(elements.get("orderDescription").children.map((part) => part.textContent),
     ["018/2026 - Limpeza", " · ", "Empresa", " · ", "2099-01-01"]);
-  assert.equal(elements.get("orderDepartment").textContent, "Departamento: Turismo");
+  assert.equal(elements.get("orderDescription").children[0].className, "order-detail-value");
+  assert.equal(elements.get("orderDepartmentLabel").textContent, "Departamento: ");
+  assert.equal(elements.get("orderDepartmentValue").textContent, "Turismo");
   assert.equal(elements.get("orderDepartment").hidden, false);
-  assert.equal(elements.get("orderDesdobros").textContent, "Desdobros: 12, 45");
+  assert.equal(elements.get("orderDesdobrosLabel").textContent, "Desdobros: ");
+  assert.equal(elements.get("orderDesdobrosValue").textContent, "12, 45");
   const page = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
+  assert.match(page, /id="orderDepartmentValue" class="order-detail-value"/);
+  assert.match(page, /id="orderDesdobrosValue" class="order-detail-value"/);
   assert.match(page, /id="regularOrderItemsLayout" class="regular-order-items-layout hidden">[\s\S]*id="statusSection"/);
   assert.match(page, /id="orderInfoPane" class="detail-right">[\s\S]*id="deliveryMap"/);
 });
@@ -463,7 +528,8 @@ test("guia de AF mostra todos os itens e separa status de local e anexos", async
 
 test("detalhes indicam ausência de desdobro em pedido antigo", async () => {
   const { elements } = await setup({ desdobros: undefined });
-  assert.equal(elements.get("orderDesdobros").textContent, "Desdobro: não informado");
+  assert.equal(elements.get("orderDesdobrosLabel").textContent, "Desdobro: ");
+  assert.equal(elements.get("orderDesdobrosValue").textContent, "não informado");
 });
 
 test("atalho de edição aparece somente para comprador em AF editável", async () => {
@@ -514,6 +580,8 @@ test("prazo nos detalhes distingue pedidos em dia, atrasados e finalizados", asy
     [{ status: "concluido", data_entrega: "2099-01-01", completedAt: "2026-12-10T12:00:00Z" }, "status-pill concluido completion-date-pill", "Finalizado em: 2026-12-10"],
     [{ status: "concluido", comentarios: [{ texto: "Pedido concluído por comprador.", data: "2026-11-10T12:00:00Z" }] }, "status-pill concluido completion-date-pill", "Finalizado em: 2026-11-10"],
     [{ status: "concluido" }, "status-pill concluido completion-date-pill", "Finalizado em: Não informado"],
+    [{ status: "cancelado", data_entrega: "2099-01-01", cancelledAt: "2026-12-10" }, "status-pill cancelado cancellation-date-pill", "Cancelado em: 2026-12-10"],
+    [{ status: "cancelado" }, "status-pill cancelado cancellation-date-pill", "Cancelado em: Não informado"],
     [{ status: "em aberto", data_entrega: "" }, "deadline-pill", ""]
   ];
   for (const [order, expected, text] of scenarios) {
@@ -657,8 +725,8 @@ test("comprador cancela AF informando data, exibida nos detalhes", async () => {
   ]);
   assert.equal(elements.get("detailsError").textContent, "");
   assert.equal(elements.get("detailsStatus").textContent, "Status atualizado.");
-  assert.equal(elements.get("orderCancellationDate").textContent, "Data de cancelamento: 2026-12-10");
-  assert.equal(elements.get("orderCancellationDate").classList.contains("hidden"), false);
+  assert.equal(elements.get("orderDescription").children[4].textContent, "Cancelado em: 2026-12-10");
+  assert.equal(elements.get("orderDescription").children[4].className, "status-pill cancelado cancellation-date-pill");
 });
 
 test("entrega e cancelamento usam quantidades inteiras sem enviar o campo de cancelamento como entrega", async () => {
@@ -804,6 +872,20 @@ function documentNumber(elements, groupIndex, type, value) {
   input.value = value;
   input.listeners.input();
 }
+
+test("distribuição mostra a quantidade de itens vinculados no singular e no plural", async () => {
+  const { elements } = await setup({ itens: [
+    { codigo: 1, itemType: "material", descricao: "Papel", quantidade: 1, valor_unitario: 3 },
+    { codigo: 2, itemType: "material", descricao: "Caneta", quantidade: 1, valor_unitario: 3 }
+  ] });
+  addSupplier(elements, "Fornecedor A");
+  const hint = () => elements.get("formalizationSuppliers").children[0].children[1].children[0].textContent;
+  assert.equal(hint(), "0 itens vinculados. Solte itens aqui.");
+  assign(elements, 0, "s1");
+  assert.equal(hint(), "1 item vinculado. Solte itens aqui.");
+  assign(elements, 1, "s1");
+  assert.equal(hint(), "2 itens vinculados. Solte itens aqui.");
+});
 
 async function submitFormalization(elements) {
   const form = elements.get("formalizationForm");

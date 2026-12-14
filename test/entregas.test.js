@@ -113,7 +113,7 @@ test("cada AF mostra até três itens e a quantidade restante, sem limitar OS", 
   assert.doesNotMatch(cards[4], /\(\+/);
 });
 
-test("resumo mostra apenas AFs em aberto do endereço e totais das AFs", async () => {
+test("total do endereço soma saldos de AFs e OS, mantendo resumo apenas de AFs", async () => {
   const base = { descricao: "Pedido", fornecedor: "Empresa", data_entrega: "2099-12-31",
     status: "em aberto", itens: [{ descricao: "Item secreto", quantidade: 1 }],
     deliveryLocationId: "a", deliveryLocation: { name: "Alfa" } };
@@ -128,7 +128,7 @@ test("resumo mostra apenas AFs em aberto do endereço e totais das AFs", async (
   const html = get("deliveryResults").innerHTML;
   const alfa = html.slice(html.indexOf('<h2>Alfa</h2>'), html.indexOf('<h2>Beta</h2>'));
   const summary = alfa.slice(alfa.indexOf('id="delivery-summary-0"'));
-  assert.match(alfa, /Valor em aberto das AFs do endereço: <strong>R\$ 24\.00/);
+  assert.match(alfa, /Valor em aberto das AFs e OS do endereço: <strong>R\$ 34\.00/);
   assert.doesNotMatch(alfa, /2026-AF-3/);
   assert.match(alfa, /Total <strong>R\$ 40\.00/);
   assert.match(summary, /AF 1/);
@@ -137,7 +137,22 @@ test("resumo mostra apenas AFs em aberto do endereço e totais das AFs", async (
   assert.match(summary, /Em aberto: <strong>R\$ 4\.00/);
   assert.doesNotMatch(summary, /R\$ 10\.00/);
   assert.match(summary, /Valor em aberto das AFs listadas: <strong>R\$ 24\.00/);
-  assert.match(html, /Valor em aberto das AFs do endereço: <strong>R\$ 15\.00/);
+  assert.match(html, /Valor em aberto das AFs e OS do endereço: <strong>R\$ 15\.00/);
+});
+
+test("total considera saldo de OS sem AF no endereço ou local de coleta", async () => {
+  const base = { descricao: "Serviço", fornecedor: "Empresa", status: "em aberto", total: 40, valor_aberto: 10,
+    itens: [], deliveryLocationId: "a", deliveryLocation: { name: "Alfa" } };
+  const pickupLocation = { name: "Coleta", address: "Rua B" };
+  const { get } = await setup([
+    { ...base, id: "1", identifier: "2026-OS-1" },
+    { ...base, id: "2", identifier: "2026-OS-2", pickupRequired: true, pickupLocation, valor_aberto: 7 },
+    { ...base, id: "3", identifier: "2026-OS-3", status: "concluido", valor_aberto: 15 }
+  ]);
+  assert.match(get("deliveryResults").innerHTML, /Valor em aberto das AFs e OS do endereço: <strong>R\$ 10\.00/);
+  const filters = get("deliveryModeFilters");
+  filters.listeners.click({ target: { closest: () => filters.filters[1] } });
+  assert.match(get("deliveryResults").innerHTML, /Valor em aberto das AFs e OS do local de coleta: <strong>R\$ 7\.00/);
 });
 
 test("resumo usa os mesmos estados de prazo dos cartões e mantém valor em aberto", async () => {
@@ -208,7 +223,7 @@ test("filtros Entrega e Retirada mantêm pedidos de coleta fora da lista de entr
   const filters = get("deliveryModeFilters");
   const pickupFilter = filters.filters.find((button) => button.dataset.deliveryMode === "pickup");
   const page = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "entregas.html"), "utf8");
-  assert.match(page, /data-delivery-mode="pickup"[^>]*>Retirada<\/button>/);
+  assert.match(page, /data-delivery-mode="pickup"[^>]*>[^<]*Retirada<\/button>/);
   filters.listeners.click({ target: { closest: () => pickupFilter } });
   assert.match(results.innerHTML, /AF 71/);
   assert.match(results.innerHTML, /Almoxarifado/);

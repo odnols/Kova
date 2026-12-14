@@ -153,7 +153,7 @@
     });
     $("importRows").replaceChildren(...rows);
     $("importHint").textContent = type === "pregoes"
-      ? `${records.length} itens. Informe quantidades inteiras. Deixe fornecedor e CPF/CNPJ vazios para itens desertos. O saldo será compartilhado entre os departamentos.`
+      ? `${records.length} ite${records.length === 1 ? "m" : "ns"}. Informe quantidades inteiras. Deixe fornecedor e CPF/CNPJ vazios para itens desertos. O saldo será compartilhado entre os departamentos.`
       : `${records.length} registros. Para informar contatos, preencha endereço, telefone e e-mail. Cadastros existentes não serão alterados.`;
     if (type === "itens") $("importHint").textContent = `${records.length} registros. Unidades ainda não cadastradas serão criadas.`;
     $("importPreview").classList.remove("hidden");
@@ -205,7 +205,7 @@
       const result = await window.OrderData.request("/api/imports", { method: "POST", auth: true,
         body: JSON.stringify(body) });
       preview = null;
-      $("importStatus").textContent = `Importação concluída: ${result.suppliers} fornecedor(es), ${result.units} unidade(s) e ${result.items} item(ns) criado(s).${result.tenderId ? " Pregão criado com saldo de uso geral." : ""}`;
+      $("importStatus").textContent = `Importação concluída: ${result.suppliers} fornecedor(es), ${result.units} unidade(s) e ${result.items} ite${result.items === 1 ? "m" : "ns"} criado${result.items === 1 ? "" : "s"}.${result.tenderId ? " Pregão criado com saldo de uso geral." : ""}`;
       window.dispatchEvent(new Event("catalogimport"));
     } catch (error) { $("importError").textContent = error.message; }
     finally { setBusy(false); }

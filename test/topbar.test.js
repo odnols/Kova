@@ -252,6 +252,7 @@ test("todas as páginas mantêm o símbolo como link para o início e o favicon 
 
 test("atalho Início fica junto ao K e é ocultado em telas pequenas", () => {
   const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
+  assert.match(css, /\.main-nav\s+\.nav-admin-action\s*\{[^}]*border:\s*1px solid #ffffff24/s);
   assert.match(css, /\.brand-group\s*\{[^}]*display:\s*flex/s);
   assert.match(css, /@media\s*\(max-width:\s*760px\)[\s\S]*?\.home-nav-link\s*\{\s*display:\s*none/s);
   const primaryRule = css.match(/\.main-nav\s+\.nav-primary\s*\{([^}]*)\}/);

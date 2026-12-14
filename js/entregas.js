@@ -78,9 +78,9 @@
       const placeLabel = pickupMode ? "local de coleta" : "endereço";
       return `<section class="panel delivery-location">
         <div class="delivery-location-heading"><div><h2>${escapeHtml(group.name)}</h2>${group.description ? `<p class="muted delivery-address">${escapeHtml(group.description)}</p>` : ""}</div>
-        <button type="button" class="btn btn-secondary delivery-summary-toggle" aria-expanded="false" aria-controls="delivery-summary-${index}">Ver AFs em aberto</button></div>
+        <button type="button" class="btn btn-secondary delivery-summary-toggle" aria-expanded="false" aria-controls="delivery-summary-${index}">Ver em lista</button></div>
         <div class="delivery-normal"><div class="supplier-cards">${group.orders.map(renderOrder).join("")}</div>
-        <p class="delivery-location-total">Valor em aberto das AFs do ${placeLabel}: <strong>${escapeHtml(totalOrders(afs))}</strong></p></div>
+        <p class="delivery-location-total">Valor em aberto das AFs e OS do ${placeLabel}: <strong>${escapeHtml(totalOrders(group.orders))}</strong></p></div>
         <div id="delivery-summary-${index}" class="delivery-summary" hidden>
           ${pending.length ? pending.map(renderSummaryOrder).join("") : `<p class="muted">Nenhuma AF em aberto neste endereço.</p>`}
           <p class="delivery-location-total">Valor em aberto das AFs listadas: <strong>${escapeHtml(totalOrders(pending))}</strong></p>
@@ -110,7 +110,7 @@
     summary.hidden = !showingSummary;
     section.querySelector(".delivery-normal").hidden = showingSummary;
     button.setAttribute("aria-expanded", String(showingSummary));
-    button.textContent = showingSummary ? "Voltar aos cartões" : "Ver AFs em aberto";
+    button.textContent = showingSummary ? "Voltar aos cartões" : "Ver em lista";
   });
   const refresh = async () => {
     const current = ++sequence;

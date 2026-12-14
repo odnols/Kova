@@ -687,6 +687,8 @@
   const tenderOption = (id) => knownTenders.find((tender) => tender.id === id);
   const tenderExpired = (tender) => Boolean(tender?.expiresOn && /^\d{4}-\d{2}-\d{2}$/.test(tender.expiresOn) &&
     tender.expiresOn <= localDate());
+  const sortByName = (entries) => [...entries].sort((first, second) =>
+    first.name.localeCompare(second.name, "pt-BR", { sensitivity: "base" }) || first.id.localeCompare(second.id));
   const setCatalogOptions = (select, placeholder, entries, selected = select.value) => {
     const unavailable = Boolean(selected && !entries.some((entry) => entry.id === selected));
     select.replaceChildren(new Option(placeholder, ""), ...entries.map((entry) => new Option(entry.name, entry.id)));
@@ -698,9 +700,11 @@
   };
   const tenderAllowsDepartment = (tender, departmentId) =>
     !departmentId || !tender.departmentIds?.length || tender.departmentIds.includes(departmentId);
-  const tenderOptions = (tenders, order, departmentId) => tenders.filter((tender) =>
+  const tenderOptions = (tenders, order, departmentId) => sortByName(tenders.filter((tender) =>
     (order || (tender.canCreateOrders && !tenderExpired(tender))) && (order || tenderAllowsDepartment(tender, departmentId))
-  ).map((tender) => ({ ...tender, name: tenderLabel(tender) }));
+  )).map((tender) => ({ ...tender, name: tenderLabel(tender) }));
+  const locationOptions = (locations) => sortByName(locations)
+    .map((location) => ({ ...location, name: window.OrderData.deliveryLocationLabel(location) }));
   const updateCatalogOptions = (user, order, tenders, departments, locations, initial = false) => {
     deliveryLocations = locations;
     knownTenders = tenders;
@@ -709,10 +713,10 @@
       tenderOptions(tenders, order, selectedDepartment));
     const allowed = user.role === "solicitador" ? departments.filter((department) => user.departmentIds.includes(department.id)) : departments;
     knownDepartments = allowed;
-    const departmentUnavailable = setCatalogOptions($("orderDepartment"), "Selecione um departamento", allowed,
+    const departmentUnavailable = setCatalogOptions($("orderDepartment"), "Selecione um departamento", sortByName(allowed),
       initial && order ? order.departmentId || "" : $("orderDepartment").value);
     const locationUnavailable = setCatalogOptions($("deliveryLocation"), "Selecione um local",
-      locations.map((location) => ({ ...location, name: window.OrderData.deliveryLocationLabel(location) })));
+      locationOptions(locations));
     return tenderUnavailable || departmentUnavailable || locationUnavailable;
   };
   const updateTenderOptionsForDepartment = () => {
@@ -818,7 +822,7 @@
           $("tenderField").hidden = true;
           if (canEditOrderDepartment(order)) {
             knownDepartments = await window.DepartmentData.load();
-            setCatalogOptions($("orderDepartment"), "Selecione um departamento", knownDepartments, order.departmentId || "");
+            setCatalogOptions($("orderDepartment"), "Selecione um departamento", sortByName(knownDepartments), order.departmentId || "");
             $("orderDepartment").required = true;
             $("orderDepartment").disabled = false;
           } else {
@@ -828,7 +832,7 @@
           if (order.dispensaId) {
             deliveryLocations = await request("/api/delivery-locations", { auth: true });
             setCatalogOptions($("deliveryLocation"), "Selecione um local",
-              deliveryLocations.map((location) => ({ ...location, name: window.OrderData.deliveryLocationLabel(location) })));
+              locationOptions(deliveryLocations));
           }
           if (order.itens.some((item) => item.catalogItemId)) {
             try {

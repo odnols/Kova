@@ -123,6 +123,8 @@ test("início lista pregões, filtra nome e número e restringe o início do ped
   assert.match(expiredStyle[1], /color:\s*#fff/);
   assert.match(css, /\[data-theme="dark"\] \.deadline-pill:not\(\.on-time\):not\(\.overdue\):not\(\.warning\):not\(\.expired\)/);
   const actions = list.children[0].children.at(-1);
+  assert.equal(actions.children[0].textContent, "📋 Ver itens");
+  assert.equal(actions.children[0]["aria-label"], "Ver itens");
   assert.equal(actions.children[1].href, "pages/pedidos/criar.html?tender=a");
   assert.equal(list.children[1].children.at(-1).children[1].tag, "span");
   const search = elements.get("homeTenderSearch");

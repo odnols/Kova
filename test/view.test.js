@@ -84,17 +84,31 @@ test("link de fornecedor consulta o código público com e sem sessão e mantém
   assert.match(invalid.get("ordersList").innerHTML, /Código inválido/);
 });
 
+test("quantidade de itens usa singular e plural na lista e nos cartões", async () => {
+  const item = { descricao: "Item", quantidade: 1, quantidade_entregue: 0, valor_total: 1, valor_entregue: 0, valor_aberto: 1 };
+  for (const count of [0, 1, 2]) {
+    const elements = await setup({ orders: [{ ...order, itens: Array(count).fill(item) }] });
+    assert.match(elements.get("ordersList").innerHTML, new RegExp(`class="order-meta">${count} ${count === 1 ? "item" : "itens"}<`));
+  }
+  for (const count of [4, 5]) {
+    const elements = await setup({ role: "fornecedor", orders: [{ ...order, itens: Array(count).fill(item) }] });
+    assert.match(elements.get("ordersList").innerHTML, new RegExp(`class="items-count">\\+${count - 3} ${count === 4 ? "item" : "itens"}<`));
+  }
+});
+
 test("lista mantém AF/OS e exibe aviso de coleta somente para pedidos em aberto", async () => {
   const cancelledPickup = {
     ...order, id: "PED-CANCELADO", identifier: "2026-OS-1423", data: "2026-12-01",
     status: "cancelado", cancelledAt: "2026-12-10", tipo_documento: "OS", AF: "1423",
-    identificado: true, codigo_documento: "OS1423.2026", pickupRequired: true
+    identificado: true, codigo_documento: "OS1423.2026", pickupRequired: true,
+    itens: [{ descricao: "Item", quantidade: 2, quantidade_entregue: 1, valor_total: 20, valor_entregue: 10, valor_aberto: 10 }]
   };
   const buyer = await setup({ orders: [cancelledPickup] });
   const buyerHtml = buyer.get("ordersList").innerHTML;
   assert.match(buyerHtml, /class="order-row cancelado"/);
   assert.match(buyerHtml, /class="status-pill cancelado">Cancelado<\/span>/);
-  assert.match(buyerHtml, /Cancelado em: 2026-12-10/);
+  assert.match(buyerHtml, /class="status-pill cancelado cancellation-date-pill">Cancelado em: 2026-12-10<\/span>/);
+  assert.doesNotMatch(buyerHtml, /Em aberto/);
   assert.match(buyerHtml, /class="table-document-link" href="pedido\.html\?id=2026-OS-1423"[^>]*><span aria-hidden="true">🔗<\/span> OS 1423<\/a>/);
   assert.doesNotMatch(buyerHtml, /Necessita coleta, verificar detalhes/);
   buyer.buttons.find((button) => button.dataset.status === "cancelado").listeners.click();
@@ -103,6 +117,8 @@ test("lista mantém AF/OS e exibe aviso de coleta somente para pedidos em aberto
   const supplier = await setup({ orders: [cancelledPickup], role: "fornecedor" });
   const supplierHtml = supplier.get("ordersList").innerHTML;
   assert.match(supplierHtml, /class="supplier-card cancelado"/);
+  assert.match(supplierHtml, /class="status-pill cancelado cancellation-date-pill">Cancelado em: 2026-12-10<\/span>/);
+  assert.doesNotMatch(supplierHtml, /Em aberto/);
   assert.match(supplierHtml, /class="table-document-link" href="pedido\.html\?id=2026-OS-1423"[^>]*><span aria-hidden="true">🔗<\/span> OS 1423<\/a>/);
   assert.doesNotMatch(supplierHtml, /Necessita coleta, verificar detalhes/);
 
@@ -111,6 +127,7 @@ test("lista mantém AF/OS e exibe aviso de coleta somente para pedidos em aberto
   const openHtml = open.get("ordersList").innerHTML;
   assert.match(openHtml, /class="table-document-link" href="pedido\.html\?id=2026-OS-1423"[^>]*><span aria-hidden="true">🔗<\/span> OS 1423<\/a>/);
   assert.match(openHtml, /class="deadline-pill pickup-required-pill">Necessita coleta, verificar detalhes<\/span>/);
+  assert.match(openHtml, /Em aberto/);
   assert.doesNotMatch(openHtml, /Prazo de entrega:/);
   const openSupplier = await setup({ orders: [openPickup], role: "fornecedor" });
   assert.match(openSupplier.get("ordersList").innerHTML, /class="deadline-pill pickup-required-pill">Necessita coleta, verificar detalhes<\/span>/);
@@ -119,6 +136,7 @@ test("lista mantém AF/OS e exibe aviso de coleta somente para pedidos em aberto
   const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
   assert.match(page, /data-status="cancelado">Cancelado<\/button>/);
   assert.match(css, /\.order-row\.cancelado,\s*\.supplier-card\.cancelado\s*\{[^}]*outline:\s*2px solid #000/s);
+  assert.match(css, /\.status-pill\.cancelado,\s*\[data-theme="dark"\]\s+\.status-pill\.cancelado\s*\{[^}]*background:\s*#000;[^}]*color:\s*#fff/s);
   assert.match(css, /\.deadline-pill\.pickup-required-pill\s*\{[^}]*background:\s*#e2f6ec;[^}]*color:\s*#24784c/s);
 });
 

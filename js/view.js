@@ -178,8 +178,8 @@
             : pickupLabel(order) || `<span class="deadline-pill${deadlineClass(order)}">Prazo de entrega: ${escapeHtml(formatDate(order.data_entrega))}</span>`}</div>
           ${order.desdobros?.length ? `<div class="order-meta">Desdobro${order.desdobros.length > 1 ? "s" : ""}: ${escapeHtml(order.desdobros.join(", "))}</div>` : ""}
         </div>
-        <div><span class="status-pill ${statusClass}">${statusName(order.status)}</span><div class="order-meta">${order.itens.length} item(ns)</div></div>
-        <div class="order-financial">${order.tipo_documento === "AF" ? "" : `<span>Total: ${money(order.total)}</span><span>Entregue: ${money(order.valor_entregue)}</span>`}${completedDocument ? "" : `<strong>Em aberto: ${money(order.valor_aberto)}</strong>`}</div>
+        <div><span class="status-pill ${statusClass}">${statusName(order.status)}</span><div class="order-meta">${order.itens.length} ite${order.itens.length === 1 ? "m" : "ns"}</div></div>
+        <div class="order-financial">${order.tipo_documento === "AF" ? "" : `<span>Total: ${money(order.total)}</span><span>Entregue: ${money(order.valor_entregue)}</span>`}${completedDocument || cancelled ? "" : `<strong>Em aberto: ${money(order.valor_aberto)}</strong>`}</div>
         ${orderActions(order)}
       </article>`;
     }).join("");
@@ -231,7 +231,7 @@
               </div>
               <div class="table-scroll">
                 <table class="items-table supplier-items">
-                  <thead><tr><th>Lote</th><th>Item</th><th>Descrição do item</th><th>Qtd. total</th><th>Qtd. entregue</th>${isAF ? "" : "<th>Valor total</th><th>Entregue</th>"}${completedDocument ? "" : "<th>Em aberto</th>"}</tr></thead>
+                  <thead><tr><th>Lote</th><th>Item</th><th>Descrição do item</th><th>Qtd. total</th><th>Qtd. entregue</th>${isAF ? "" : "<th>Valor total</th><th>Entregue</th>"}${completedDocument || cancelled ? "" : "<th>Em aberto</th>"}</tr></thead>
                   <tbody>${displayItems.map((item) => `<tr>
                     <td><span class="tender-item-value">${formatItemIndex(item.lot ?? item.lote)}</span></td>
                     <td><span class="tender-item-value">${formatItemIndex(item.number ?? item.numero)}</span></td>
@@ -240,13 +240,13 @@
                     <td><span class="tender-item-value">${item.quantidade_entregue}</span></td>
                     ${isAF ? "" : `<td><span class="tender-item-value">${money(item.valor_total)}</span></td>
                     <td><span class="tender-item-value">${money(item.valor_entregue)}</span></td>`}
-                    ${completedDocument ? "" : `<td><span class="tender-item-value">${money(item.valor_aberto)}</span></td>`}
+                    ${completedDocument || cancelled ? "" : `<td><span class="tender-item-value">${money(item.valor_aberto)}</span></td>`}
                   </tr>`).join("")}</tbody>
                 </table>
               </div>
               <div class="supplier-card-bottom">
-                <div class="supplier-card-totals">${isAF ? "" : `<span>Total <strong>${money(order.total)}</strong></span><span>Entregue <strong>${money(order.valor_entregue)}</strong></span>`}${completedDocument ? "" : `<span>Em aberto <strong>${money(order.valor_aberto)}</strong></span>`}</div>
-                ${hasMoreItems ? `<div class="items-count">+${order.itens.length - 3} item(ns)</div>` : ""}
+                <div class="supplier-card-totals">${isAF ? "" : `<span>Total <strong>${money(order.total)}</strong></span><span>Entregue <strong>${money(order.valor_entregue)}</strong></span>`}${completedDocument || cancelled ? "" : `<span>Em aberto <strong>${money(order.valor_aberto)}</strong></span>`}</div>
+                ${hasMoreItems ? `<div class="items-count">+${order.itens.length - 3} ite${order.itens.length - 3 === 1 ? "m" : "ns"}</div>` : ""}
               </div>
               ${orderActions(order)}
             </article>`;

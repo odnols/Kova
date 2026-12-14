@@ -50,7 +50,7 @@
         <button type="button" class="btn btn-secondary" data-tab="suppliers">Fornecedores</button>
         <button type="button" class="btn btn-secondary" data-tab="departments">Departamentos</button>
         <button type="button" class="btn btn-secondary" data-tab="users">Usuários</button>
-        <button id="openImport" type="button" class="btn btn-secondary hidden admin-import-action">Importações</button>
+        <button id="openImport" type="button" class="btn btn-secondary hidden admin-import-action"><span aria-hidden="true">📥</span> Importações</button>
       </nav>
       <p id="catalogError" class="error" role="alert"></p>
       <p id="catalogStatus" class="muted" role="status"></p>
@@ -74,7 +74,10 @@
               <div class="tender-general-fields">
                 <div class="field"><label for="tenderName">Identificação da licitação</label><input id="tenderName"
                     minlength="2" maxlength="120" required></div>
-                <div class="field"><label for="tenderExpiresOn">Data de expiração</label><input id="tenderExpiresOn"
+                <div class="field"><label for="tenderNumber">Número do pregão (opcional)</label><input id="tenderNumber"
+                    type="text" inputmode="text" maxlength="25" pattern="[0-9]{1,20}/[0-9]{4}" placeholder="Ex.: 010/2026">
+                  <span class="field-hint">Informe no formato número/ano.</span></div>
+                <div class="field tender-expiration-field"><label for="tenderExpiresOn">Data de expiração</label><input id="tenderExpiresOn"
                     type="date" required></div>
               </div>
             </section>

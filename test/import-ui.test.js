@@ -44,6 +44,7 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
     createElement: () => new Element(), getElementById: (id) => id === "openImport" ? importButton : new Element(), body: new Element() };
   document.body.dataset.page = "cadastros";
   const calls = [];
+  let resultItems = 0;
   const record = { lot: 1, number: 1, description: `Papel\n${"A".repeat(1500)}`, unit: "un", quantity: 5, price: null,
     supplierName: "", supplierCnpj: "", brand: "" };
   const orderDataWindow = {};
@@ -53,7 +54,7 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
     OrderData: { bindUnitPriceInput: orderDataWindow.OrderData.bindUnitPriceInput, request: async (url, options) => {
       calls.push({ url, options });
       return url.endsWith("/preview") ? pendingPreview
-        : { suppliers: 0, units: 0, items: 0, tenderId: "t1" };
+        : { suppliers: 0, units: 0, items: resultItems, tenderId: "t1" };
     } }
   };
   class FormData { append() {} }
@@ -64,7 +65,8 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
   const loading = elements.get("previewImport").listeners.click();
   assert.equal(elements.get("importProgress").classList.hidden, false);
   assert.equal(elements.get("importProgressLabel").textContent, "Gerando prévia...");
-  releasePreview({ name: "Pregão", number: "1/2026", items: Array.from({ length: 401 }, (_, index) => ({ ...record, number: index + 1 })) });
+  const previewData = { name: "Pregão", number: "1/2026", items: Array.from({ length: 401 }, (_, index) => ({ ...record, number: index + 1 })) };
+  releasePreview(previewData);
   await loading;
   assert.equal(elements.get("importProgress").classList.hidden, true);
   assert.equal(elements.get("importTenderName").value, "Pregão");
@@ -104,6 +106,15 @@ test("prévia permite informar marca e expiração e distingue itens desertos", 
   assert.equal(body.batches[0][0].description, record.description);
   assert.equal(body.batches[0][0].supplierCnpj, "12345678000190");
   assert.equal(body.batches[0][0].supplierName, "Fornecedor");
+  assert.match(elements.get("importStatus").textContent, /0 itens criados/);
+  for (const count of [1, 2]) {
+    previewData.items = Array(count).fill(record);
+    resultItems = count;
+    await elements.get("previewImport").listeners.click();
+    assert.match(elements.get("importHint").textContent, new RegExp(`^${count} ${count === 1 ? "item" : "itens"}\\.`));
+    await elements.get("importForm").listeners.submit({ preventDefault() {} });
+    assert.match(elements.get("importStatus").textContent, new RegExp(`${count} ${count === 1 ? "item criado" : "itens criados"}\\.`));
+  }
 });
 
 test("importações não são inicializadas fora da página de cadastros", () => {
@@ -115,6 +126,6 @@ test("botão de importações fica junto às guias e não no menu principal", ()
   const html = fs.readFileSync(path.join(__dirname, "..", "pages", "adm", "cadastros.html"), "utf8");
   const tabs = html.match(/<nav class="admin-tabs"[\s\S]*?<\/nav>/)?.[0];
   assert.ok(tabs);
-  assert.match(tabs, /id="openImport"[^>]*>Importações<\/button>/);
+  assert.match(tabs, /id="openImport"[^>]*><span aria-hidden="true">📥<\/span> Importações<\/button>/);
   assert.doesNotMatch(html.match(/<nav class="main-nav"[\s\S]*?<\/nav>/)?.[0] || "", /Importações/);
 });
