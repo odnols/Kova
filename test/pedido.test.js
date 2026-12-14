@@ -442,9 +442,11 @@ test("cabeçalho separa departamento e omite o nome repetido da licitação", as
     origem: "pregao", status: "em aberto", descricao: "018/2026 - Limpeza", fornecedor: "Empresa",
     tenderName: "Limpeza", departmentName: "Turismo", desdobros: [12, 45]
   });
-  assert.deepEqual(elements.get("orderDescription").children.map((part) => part.textContent),
-    ["018/2026 - Limpeza", " · ", "Empresa", " · ", "2099-01-01"]);
+  assert.deepEqual(elements.get("orderDescription").children.slice(0, 3).map((part) => part.textContent),
+    ["018/2026 - Limpeza", " · ", "Empresa"]);
   assert.equal(elements.get("orderDescription").children[0].className, "order-detail-value");
+  assert.equal(elements.get("orderDescription").children[3].className, "order-detail-date");
+  assert.equal(elements.get("orderDescription").children[3].children[0].textContent, "2099-01-01");
   assert.equal(elements.get("orderDepartmentLabel").textContent, "Departamento: ");
   assert.equal(elements.get("orderDepartmentValue").textContent, "Turismo");
   assert.equal(elements.get("orderDepartment").hidden, false);
@@ -542,7 +544,19 @@ test("guia de AF mostra todos os itens e separa status de local e anexos", async
 test("detalhes indicam ausência de desdobro em pedido antigo", async () => {
   const { elements } = await setup({ desdobros: undefined });
   assert.equal(elements.get("orderDesdobrosLabel").textContent, "Desdobro: ");
-  assert.equal(elements.get("orderDesdobrosValue").textContent, "não informado");
+  assert.equal(elements.get("orderDesdobrosValue").textContent, "Não informado");
+});
+
+test("aviso de entrega é exibido somente em pedidos cancelados", async () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
+  assert.match(html, /⚠️ Pedidos cancelados não devem ser entregues, pois não serão recebidos nem pagos\./);
+  assert.ok(html.indexOf('id="cancelledOrderNotice"') < html.indexOf('id="detailTabs"'));
+  for (const role of ["comprador", "fornecedor"]) {
+    for (const [status, hidden] of [["cancelado", false], ["em aberto", true], ["concluido", true]]) {
+      const { elements } = await setup({ origem: "pregao", status }, role);
+      assert.equal(elements.get("cancelledOrderNotice").classList.contains("hidden"), hidden);
+    }
+  }
 });
 
 test("atalho de edição aparece somente para comprador em AF editável", async () => {
@@ -607,8 +621,8 @@ test("prazo nos detalhes distingue pedidos em dia, atrasados e finalizados", asy
   ];
   for (const [order, expected, text] of scenarios) {
     const { elements } = await setup(order);
-    assert.equal(elements.get("orderDescription").children[4].className, expected);
-    assert.equal(elements.get("orderDescription").children[4].textContent, text);
+    assert.equal(elements.get("orderDescription").children[3].children[0].className, expected);
+    assert.equal(elements.get("orderDescription").children[3].children[0].textContent, text);
   }
 });
 
@@ -746,8 +760,9 @@ test("comprador cancela AF informando data, exibida nos detalhes", async () => {
   ]);
   assert.equal(elements.get("detailsError").textContent, "");
   assert.equal(elements.get("detailsStatus").textContent, "Status atualizado.");
-  assert.equal(elements.get("orderDescription").children[4].textContent, "Cancelado em: 2026-12-10");
-  assert.equal(elements.get("orderDescription").children[4].className, "status-pill cancelado cancellation-date-pill");
+  assert.equal(elements.get("cancelledOrderNotice").classList.contains("hidden"), false);
+  assert.equal(elements.get("orderDescription").children[3].children[0].textContent, "Cancelado em: 2026-12-10");
+  assert.equal(elements.get("orderDescription").children[3].children[0].className, "status-pill cancelado cancellation-date-pill");
 });
 
 test("entrega e cancelamento usam quantidades inteiras sem enviar o campo de cancelamento como entrega", async () => {

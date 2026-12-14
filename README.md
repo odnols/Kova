@@ -54,6 +54,10 @@ Compradores e administradores podem excluir uma dispensa aprovada nos detalhes d
 
 Em **Pedidos**, o campo de pesquisa reúne número, descrição, AF/OS, nome do fornecedor, código e CPF/CNPJ; o filtro de status continua aplicado aos resultados e inclui **Cancelado**. Códigos curtos de compartilhamento diferenciam maiúsculas de minúsculas. Sem login, abra um link público para consultar o fornecedor e use o campo para pesquisar nos pedidos públicos carregados.
 
+Os pedidos cancelados continuam na lista e na contagem, mas seus valores não entram nos indicadores financeiros, independentemente do filtro aplicado.
+Nos detalhes, um aviso informa que pedidos cancelados não devem ser entregues.
+Mensagens antigas de cancelamento são exibidas com a data por extenso, sem alterar o histórico armazenado. Publique a API atualizada para aplicar o formato aos novos eventos.
+
 Na atualização das quantidades entregues, fornecedores também podem consultar lote, item e descrição completa pelo ícone **(i)**.
 
 Nos detalhes da AF/OS, a guia **Itens** lista todos os itens e o status; **Local de entrega e anexos** reúne o endereço e os arquivos do pedido. Compradores e administradores podem anexar um PDF da AF/OS de até 5 MB e excluí-lo para substituição. Solicitadores e fornecedores com acesso ao pedido podem visualizá-lo em outra aba; permita pop-ups. Publique a API atualizada antes do site.

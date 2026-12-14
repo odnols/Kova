@@ -52,7 +52,7 @@
     clear(container);
     container.replaceChildren();
     const heading = document.createElement("strong");
-    heading.textContent = `${title}: ${location?.name || "não informado"}`;
+    heading.textContent = `${title}: ${location?.name || "Não informado"}`;
     const status = document.createElement("p");
     status.className = "muted small";
     const setStatus = (message) => {

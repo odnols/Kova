@@ -298,6 +298,18 @@ body {
     margin-top: 0
 }
 
+.cancelled-order-notice {
+    align-self: flex-start;
+    margin: 0;
+    padding: 10px 16px;
+    border-radius: 12px;
+    background: #a32d3b;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.5
+}
+
 .page-heading {
     display: flex;
     justify-content: space-between;
@@ -337,6 +349,11 @@ body {
 
 #orderDepartment,
 #orderDesdobros {
+    margin-top: 5px
+}
+
+.order-detail-date {
+    display: block;
     margin-top: 5px
 }
 

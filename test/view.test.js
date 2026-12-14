@@ -140,6 +140,31 @@ test("lista mantém AF/OS e exibe aviso de coleta somente para pedidos em aberto
   assert.match(css, /\.deadline-pill\.pickup-required-pill\s*\{[^}]*background:\s*#e2f6ec;[^}]*color:\s*#24784c/s);
 });
 
+test("valores dos pedidos cancelados não entram nos totais em nenhum filtro", async () => {
+  const orders = [
+    { ...order, id: "PED-ATIVO", tipo_documento: "AF", total: 100, valor_entregue: 30, valor_aberto: 70 },
+    { ...order, id: "PED-CANCELADO-AF", tipo_documento: "AF", status: "cancelado", total: 500, valor_entregue: 50, valor_aberto: 450 },
+    { ...order, id: "PED-CANCELADO-OS", tipo_documento: "OS", status: "cancelado", total: 200, valor_entregue: 20, valor_aberto: 180 }
+  ];
+  for (const role of ["comprador", "fornecedor"]) {
+    const elements = await setup({ orders, role });
+    const stats = () => ["totalOrders", "totalValue", "deliveredValue", "openValue"].map((id) => String(elements.get(id).textContent));
+    assert.deepEqual(stats(), ["3", "100", "30", "70"]);
+    assert.match(elements.get("ordersList").innerHTML, /PED-CANCELADO-AF/);
+    elements.buttons.find((button) => button.dataset.status === "cancelado").listeners.click();
+    assert.deepEqual(stats(), ["2", "0", "0", "0"]);
+    assert.match(elements.get("ordersList").innerHTML, /PED-CANCELADO-OS/);
+    elements.get("searchInput").value = "PED-CANCELADO-AF";
+    await elements.get("searchInput").listeners.input();
+    assert.deepEqual(stats(), ["1", "0", "0", "0"]);
+    elements.buttons.find((button) => button.dataset.status === "em aberto").listeners.click();
+    assert.deepEqual(stats(), ["0", "0", "0", "0"]);
+    elements.get("searchInput").value = "";
+    await elements.get("searchInput").listeners.input();
+    assert.deepEqual(stats(), ["1", "100", "30", "70"]);
+  }
+});
+
 test("código curto preserva maiúsculas na consulta pública e na pesquisa", async () => {
   const code = "AbCdEf1234";
   for (const authenticated of [false, true]) {

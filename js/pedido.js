@@ -235,6 +235,7 @@
     const isOnTime = order.status === "em aberto" && hasDeadline && order.data_entrega >= localDate();
     const completed = order.status === "concluido";
     const cancelled = order.status === "cancelado";
+    $("cancelledOrderNotice").classList.toggle("hidden", !cancelled);
     const completedAt = completed ? completionDate(order) : "";
     
     const descriptionParts = [order.titulo || order.descricao, order.origem === "dispensa" ? "Dispensa de licitação" : order.fornecedor,
@@ -242,7 +243,7 @@
         : cancelled ? `Cancelado em: ${order.cancelledAt ? formatDate(order.cancelledAt) : "Não informado"}` : deadline];
     $("orderDescription").replaceChildren();
     descriptionParts.forEach((value, index) => {
-      if (index) {
+      if (index === 1) {
         const separator = document.createElement("span");
         separator.textContent = " · ";
         $("orderDescription").appendChild(separator);
@@ -253,13 +254,20 @@
       if (index === 2) part.className = completed ? "status-pill concluido completion-date-pill"
         : cancelled ? "status-pill cancelado cancellation-date-pill"
           : `deadline-pill${isOverdue ? " overdue" : isOnTime ? " on-time" : ""}`;
-      $("orderDescription").appendChild(part);
+      if (index === 2) {
+        const row = document.createElement("span");
+        row.className = "order-detail-date";
+        row.appendChild(part);
+        $("orderDescription").appendChild(row);
+      } else {
+        $("orderDescription").appendChild(part);
+      }
     });
     $("orderDepartmentLabel").textContent = "Departamento: ";
     $("orderDepartmentValue").textContent = order.departmentName || "";
     $("orderDepartment").hidden = !order.departmentName;
     $("orderDesdobrosLabel").textContent = `Desdobro${order.desdobros?.length > 1 ? "s" : ""}: `;
-    $("orderDesdobrosValue").textContent = order.desdobros?.length ? order.desdobros.join(", ") : "não informado";
+    $("orderDesdobrosValue").textContent = order.desdobros?.length ? order.desdobros.join(", ") : "Não informado";
     $("deadline").value = order.data_entrega;
     $("orderStatus").value = order.status;
     $("orderStatus").querySelector('option[value="concluido"]').disabled = ["pendente", "indeferido", "cancelado"].includes(order.status);

@@ -1111,7 +1111,7 @@
         const code = document.createElement("p");
         code.className = "muted";
         code.textContent = registration.supplierName
-          ? `Fornecedor: ${registration.supplierName} · CPF/CNPJ: ${registration.supplierCnpj ? window.OrderData.formatTaxDocument(registration.supplierCnpj) : "não informado"}`
+          ? `Fornecedor: ${registration.supplierName} · CPF/CNPJ: ${registration.supplierCnpj ? window.OrderData.formatTaxDocument(registration.supplierCnpj) : "Não informado"}`
           : "Fornecedor não cadastrado.";
         details.appendChild(code);
         if (registration.supplierContact) {

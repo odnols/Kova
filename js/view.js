@@ -126,7 +126,7 @@
     return { orders: visible, code: sameSupplier ? code : "", sameSupplier };
   };
   const updateStats = (all) => {
-    const filtered = all.filter((order) => !order.pedidoPai);
+    const filtered = all.filter((order) => !order.pedidoPai && order.status !== "cancelado");
     $("totalOrders").textContent = all.length;
     $("totalValue").textContent = money(filtered.reduce((sum, order) => sum + (order.origem === "dispensa"
       ? (order.status === "indeferido" ? 0 : order.itens.filter((item) => !item.formalizacaoId).reduce((total, item) => total + item.valor_total, 0))
