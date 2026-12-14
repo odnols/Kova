@@ -299,7 +299,10 @@ body {
 }
 
 .cancelled-order-notice {
-    align-self: flex-start;
+    align-self: stretch;
+    width: 100%;
+    box-sizing: border-box;
+    text-align: center;
     margin: 0;
     padding: 10px 16px;
     border-radius: 12px;
