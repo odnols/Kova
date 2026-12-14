@@ -39,14 +39,16 @@
     </section>
     <section id="homeTenders" class="panel registration-panel" hidden>
       <h2>Licitações cadastradas</h2>
-      <div class="field home-tender-search">
-        <label for="homeTenderSearch">Pesquisar licitações</label>
-        <input id="homeTenderSearch" type="search" placeholder="Nome ou número da licitação" autocomplete="off">
-      </div>
-      <div class="tender-status-filters" role="group" aria-label="Filtrar licitações por status">
-        <button id="homeTendersAll" class="pill-btn active" type="button" aria-pressed="true">Todos</button>
-        <button id="homeTendersSoon" class="pill-btn" type="button" aria-pressed="false">Expirando em breve</button>
-        <button id="homeTendersClosed" class="pill-btn" type="button" aria-pressed="false">Encerrados</button>
+      <div class="home-tender-toolbar">
+        <div class="field home-tender-search">
+          <label for="homeTenderSearch">Pesquisar licitações</label>
+          <input id="homeTenderSearch" type="search" placeholder="Nome ou número da licitação" autocomplete="off">
+        </div>
+        <div class="tender-status-filters" role="group" aria-label="Filtrar licitações por status">
+          <button id="homeTendersAll" class="pill-btn active" type="button" aria-pressed="true">Todos</button>
+          <button id="homeTendersSoon" class="pill-btn" type="button" aria-pressed="false">Expirando em breve</button>
+          <button id="homeTendersClosed" class="pill-btn" type="button" aria-pressed="false">Encerrados</button>
+        </div>
       </div>
       <p id="homeTendersStatus" class="muted" role="status"></p>
       <div id="homeTendersList" class="home-tenders-grid"></div>

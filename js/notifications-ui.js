@@ -70,15 +70,18 @@
       link.className = `comment notification-entry${entry.read ? "" : " notification-unread"}`;
       const target = new URL(entry.kind === "user" ? "pages/adm/cadastros.html" : "pages/pedidos/pedido.html", root);
       target.searchParams.set(entry.kind === "user" ? "tab" : "id", entry.kind === "user" ? "users" : entry.orderId);
+      if (entry.kind === "user" && entry.type === "passwordReset") target.hash = "passwordResetRequestsPanel";
       link.href = target.href;
       const title = document.createElement("strong");
-      title.textContent = entry.kind === "user" ? "Nova solicitação de cadastro" : entry.orderLabel;
+      title.textContent = entry.kind !== "user" ? entry.orderLabel
+        : entry.type === "passwordReset" ? "Solicitação de redefinição de senha" : "Nova solicitação de cadastro";
       const date = document.createElement("time");
       date.dateTime = entry.date;
       date.textContent = new Date(entry.date).toLocaleString("pt-BR");
       const text = document.createElement("p");
       text.textContent = entry.kind === "user"
-        ? `${entry.displayName} (${entry.username}) · ${entry.role === "fornecedor" ? "Fornecedor" : "Solicitador"}`
+        ? entry.type === "passwordReset" ? `${entry.displayName} (${entry.username}) solicitou redefinição de senha.`
+          : `${entry.displayName} (${entry.username}) · ${entry.role === "fornecedor" ? "Fornecedor" : "Solicitador"}`
         : entry.text;
       link.append(title, date, text);
       link.addEventListener("mouseenter", () => { void markRead(entry, link); });

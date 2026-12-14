@@ -16,7 +16,7 @@ const order = { id: "PED-1", departmentId: "d1", descricao: "Pedido", fornecedor
 async function setup({ code = "", tenderId = "", error = null, orders: loadedOrders, lookupResults = {}, status = "", role = "comprador", authenticated = true } = {}) {
   const elements = new Map();
   const requestedCodes = [];
-  const buttons = ["", "pendente", "indeferido", "em aberto", "atrasado", "concluido"].map((status, index) => ({
+  const buttons = ["", "pendente", "indeferido", "em aberto", "atrasado", "concluido", "cancelado"].map((status, index) => ({
     dataset: { status }, authOnly: index === 1 || index === 2, attributes: {}, listeners: {},
     classList: { toggle() {} },
     setAttribute(name, value) { this.attributes[name] = value; },
@@ -81,6 +81,32 @@ test("link de fornecedor consulta o código público com e sem sessão e mantém
   const invalid = await setup({ code: "z".repeat(64), authenticated: false });
   assert.equal(invalid.requestedCodes.length, 0);
   assert.match(invalid.get("ordersList").innerHTML, /Código inválido/);
+});
+
+test("lista destaca pedidos cancelados, mostra a data e orienta pedidos com coleta", async () => {
+  const cancelledPickup = {
+    ...order, id: "PED-CANCELADO", identifier: "2026-OS-1423", data: "2026-12-01",
+    status: "cancelado", cancelledAt: "2026-12-10", tipo_documento: "OS", AF: "1423",
+    identificado: true, codigo_documento: "OS1423.2026", pickupRequired: true
+  };
+  const buyer = await setup({ orders: [cancelledPickup] });
+  const buyerHtml = buyer.get("ordersList").innerHTML;
+  assert.match(buyerHtml, /class="order-row cancelado"/);
+  assert.match(buyerHtml, /class="status-pill cancelado">Cancelado<\/span>/);
+  assert.match(buyerHtml, /Cancelado em: 2026-12-10/);
+  assert.match(buyerHtml, /Necessita coleta, verificar detalhes/);
+  buyer.buttons.find((button) => button.dataset.status === "cancelado").listeners.click();
+  assert.match(buyer.get("ordersList").innerHTML, /PED-CANCELADO/);
+
+  const supplier = await setup({ orders: [cancelledPickup], role: "fornecedor" });
+  const supplierHtml = supplier.get("ordersList").innerHTML;
+  assert.match(supplierHtml, /class="supplier-card cancelado"/);
+  assert.match(supplierHtml, /Necessita coleta, verificar detalhes/);
+
+  const page = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedidos.html"), "utf8");
+  const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
+  assert.match(page, /data-status="cancelado">Cancelado<\/button>/);
+  assert.match(css, /\.order-row\.cancelado,\s*\.supplier-card\.cancelado\s*\{[^}]*outline:\s*2px solid #000/s);
 });
 
 test("código curto preserva maiúsculas na consulta pública e na pesquisa", async () => {

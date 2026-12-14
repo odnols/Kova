@@ -65,6 +65,8 @@
                 aria-controls="tenderDepartmentsPane" aria-selected="false">Departamentos vinculados</button>
               <button id="tenderItemsTab" class="btn btn-secondary" type="button" role="tab"
                 aria-controls="tenderItemsPane" aria-selected="false">Itens</button>
+              <button id="tenderAtasTab" class="btn btn-secondary" type="button" role="tab"
+                aria-controls="tenderAtasPane" aria-selected="false">ATAs</button>
             </div>
             <section id="tenderGeneralPane" class="tender-settings-pane" role="tabpanel"
               aria-labelledby="tenderGeneralTab">
@@ -92,6 +94,13 @@
               </div>
               <div id="tenderItems"></div>
               <button type="button" id="addTenderItem" class="btn btn-secondary">Adicionar item</button>
+            </section>
+            <section id="tenderAtasPane" class="tender-settings-pane" role="tabpanel"
+              aria-labelledby="tenderAtasTab" hidden>
+              <h3>ATAs por empresa</h3>
+              <p class="field-hint">Informe a data de expiração da ATA de cada empresa vinculada aos itens vencedores.</p>
+              <div id="tenderAtas" class="tender-atas-list"></div>
+              <p id="tenderAtasEmpty" class="field-hint" hidden>Nenhuma empresa vinculada aos itens vencedores deste pregão.</p>
             </section>
             <div class="dialog-actions">
               <button type="button" id="cancelTender" class="btn btn-secondary">Descartar alterações</button>
@@ -341,6 +350,13 @@
         </section>
         <p id="userError" class="error" role="alert"></p>
         <p id="userStatus" class="muted" role="status"></p>
+        <section id="passwordResetRequestsPanel" class="panel" hidden>
+          <h2>Solicitações de redefinição de senha</h2>
+          <p class="muted">Confirme presencialmente que a pessoa informou o código exibido antes de aprovar. Após a aprovação, o código funciona como senha temporária e a troca será obrigatória no próximo login.</p>
+          <p id="passwordResetRequestsError" class="error" role="alert"></p>
+          <p id="passwordResetRequestsStatus" class="muted" role="status"></p>
+          <div id="passwordResetRequestsList" aria-live="polite"></div>
+        </section>
         <section id="registrationsPanel" class="panel" hidden>
           <h2>Solicitações de Cadastro</h2>
           <p class="muted">Analise solicitações de acesso ao sistema. Verifique a identidade antes de aprovar.</p>

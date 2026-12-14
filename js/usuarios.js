@@ -4,6 +4,10 @@
   const usersList = document.getElementById("usersList");
   const usersError = document.getElementById("usersError");
   const usersStatus = document.getElementById("usersStatus");
+  const resetRequestsPanel = document.getElementById("passwordResetRequestsPanel");
+  const resetRequestsList = document.getElementById("passwordResetRequestsList");
+  const resetRequestsError = document.getElementById("passwordResetRequestsError");
+  const resetRequestsStatus = document.getElementById("passwordResetRequestsStatus");
   const editPanel = document.getElementById("userEditPanel");
   const editForm = document.getElementById("userEditForm");
   const editTitle = document.getElementById("userEditTitle");
@@ -117,15 +121,24 @@
   const loadUsers = async () => {
     usersList.replaceChildren();
     usersError.textContent = "";
+    resetRequestsPanel.hidden = true;
+    resetRequestsList.replaceChildren();
+    resetRequestsError.textContent = "";
     if (!sessionStorage.getItem("kova_token") || !["comprador", "administrador"].includes(sessionStorage.getItem("kova_role"))) {
       resetEditor();
       usersStatus.textContent = "Entre com uma conta de comprador para gerenciar usuários.";
       return;
     }
     usersStatus.textContent = "Carregando usuários...";
+    resetRequestsPanel.hidden = false;
+    resetRequestsStatus.textContent = "Carregando solicitações...";
     try {
-      const users = await request("/api/users", { auth: true });
+      const [users, resetRequests] = await Promise.all([
+        request("/api/users", { auth: true }),
+        request("/api/password-reset/requests", { auth: true })
+      ]);
       if (!Array.isArray(users)) throw new Error("A API retornou uma lista de usuários inválida.");
+      if (!Array.isArray(resetRequests)) throw new Error("A API retornou solicitações de senha inválidas.");
       const approvedUsers = users.filter((user) => user.accountStatus === "approved");
       usersStatus.textContent = approvedUsers.length ? "" : "Nenhum usuário aprovado cadastrado.";
       approvedUsers.forEach((user) => {
@@ -157,9 +170,70 @@
         row.append(details, edit);
         usersList.appendChild(row);
       });
+      resetRequestsStatus.textContent = resetRequests.length ? "" : "Nenhuma solicitação aguardando análise ou conclusão.";
+      resetRequests.forEach((ticket) => {
+        const row = document.createElement("article");
+        row.className = "registration-row";
+        const details = document.createElement("div");
+        const name = document.createElement("strong");
+        name.textContent = `${ticket.displayName} (${ticket.username})`;
+        const email = document.createElement("p");
+        email.className = "muted";
+        email.textContent = `E-mail: ${ticket.email}`;
+        const code = document.createElement("p");
+        code.className = "muted";
+        code.append("Código a confirmar com o solicitante: ");
+        const codeValue = document.createElement("code");
+        codeValue.textContent = ticket.code;
+        code.appendChild(codeValue);
+        const state = document.createElement("p");
+        state.className = "muted";
+        state.textContent = ticket.status === "approved"
+          ? `Aprovada · aguardando o próximo login e a troca de senha. Código válido até ${new Date(ticket.expiresAt).toLocaleString("pt-BR")}.`
+          : `Solicitada em ${new Date(ticket.requestedAt).toLocaleString("pt-BR")} · expira ${new Date(ticket.expiresAt).toLocaleString("pt-BR")}.`;
+        details.append(name, email, code, state);
+        row.appendChild(details);
+
+        if (ticket.status === "pending") {
+          const actions = document.createElement("div");
+          actions.className = "registration-actions";
+          for (const [decision, label] of [["approved", "Aprovar"], ["rejected", "Recusar"]]) {
+            const action = document.createElement("button");
+            action.type = "button";
+            action.className = decision === "approved" ? "btn btn-primary btn-small" : "btn btn-secondary btn-small";
+            action.textContent = label;
+            action.addEventListener("click", async () => {
+              const confirmationCode = decision === "approved"
+                ? window.prompt("Peça ao solicitante o código e informe-o aqui para confirmar a identidade.") : "";
+              if (decision === "approved" && confirmationCode === null) return;
+              const confirmationMessage = decision === "approved"
+                ? `Confirme que ${ticket.displayName} informou pessoalmente o código. Aprovar a redefinição?`
+                : `Recusar a solicitação de redefinição de ${ticket.displayName}?`;
+              if (!window.confirm(confirmationMessage)) return;
+              actions.querySelectorAll("button").forEach((button) => { button.disabled = true; });
+              resetRequestsError.textContent = "";
+              try {
+                await request(`/api/password-reset/requests/${encodeURIComponent(ticket.id)}`, {
+                  method: "PATCH", auth: true,
+                  body: JSON.stringify({ decision, ...(decision === "approved" ? { confirmationCode } : {}) })
+                });
+                await loadUsers();
+              } catch (failure) {
+                resetRequestsError.textContent = failure.message;
+                actions.querySelectorAll("button").forEach((button) => { button.disabled = false; });
+              }
+            });
+            actions.appendChild(action);
+          }
+          row.appendChild(actions);
+        }
+        resetRequestsList.appendChild(row);
+      });
     } catch (failure) {
       usersStatus.textContent = "";
       usersError.textContent = failure.message;
+      resetRequestsStatus.textContent = "";
+      resetRequestsError.textContent = failure.message;
     }
   };
 

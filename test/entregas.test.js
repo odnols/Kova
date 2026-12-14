@@ -81,6 +81,7 @@ test("agrupa por endereço, mostra até três itens e destaca prazos", async () 
   assert.match(html, /R\$ 40\.00/);
   assert.match(html, /Em aberto <strong>R\$ 25\.00/);
   assert.match(html, /data-unit="Caixa &quot;grande&quot;"/);
+  assert.match(html, /<div class="table-scroll"><table class="items-table consolidated-table">/);
   assert.doesNotMatch(html, /PED-3|PED-4|PED-5|PED-6|PED-9|PED-10/);
 });
 
@@ -188,7 +189,7 @@ test("falhas e encerramento de sessão não mantêm entregas antigas", async () 
   assert.match(page.get("deliveryStatus").textContent, /Entre na sua conta/);
 });
 
-test("filtros Entrega e Retira mantêm pedidos de coleta fora da lista de entrega", async () => {
+test("filtros Entrega e Retirada mantêm pedidos de coleta fora da lista de entrega", async () => {
   const base = { descricao: "Pedido", fornecedor: "Empresa", status: "em aberto", total: 40, valor_aberto: 25,
     itens: [{ descricao: "Item", quantidade: 2 }] };
   const collectionOrder = {
@@ -206,6 +207,8 @@ test("filtros Entrega e Retira mantêm pedidos de coleta fora da lista de entreg
   assert.doesNotMatch(results.innerHTML, /AF 71|Almoxarifado/);
   const filters = get("deliveryModeFilters");
   const pickupFilter = filters.filters.find((button) => button.dataset.deliveryMode === "pickup");
+  const page = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "entregas.html"), "utf8");
+  assert.match(page, /data-delivery-mode="pickup"[^>]*>Retirada<\/button>/);
   filters.listeners.click({ target: { closest: () => pickupFilter } });
   assert.match(results.innerHTML, /AF 71/);
   assert.match(results.innerHTML, /Almoxarifado/);

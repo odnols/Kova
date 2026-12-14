@@ -43,6 +43,7 @@
           </div>
         </form>
         <p id="orderDescription" class="muted"></p>
+        <p id="orderCancellationDate" class="muted small hidden"></p>
         <p id="orderDepartment" class="muted" hidden></p>
         <p id="orderDesdobros" class="muted"></p>
       </div><div class="heading-actions order-detail-actions"><a id="editOrderLink" class="btn btn-primary hidden" href="criar.html">Editar AF/OS</a><button id="followOrder" class="btn btn-secondary hidden" type="button" disabled>Acompanhamento</button><a class="btn btn-secondary" href="pedidos.html">Voltar</a></div>
@@ -74,7 +75,12 @@
                     <option value="em aberto">Em aberto</option>
                     <option value="concluido">Concluído</option>
                     <option value="indeferido">Indeferido</option>
+                    <option value="cancelado" hidden disabled>Cancelado</option>
                   </select></div>
+                <div id="cancellationDateField" class="field hidden">
+                  <label for="cancellationDate">Data de cancelamento</label>
+                  <input id="cancellationDate" type="date">
+                </div>
                 <div id="statusDocumentFields" class="hidden">
                   <div class="field"><label for="statusDocumentType">Tipo de documento</label><select id="statusDocumentType">
                       <option value="">Selecione AF ou OS</option>
@@ -164,7 +170,6 @@
             </form>
           </section>
           <section id="deliveryMap" class="panel delivery-map"></section>
-          <section id="pickupLocationPanel" class="panel delivery-map hidden"></section>
           <section class="panel detail-attachments">
             <h2>Anexos</h2>
             <div class="attachments-tabs">

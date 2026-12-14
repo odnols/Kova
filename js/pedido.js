@@ -15,7 +15,6 @@
   let following = false;
   let followSequence = 0;
   let deliveryMapKey = "";
-  let pickupMapKey = "";
   let activeDetailTab = "items";
   let detailTabsEnabled = false;
   let catalogDescriptions = new Map();
@@ -59,9 +58,12 @@
   });
   const updateStatusFields = () => {
     const needed = $("orderStatus").value === "em aberto" && order.status !== "em aberto";
+    const cancelling = $("orderStatus").value === "cancelado";
     $("statusDocumentFields").classList.toggle("hidden", !needed);
     $("statusDocumentType").required = needed;
     $("statusDocumentNumber").required = needed;
+    $("cancellationDateField").classList.toggle("hidden", !cancelling);
+    $("cancellationDate").required = cancelling;
   };
   const renderOrderItems = () => {
     const list = $("orderItems");
@@ -106,25 +108,17 @@
   };
   const renderDeliveryMap = () => {
     if (detailTabsEnabled && activeDetailTab !== "info") return;
-    if (order.origem !== "dispensa" && !Object.hasOwn(order, "deliveryLocation")) return;
-    const mapKey = JSON.stringify(order.deliveryLocation || null);
+    const pickupLocation = order.pickupRequired ? order.pickupLocation : null;
+    if (order.origem !== "dispensa" && !Object.hasOwn(order, "deliveryLocation") && !pickupLocation) return;
+    const location = pickupLocation ? {
+      name: pickupLocation.name,
+      description: window.OrderData.pickupLocationDescription(pickupLocation)
+    } : order.deliveryLocation;
+    const title = pickupLocation ? "Local de retirada" : "Local de entrega";
+    const mapKey = JSON.stringify([title, location || null]);
     if (deliveryMapKey !== mapKey) {
       deliveryMapKey = mapKey;
-      window.DeliveryMap.render($("deliveryMap"), order.deliveryLocation);
-    }
-    const pickupKey = JSON.stringify([Boolean(order.pickupRequired), order.pickupLocation || null]);
-    if (pickupMapKey !== pickupKey) {
-      pickupMapKey = pickupKey;
-      const pickupPanel = $("pickupLocationPanel");
-      window.DeliveryMap.clear(pickupPanel);
-      pickupPanel.replaceChildren();
-      pickupPanel.classList.toggle("hidden", !order.pickupRequired || !order.pickupLocation);
-      if (order.pickupRequired && order.pickupLocation) {
-        window.DeliveryMap.render(pickupPanel, {
-          name: order.pickupLocation.name,
-          description: window.OrderData.pickupLocationDescription(order.pickupLocation)
-        }, "Local de coleta");
-      }
+      window.DeliveryMap.render($("deliveryMap"), location, title);
     }
   };
   const detailTabs = [
@@ -221,6 +215,8 @@
       if (index === 2) part.className = `deadline-pill${isOverdue ? " overdue" : isOnTime ? " on-time" : ""}`;
       $("orderDescription").appendChild(part);
     });
+    $("orderCancellationDate").textContent = `Data de cancelamento: ${order.cancelledAt ? formatDate(order.cancelledAt) : "Não informada"}`;
+    $("orderCancellationDate").classList.toggle("hidden", order.status !== "cancelado");
     $("orderDepartment").textContent = order.departmentName ? `Departamento: ${order.departmentName}` : "";
     $("orderDepartment").hidden = !order.departmentName;
     $("orderDesdobros").textContent = order.desdobros?.length
@@ -228,8 +224,13 @@
       : "Desdobro: não informado";
     $("deadline").value = order.data_entrega;
     $("orderStatus").value = order.status;
-    $("orderStatus").querySelector('option[value="concluido"]').disabled = ["pendente", "indeferido"].includes(order.status);
+    $("orderStatus").querySelector('option[value="concluido"]').disabled = ["pendente", "indeferido", "cancelado"].includes(order.status);
     $("orderStatus").querySelector('option[value="indeferido"]').disabled = !["pendente", "em aberto", "indeferido"].includes(order.status);
+    const canCancel = order.identificado && ["AF", "OS"].includes(order.tipo_documento) && order.status !== "pendente";
+    const cancelledOption = $("orderStatus").querySelector('option[value="cancelado"]');
+    cancelledOption.hidden = !canCancel && order.status !== "cancelado";
+    cancelledOption.disabled = !canCancel && order.status !== "cancelado";
+    $("cancellationDate").value = order.cancelledAt || "";
     $("statusDocumentType").value = order.tipo_documento;
     $("statusDocumentNumber").value = order.AF;
     updateStatusFields();
@@ -1133,10 +1134,13 @@
   });
   submit("statusForm", async () => {
     const status = $("orderStatus").value;
-    if (status === order.status) throw new Error("Selecione um status diferente.");
+    const cancellationDate = status === "cancelado" ? $("cancellationDate").value : "";
+    if (status === order.status && (status !== "cancelado" || cancellationDate === order.cancelledAt)) {
+      throw new Error("Selecione um status diferente.");
+    }
     const document = status === "em aberto"
       ? { tipo_documento: $("statusDocumentType").value, AF: $("statusDocumentNumber").value.trim() }
-      : {};
+      : status === "cancelado" ? { cancelledAt: cancellationDate } : {};
     order = await setStatus(order, status, document);
     render();
     $("detailsStatus").textContent = "Status atualizado.";

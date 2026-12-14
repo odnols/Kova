@@ -1,6 +1,7 @@
 (() => {
   "use strict";
   const siteRoot = new URL("../", document.currentScript.src);
+  const passwordChangeUrl = new URL("pages/alterar-senha.html", siteRoot).href;
   const button = document.getElementById("authButton");
   const deliveryLink = document.createElement("a");
   deliveryLink.href = new URL("pages/pedidos/entregas.html", siteRoot).href;
@@ -32,7 +33,7 @@
     <p id="authStatus" class="notice hidden" role="status"></p>
     <form id="loginForm">
       <div class="field"><label for="username">Usuário</label><input id="username" autocomplete="username" maxlength="50" autofocus required></div>
-      <div class="field"><label for="password">Senha</label><input id="password" type="password" autocomplete="current-password" maxlength="128" required></div>
+      <div class="field"><label for="password">Senha ou código aprovado</label><input id="password" type="password" autocomplete="current-password" maxlength="128" required><span class="field-hint">Após a aprovação do pedido, use o código recebido como senha temporária.</span></div>
       <p id="loginError" class="error" role="alert"></p>
       <button class="btn btn-primary btn-wide" type="submit">Entrar</button>
       <button class="btn btn-ghost btn-wide" id="showPasswordReset" type="button">Esqueci minha senha</button>
@@ -42,7 +43,7 @@
       <div class="field"><label for="resetEmail">E-mail da conta</label><input id="resetEmail" type="email" name="email" autocomplete="email" maxlength="254" required></div>
       <p id="resetError" class="error" role="alert"></p>
       <p id="resetStatus" class="muted" role="status"></p>
-      <button class="btn btn-primary btn-wide" type="submit">Enviar link de redefinição</button>
+      <button class="btn btn-primary btn-wide" type="submit">Solicitar aprovação</button>
       <button class="btn btn-ghost btn-wide" id="resetBack" type="button">Voltar para entrar</button>
     </form>
     <form id="registerForm" class="hidden">
@@ -67,8 +68,8 @@
         <div class="field"><label for="registerSupplierEmail">E-mail</label><input id="registerSupplierEmail" name="supplierEmail" type="email" maxlength="254"></div>
         <p class="field-hint">Após a aprovação, estes dados substituirão o endereço e os contatos do fornecedor. CEP, número e complemento são opcionais.</p>
       </div>
-      <div class="field"><label for="registerPassword">Senha</label><input id="registerPassword" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required><span class="field-hint">Mínimo de 12 caracteres.</span></div>
-      <div class="field"><label for="registerConfirmation">Confirme a senha</label><input id="registerConfirmation" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></div>
+      <div class="field"><label for="registerPassword">Senha</label><input id="registerPassword" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required><span class="field-hint">Mínimo de 8 caracteres, com letras, números e símbolos.</span></div>
+      <div class="field"><label for="registerConfirmation">Confirme a senha</label><input id="registerConfirmation" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></div>
       <p id="registerError" class="error" role="alert"></p>
       <button class="btn btn-primary btn-wide" type="submit">Solicitar cadastro</button>
       <button class="btn btn-ghost btn-wide" id="showLogin" type="button">Voltar para entrar</button>
@@ -204,7 +205,9 @@
       const result = await window.OrderData.request("/api/password-reset/request", {
         method: "POST", body: JSON.stringify({ email: resetRequest.elements.email.value })
       });
-      resetStatus.textContent = result.message;
+      resetStatus.textContent = result.code
+        ? `${result.message} Código da solicitação: ${result.code}. Informe-o pessoalmente ao comprador ou administrador até ${new Date(result.expiresAt).toLocaleString("pt-BR")}. Após a aprovação, use esse código como senha temporária para entrar e criar uma nova senha.`
+        : result.message;
     } catch (failure) { resetError.textContent = failure.message; }
     finally {
       submit.disabled = false;
@@ -253,6 +256,10 @@
     registerError.textContent = "";
     if (registration.elements.password.value !== dialog.querySelector("#registerConfirmation").value) {
       registerError.textContent = "As senhas não coincidem.";
+      return;
+    }
+    if (!isStrongPassword(registration.elements.password.value)) {
+      registerError.textContent = "A senha deve ter de 8 a 128 caracteres e incluir letras, números e símbolos.";
       return;
     }
     registrationBusy = true;
@@ -319,6 +326,12 @@
       sessionStorage.setItem("kova_token", result.token);
       sessionStorage.setItem("kova_user", result.username);
       sessionStorage.setItem("kova_role", result.role);
+      if (result.mustChangePassword) {
+        sessionStorage.setItem("kova_must_change", "true");
+        location.href = passwordChangeUrl;
+        return;
+      }
+      sessionStorage.removeItem("kova_must_change");
       if (next) {
         location.href = next;
       } else {
@@ -339,6 +352,11 @@
   const render = () => {
     const username = sessionStorage.getItem("kova_user");
     const role = sessionStorage.getItem("kova_role");
+    if (sessionStorage.getItem("kova_must_change") === "true" &&
+        !location.pathname.endsWith("/pages/alterar-senha.html")) {
+      location.replace(passwordChangeUrl);
+      return;
+    }
     document.querySelectorAll(".main-nav .nav-link").forEach((link) => {
       if (!link.classList.contains("nav-admin-action") &&
           !link.classList.contains("nav-utility") &&
@@ -372,6 +390,7 @@
       sessionStorage.removeItem("kova_token");
       sessionStorage.removeItem("kova_user");
       sessionStorage.removeItem("kova_role");
+      sessionStorage.removeItem("kova_must_change");
       location.reload();
     } catch (error) {
       window.alert(error.message);
@@ -379,4 +398,9 @@
   });
   render();
   if (new URLSearchParams(location.search).get("login") === "1" && !sessionStorage.getItem("kova_token")) openLogin();
+
+  function isStrongPassword(value) {
+    return typeof value === "string" && value.length >= 8 && value.length <= 128 &&
+      /\p{L}/u.test(value) && /\p{N}/u.test(value) && /[\p{P}\p{S}]/u.test(value);
+  }
 })();

@@ -66,9 +66,22 @@
                   entrega</label><select id="deliveryLocation">
                   <option value="">Selecione um local</option>
                 </select><span id="deliveryLocationStatus" class="field-hint" role="status"></span></div>
-              <div id="pickupRequiredField" class="field hidden">
-                <label class="pickup-toggle" for="pickupRequired"><input id="pickupRequired" type="checkbox"> Necessita coleta</label>
+              <div id="pickupRequiredField" class="field pickup-required-setting hidden">
+                <label class="exemption-status-toggle pickup-toggle" for="pickupRequired">
+                  <input id="pickupRequired" type="checkbox">
+                  <span class="exemption-status-slider" aria-hidden="true"></span>
+                  <span>Necessita coleta</span>
+                </label>
                 <span class="field-hint">Ative quando o solicitador precisar retirar o pedido no endereço informado abaixo.</span>
+              </div>
+              <div id="pickupLocationFields" class="form-grid pickup-location-fields hidden">
+                <div class="field"><label for="pickupName">Local de coleta</label><input id="pickupName" type="text" maxlength="120" placeholder="Ex.: Almoxarifado central"></div>
+                <div class="field"><label for="pickupCep">CEP</label><input id="pickupCep" type="text" inputmode="numeric" maxlength="9" autocomplete="postal-code" placeholder="00000-000"><span id="pickupCepStatus" class="field-hint" role="status"></span></div>
+                <div class="field"><label for="pickupNumber">Número</label><input id="pickupNumber" type="text" inputmode="numeric" maxlength="12" placeholder="Número do local"></div>
+                <div class="field"><label for="pickupComplement">Complemento (opcional)</label><input id="pickupComplement" type="text" maxlength="120"></div>
+                <div class="field pickup-address-field"><label for="pickupAddress">Endereço</label><input id="pickupAddress" type="text" maxlength="240" autocomplete="street-address" placeholder="Rua, bairro e cidade"></div>
+                <div class="field pickup-preview-action"><span class="field-hint">Pesquise o CEP para preencher o endereço; confira os dados antes de exibir a prévia.</span><button id="pickupPreviewButton" class="btn btn-secondary btn-small" type="button">Buscar e exibir prévia</button></div>
+                <section id="pickupLocationPreview" class="panel delivery-map pickup-location-preview hidden" aria-live="polite"></section>
               </div>
               <div class="field"><label for="orderDate">Data</label><input id="orderDate" type="date" required></div>
               <div id="standardDesdobroField" class="field hidden">
@@ -102,15 +115,6 @@
                   type="date" required><span class="field-hint">Estimado em 7 dias úteis após a data do pedido, sem
                   feriados nacionais. Você pode alterar o prazo; mudar a data do pedido recalcula a estimativa.</span>
               </div>
-            </div>
-            <div id="pickupLocationFields" class="form-grid pickup-location-fields hidden">
-              <div class="field"><label for="pickupName">Local de coleta</label><input id="pickupName" type="text" maxlength="120" placeholder="Ex.: Almoxarifado central"></div>
-              <div class="field"><label for="pickupCep">CEP</label><input id="pickupCep" type="text" inputmode="numeric" maxlength="9" autocomplete="postal-code" placeholder="00000-000"><span id="pickupCepStatus" class="field-hint" role="status"></span></div>
-              <div class="field"><label for="pickupNumber">Número</label><input id="pickupNumber" type="text" inputmode="numeric" maxlength="12" placeholder="Número do local"></div>
-              <div class="field"><label for="pickupComplement">Complemento (opcional)</label><input id="pickupComplement" type="text" maxlength="120"></div>
-              <div class="field pickup-address-field"><label for="pickupAddress">Endereço</label><input id="pickupAddress" type="text" maxlength="240" autocomplete="street-address" placeholder="Rua, bairro e cidade"></div>
-              <div class="field pickup-preview-action"><span class="field-hint">Pesquise o CEP para preencher o endereço; confira os dados antes de exibir a prévia.</span><button id="pickupPreviewButton" class="btn btn-secondary btn-small" type="button">Buscar e exibir prévia</button></div>
-              <section id="pickupLocationPreview" class="panel delivery-map pickup-location-preview hidden" aria-live="polite"></section>
             </div>
             <div id="exemptionDesdobros" class="form-grid hidden">
               <div id="exemptionDesdobrosAFField" class="field" hidden>

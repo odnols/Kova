@@ -17,20 +17,12 @@
   </header>
   <main class="container">
     <section class="panel">
-      <h1>Redefinir senha</h1>
-      <p class="muted">Informe sua nova senha. O link é válido por 30 minutos e pode ser usado uma vez.</p>
-      <form id="resetForm">
-        <div class="field"><label for="newPassword">Nova senha</label><input id="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></div>
-        <div class="field"><label for="confirmPassword">Confirme a senha</label><input id="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></div>
-        <p id="resetError" class="error" role="alert"></p>
-        <p id="resetStatus" class="muted" role="status"></p>
-        <button id="resetSubmit" class="btn btn-primary" type="submit">Redefinir senha</button>
-      </form>
-      <p><a href="../index.html?login=1">Voltar para entrar</a></p>
+      <h1>Redefinição com aprovação</h1>
+      <p class="muted">A redefinição por link foi substituída por uma solicitação de aprovação. Volte à tela de login, escolha “Esqueci minha senha” e informe o e-mail da conta.</p>
+      <p><a class="btn btn-primary" href="../index.html?login=1">Voltar para entrar</a></p>
     </section>
   </main>
   <script src="../config/config.js"></script>
   <script src="../js/order-data.js"></script>
-  <script src="../js/reset-password.js"></script>
 </body>
 </html>

@@ -758,6 +758,9 @@ body {
 }
 
 .table-scroll {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
     overflow-x: auto
 }
 
@@ -821,7 +824,12 @@ body {
 
 .delivery-results {
     display: grid;
-    gap: 18px
+    gap: 18px;
+    min-width: 0
+}
+
+.delivery-location {
+    min-width: 0
 }
 
 .delivery-address {
@@ -847,6 +855,8 @@ body {
     grid-auto-flow: column;
     grid-auto-columns: min(440px, 100%);
     align-items: stretch;
+    min-width: 0;
+    max-width: 100%;
     gap: 16px;
     margin-top: 16px;
     padding-bottom: 12px;
@@ -1208,6 +1218,12 @@ body {
     background: #e2f6ec
 }
 
+.order-row.cancelado,
+.supplier-card.cancelado {
+    outline: 2px solid #000;
+    outline-offset: -2px
+}
+
 .order-row .status-pill.concluido,
 .supplier-card .status-pill.concluido {
     white-space: normal
@@ -1215,8 +1231,8 @@ body {
 
 .order-row .status-pill.concluido:not(.completion-date-pill),
 .supplier-card .status-pill.concluido:not(.completion-date-pill) {
-    background: #cbe8d6;
-    color: #1d603d
+    background: #51b777;
+    color: #062916;
 }
 
 .order-number {
@@ -1566,8 +1582,17 @@ input {
 }
 
 .home-tender-search {
+    flex: 0 1 420px;
+    width: 100%;
     max-width: 420px;
     margin: 16px 0
+}
+
+.home-tender-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0 16px
 }
 
 .tender-status-filters {
@@ -1575,6 +1600,10 @@ input {
     flex-wrap: wrap;
     gap: 8px;
     margin: 16px 0
+}
+
+#tenderListPanel .tender-status-filters {
+    justify-content: flex-end
 }
 
 .home-tenders-grid {
@@ -2129,16 +2158,37 @@ input {
 }
 
 .pickup-toggle {
+    position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    min-height: 38px;
+    min-height: 40px;
+    max-width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--field-bg, #f0f2f5);
     cursor: pointer
 }
 
 .pickup-toggle input {
-    width: auto;
-    margin: 0
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    cursor: pointer
+}
+
+.pickup-location-fields {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--field-bg, #f0f2f5)
 }
 
 .pickup-address-field,
@@ -2963,6 +3013,10 @@ input {
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
     gap: 20px
+}
+
+.regular-order-items-layout>.panel {
+    min-width: 0
 }
 
 .regular-order-items-layout.with-status {
@@ -3967,6 +4021,36 @@ input {
     margin-bottom: 0;
 }
 
+.tender-atas-list {
+    display: grid;
+}
+
+.tender-ata-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.tender-ata-company {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.tender-ata-expiration {
+    flex: 0 1 260px;
+    margin: 0;
+}
+
+.tender-ata-expiration input {
+    display: block;
+    margin-top: 7px;
+}
+
 .tender-settings-pane h3 {
     margin: 0 0 0.5rem;
     font: 600 14px Arial, sans-serif;
@@ -4490,6 +4574,7 @@ input {
     display: flex;
     flex-wrap: wrap;
     min-width: 0;
+    width: 100%;
     max-width: 100%;
     gap: 12px;
     align-items: center;

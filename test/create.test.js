@@ -269,6 +269,11 @@ test("aviso de login aparece somente sem sessão, inclusive após sair", async (
 });
 
 test("edição de AF identifica coleta, consulta o CEP e salva o endereço estruturado", async () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "criar.html"), "utf8");
+  const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
+  assert.match(html, /class="exemption-status-toggle pickup-toggle"[\s\S]*class="exemption-status-slider"/);
+  assert.ok(html.indexOf('id="pickupLocationFields"') < html.indexOf('id="orderDate"'));
+  assert.match(css, /\.pickup-location-fields\s*\{[^}]*border:/s);
   const order = {
     id: "PED-000001", identificado: true, tipo_documento: "AF", AF: "42", versao: 1, status: "em aberto",
     data: "2026-12-04", data_entrega: "2026-12-15", descricao: "Pedido", fornecedor: "Loja",
@@ -1330,14 +1335,23 @@ test("erro de exclusão permanece na edição e permite tentar novamente", async
   assert.equal(window.location.href, "");
 });
 
-test("exclusão fica disponível em qualquer status e oculta para dispensas e pedidos-pai", async () => {
+test("exclusão fica disponível em qualquer status e para AF de dispensa, mas não para dispensas, OS ou pedidos-pai", async () => {
   const base = { id: "PED-000001", versao: 1, status: "pendente", data: "2026-12-04", data_entrega: "2026-12-15",
     descricao: "Pedido", fornecedor: "Loja", codigo_fornecedor: "a".repeat(16), comentarios: [], itens: [] };
   for (const status of ["pendente", "em aberto", "concluido", "indeferido"]) {
     const { elements } = await setup({ ...base, status });
     assert.equal(elements.get("deleteOrder").hidden, false, status);
   }
-  for (const changes of [{ origem: "dispensa" }, { dispensaId: "PED-000002" }, { pedidoPai: true }]) {
+  const generatedAf = await setup({ ...base, identificado: true, tipo_documento: "AF", dispensaId: "PED-000002" });
+  assert.equal(generatedAf.elements.get("deleteOrder").hidden, false);
+  const deliveredAf = await setup({ ...base, identificado: true, tipo_documento: "AF", dispensaId: "PED-000002",
+    itens: [{ codigo: 1, quantidade_entregue: 1 }] });
+  assert.equal(deliveredAf.elements.get("deleteOrder").hidden, true);
+  for (const changes of [
+    { origem: "dispensa" },
+    { identificado: true, tipo_documento: "OS", dispensaId: "PED-000002" },
+    { pedidoPai: true }
+  ]) {
     const { elements } = await setup({ ...base, ...changes });
     assert.equal(elements.get("deleteOrder").hidden, true, JSON.stringify(changes));
   }

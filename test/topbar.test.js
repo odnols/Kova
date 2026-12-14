@@ -189,6 +189,7 @@ test("clique em campo de data editável abre o calendário nativo", () => {
 test("todas as páginas mantêm o símbolo como link para o início e o favicon azul", () => {
   const pages = [
     ["index.html", "index.html", "img/favicon.svg"],
+    ["pages/alterar-senha.html", "../index.html", "../img/favicon.svg"],
     ["pages/redefinir-senha.html", "../index.html", "../img/favicon.svg"],
     ["pages/adm/cadastros.html", "../../index.html", "../../img/favicon.svg"],
     ["pages/pedidos/criar.html", "../../index.html", "../../img/favicon.svg"],

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="../img/favicon.svg">
+  <meta name="referrer" content="no-referrer">
+  <title>Alterar senha - Kovarex</title>
+  <script src="../js/theme.js"></script>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-group"><a class="brand" href="../index.html" aria-label="Kovarex - Início"><span class="brand-mark" aria-hidden="true">K</span></a><a class="nav-link home-nav-link" href="../index.html">Início</a></div>
+    <nav class="main-nav" aria-label="Navegação principal"></nav>
+  </header>
+  <main class="container">
+    <section class="panel">
+      <h1>Crie uma nova senha</h1>
+      <p class="muted">A redefinição foi aprovada. Para continuar, cadastre uma nova senha para sua conta.</p>
+      <form id="changePasswordForm">
+        <div class="field"><label for="newPassword">Nova senha</label><input id="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required><span class="field-hint">Mínimo de 8 caracteres, com letras, números e símbolos.</span></div>
+        <div class="field"><label for="confirmPassword">Confirme a senha</label><input id="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></div>
+        <p id="changePasswordError" class="error" role="alert"></p>
+        <p id="changePasswordStatus" class="muted" role="status"></p>
+        <button id="changePasswordSubmit" class="btn btn-primary" type="submit">Salvar nova senha</button>
+      </form>
+    </section>
+  </main>
+  <script src="../config/config.js"></script>
+  <script src="../js/order-data.js"></script>
+  <script src="../js/change-password.js"></script>
+</body>
+</html>

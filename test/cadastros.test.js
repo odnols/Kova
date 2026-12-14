@@ -251,7 +251,7 @@ test("exclusão de licitação solicita confirmação e apresenta erro de pedido
 test("pregões mostram número, prazo e acesso aos pedidos agrupados à direita", async () => {
   const { elements } = await setup("", null, { data: {
     "/api/tenders": [
-      { id: "t1", name: "Materiais", number: "010/2026", expiresOn: "2099-12-31", items: [] },
+      { id: "t1", name: "Materiais", number: "010/2026", expiresOn: "2099-12-31", hasOrders: true, items: [] },
       { id: "t2", name: "Serviços", items: [] }
     ]
   } });
@@ -266,7 +266,40 @@ test("pregões mostram número, prazo e acesso aos pedidos agrupados à direita"
   assert.deepEqual(actions.children.map((button) => button.className), [
     "btn btn-secondary btn-small", "btn btn-secondary btn-small", "btn btn-secondary btn-small btn-danger"
   ]);
+  const withoutOrdersActions = elements.get("tenderList").children[1].children[1];
+  assert.ok(withoutOrdersActions.children.every((button) => button.textContent !== "Ver pedidos"));
   assert.equal(withoutExpiration.children[0].children[2].textContent, "Sem data de expiração informada");
+});
+
+test("guia ATAs lista empresas vencedoras e salva a expiração por empresa", async () => {
+  const item = { id: "ti1", itemId: "i1", lot: 1, number: 2, price: 3, total: 10,
+    winnerMode: "item", supplierId: "s1", brand: "Marca original", allocations: [] };
+  const items = [item, { ...item, id: "ti2", number: 3 }, { ...item, id: "ti3", number: 4, supplierId: "s2" }];
+  const { elements, calls } = await setup("", null, { data: {
+    "/api/tenders": [{ id: "t1", name: "Pregão", expiresOn: "2099-12-31", items,
+      atas: [{ supplierId: "s1", expiresOn: "2027-01-31" }, { supplierId: "s2", expiresOn: "2027-06-30" }] }],
+    "/api/catalog-items": [{ id: "i1", name: "Produto", unitId: "u1", unit: "un" }],
+    "/api/suppliers": [
+      { id: "s1", name: "Fornecedor", cnpj: "12345678000190" },
+      { id: "s2", name: "Outra empresa", cnpj: "98765432000100" }
+    ]
+  } });
+  const row = elements.get("tenderList").children[0];
+  row.children[1].children.find((button) => button.textContent === "Editar").listeners.click();
+  elements.get("tenderAtasTab").listeners.click();
+  const atas = elements.get("tenderAtas").children;
+  assert.equal(atas.length, 2);
+  assert.equal(atas[0].children[0].children[0].textContent, "Fornecedor");
+  assert.equal(atas[0].querySelector(".tender-ata-date").value, "2027-01-31");
+  assert.equal(atas[1].children[0].children[0].textContent, "Outra empresa");
+  assert.equal(atas[1].querySelector(".tender-ata-date").value, "2027-06-30");
+  atas[0].querySelector(".tender-ata-date").value = "2028-03-15";
+  await submit(elements.get("tenderForm"));
+  const update = calls.find((call) => call.url === "/api/tenders/t1" && call.options.method === "PUT");
+  assert.deepEqual(JSON.parse(update.options.body).atas, [
+    { supplierId: "s1", expiresOn: "2028-03-15" },
+    { supplierId: "s2", expiresOn: "2027-06-30" }
+  ]);
 });
 
 test("solicitações de fornecedor exibem CPF/CNPJ sem expor o código interno", async () => {

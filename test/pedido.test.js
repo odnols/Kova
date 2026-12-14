@@ -165,6 +165,14 @@ test("título dos itens acompanha o tipo do pedido e mantém alternativa para pe
   }
 });
 
+test("tabela de detalhes mantém a largura extra dentro do contêiner com scroll horizontal", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
+  const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
+  assert.match(html, /<div class="table-scroll">\s*<table class="items-table supplier-items order-detail-items"/);
+  assert.match(css, /\.table-scroll\s*\{[^}]*min-width:\s*0[^}]*overflow-x:\s*auto/s);
+  assert.match(css, /\.regular-order-items-layout>\.panel\s*\{[^}]*min-width:\s*0/s);
+});
+
 test("acompanhamento fica ao lado de voltar e identifica a ação disponível", async () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedido.html"), "utf8");
   assert.match(html, /id="followOrder"[^>]*>[^<]*<\/button><a class="btn btn-secondary" href="pedidos\.html">Voltar<\/a>/);
@@ -390,11 +398,10 @@ test("local de coleta aparece com mapa na guia de informações do pedido", asyn
     pickupRequired: true, pickupLocation
   });
   elements.get("detailInfoTab").listeners.click();
-  assert.equal(elements.get("pickupLocationPanel").classList.contains("hidden"), false);
-  assert.equal(maps.length, 2);
-  assert.equal(maps[1].title, "Local de coleta");
-  assert.equal(maps[1].location.name, "Almoxarifado");
-  assert.equal(maps[1].location.description, "CEP: 01001-000, Nº 12 - Praça da Sé, Centro, São Paulo - SP, Complemento: Portão lateral");
+  assert.equal(maps.length, 1);
+  assert.equal(maps[0].title, "Local de retirada");
+  assert.equal(maps[0].location.name, "Almoxarifado");
+  assert.equal(maps[0].location.description, "CEP: 01001-000, Nº 12 - Praça da Sé, Centro, São Paulo - SP, Complemento: Portão lateral");
 });
 
 test("guia de AF mostra todos os itens e separa status de local e anexos", async () => {
@@ -511,6 +518,26 @@ test("comprador pode indeferir pedido de pregão sem exigir número de AF ou OS"
   const form = elements.get("statusForm");
   await form.listeners.submit({ preventDefault() {}, currentTarget: form });
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [{ status: "indeferido", document: {} }]);
+});
+
+test("comprador cancela AF informando data, exibida nos detalhes", async () => {
+  const { elements, calls } = await setup({
+    origem: "pregao", data: "2026-12-01", status: "em aberto", identificado: true, tipo_documento: "AF", AF: "42"
+  });
+  elements.get("orderStatus").value = "cancelado";
+  elements.get("orderStatus").listeners.change();
+  assert.equal(elements.get("cancellationDateField").classList.contains("hidden"), false);
+  assert.equal(elements.get("cancellationDate").required, true);
+  elements.get("cancellationDate").value = "2026-12-10";
+  const form = elements.get("statusForm");
+  await form.listeners.submit({ preventDefault() {}, currentTarget: form });
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    { status: "cancelado", document: { cancelledAt: "2026-12-10" } }
+  ]);
+  assert.equal(elements.get("detailsError").textContent, "");
+  assert.equal(elements.get("detailsStatus").textContent, "Status atualizado.");
+  assert.equal(elements.get("orderCancellationDate").textContent, "Data de cancelamento: 2026-12-10");
+  assert.equal(elements.get("orderCancellationDate").classList.contains("hidden"), false);
 });
 
 test("entrega e cancelamento usam quantidades inteiras sem enviar o campo de cancelamento como entrega", async () => {

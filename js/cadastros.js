@@ -17,6 +17,7 @@
   let loadSequence = 0;
   let activeTab = "tenders";
   let tenderFilter = "all";
+  let ataExpirations = new Map();
   let selectedItems = new Set();
   let showMissingDataOnly = false;
   const tenderAllocationSyncers = new WeakMap();
@@ -117,7 +118,8 @@
   const tenderPanes = [
     { name: "general", tab: "tenderGeneralTab", pane: "tenderGeneralPane" },
     { name: "departments", tab: "tenderDepartmentsTab", pane: "tenderDepartmentsPane" },
-    { name: "items", tab: "tenderItemsTab", pane: "tenderItemsPane" }
+    { name: "items", tab: "tenderItemsTab", pane: "tenderItemsPane" },
+    { name: "atas", tab: "tenderAtasTab", pane: "tenderAtasPane" }
   ];
   const showTenderPane = (name) => {
     tenderPanes.forEach((entry) => {
@@ -128,6 +130,50 @@
   };
   tenderPanes.forEach((entry) => $(entry.tab).addEventListener("click", () => showTenderPane(entry.name)));
   showTenderPane("general");
+
+  const renderTenderAtas = () => {
+    const container = $("tenderAtas");
+    [...container.children].forEach((row) => {
+      ataExpirations.set(row.dataset.supplierId, row.querySelector(".tender-ata-date").value);
+    });
+    const supplierIds = [...new Set([...$("tenderItems").children]
+      .map((section) => section.querySelector(".tender-supplier").dataset.id)
+      .filter(Boolean))];
+    container.replaceChildren();
+    $("tenderAtasEmpty").hidden = supplierIds.length > 0;
+    supplierIds.forEach((supplierId) => {
+      const supplier = suppliers.find((entry) => entry.id === supplierId);
+      if (!supplier) {
+        showError(new Error("Não foi possível carregar uma empresa vinculada ao pregão."));
+        return;
+      }
+      const row = document.createElement("div");
+      row.className = "tender-ata-row";
+      row.dataset.supplierId = supplierId;
+      const company = document.createElement("div");
+      company.className = "tender-ata-company";
+      const name = document.createElement("strong");
+      name.textContent = supplier.name;
+      company.appendChild(name);
+      if (supplier.cnpj) {
+        const cnpj = document.createElement("span");
+        cnpj.className = "muted small";
+        cnpj.textContent = window.OrderData.formatTaxDocument(supplier.cnpj);
+        company.appendChild(cnpj);
+      }
+      const label = document.createElement("label");
+      label.className = "field tender-ata-expiration";
+      label.textContent = "Data de expiração da ATA";
+      const input = document.createElement("input");
+      input.type = "date";
+      input.className = "tender-ata-date";
+      input.value = ataExpirations.get(supplierId) || "";
+      input.addEventListener("input", () => ataExpirations.set(supplierId, input.value));
+      label.appendChild(input);
+      row.append(company, label);
+      container.appendChild(row);
+    });
+  };
 
   // Verificar parâmetro ?tab na URL
   const urlParams = new URLSearchParams(window.location.search);
@@ -365,6 +411,7 @@
       const awarded = Boolean(supplier.input.value.trim());
       brandInput.required = awarded;
       price.children[0].required = awarded;
+      renderTenderAtas();
     };
     const supplier = searchChoice("Fornecedor vencedor (deixe vazio para item deserto)", () => suppliers, entry?.supplierId, updateAwardRequirements);
     supplier.container.classList.add("tender-supplier-field");
@@ -453,12 +500,16 @@
     remove.type = "button";
     remove.className = "btn btn-secondary btn-small";
     remove.textContent = "Remover item";
-    remove.addEventListener("click", () => section.remove());
+    remove.addEventListener("click", () => {
+      section.remove();
+      renderTenderAtas();
+    });
     const fields = document.createElement("div");
     fields.className = "tender-item-fields";
     fields.append(lot, number, product.container, brand, totalLabel, price, supplier.container);
     section.append(fields, allocations, remove);
     $("tenderItems").appendChild(section);
+    renderTenderAtas();
   };
 
   const renderTenderDepartments = (selected = [], saved = false, preserve = false) => {
@@ -510,10 +561,12 @@
 
   const resetTender = () => {
     editingTender = "";
+    ataExpirations.clear();
     $("tenderForm").reset();
     $("tenderLimitsByDepartment").checked = false;
     renderTenderDepartments();
     $("tenderItems").replaceChildren();
+    $("tenderAtas").replaceChildren();
     showTenderPane("general");
     addTenderItem();
     formChanges.tender.mark();
@@ -631,12 +684,15 @@
 
   const editTender = (tender) => {
     editingTender = tender.id;
+    ataExpirations = new Map((tender.atas || []).map((ata) => [ata.supplierId, ata.expiresOn || ""]));
     $("tenderName").value = tender.name;
     $("tenderExpiresOn").value = tender.expiresOn || "";
     $("tenderLimitsByDepartment").checked = tender.limitsByDepartment === true;
     renderTenderDepartments(tender.departmentIds || [], true);
     $("tenderItems").replaceChildren();
+    $("tenderAtas").replaceChildren();
     tender.items.forEach(addTenderItem);
+    renderTenderAtas();
     showTenderPane("general");
     formChanges.tender.mark();
     $("tenderName").focus();
@@ -693,10 +749,13 @@
       content.append(title, number, expiration);
       const actions = document.createElement("div");
       actions.className = "registration-actions tender-registration-actions";
-      const viewOrders = document.createElement("a");
-      viewOrders.href = `../pedidos/pedidos.html?tender=${encodeURIComponent(tender.id)}`;
-      viewOrders.className = "btn btn-secondary btn-small";
-      viewOrders.textContent = "Ver pedidos";
+      if (tender.hasOrders === true) {
+        const viewOrders = document.createElement("a");
+        viewOrders.href = `../pedidos/pedidos.html?tender=${encodeURIComponent(tender.id)}`;
+        viewOrders.className = "btn btn-secondary btn-small";
+        viewOrders.textContent = "Ver pedidos";
+        actions.appendChild(viewOrders);
+      }
       const edit = document.createElement("button");
       edit.type = "button";
       edit.className = "btn btn-secondary btn-small";
@@ -721,7 +780,7 @@
           await load().catch(showError);
         }
       });
-      actions.append(viewOrders, edit, remove);
+      actions.append(edit, remove);
       row.append(content, actions);
       $("tenderList").appendChild(row);
     });
@@ -1430,10 +1489,14 @@
       });
       const currentTenderId = editingTender;
       const departmentIds = selectedTenderDepartments();
+      const atas = [...$("tenderAtas").children].map((row) => ({
+        supplierId: row.dataset.supplierId,
+        expiresOn: row.querySelector(".tender-ata-date").value
+      }));
       const saved = await send(currentTenderId ? `/api/tenders/${encodeURIComponent(currentTenderId)}` : "/api/tenders", currentTenderId ? "PUT" : "POST", {
         name: $("tenderName").value, expiresOn: $("tenderExpiresOn").value,
         limitsByDepartment: $("tenderLimitsByDepartment").checked,
-        departmentIds, items: entries
+        departmentIds, items: entries, atas
       });
       const savedTenderId = currentTenderId || (typeof saved?.id === "string" ? saved.id : "");
       if (!savedTenderId) throw new Error("A API não retornou o identificador da licitação salva.");

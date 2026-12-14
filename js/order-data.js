@@ -461,6 +461,7 @@
         sessionStorage.removeItem("kova_token");
         sessionStorage.removeItem("kova_user");
         sessionStorage.removeItem("kova_role");
+        sessionStorage.removeItem("kova_must_change");
         window.dispatchEvent(new Event("authchange"));
       }
       const result = await response.json().catch(() => null);

@@ -751,7 +751,10 @@
         updateItemSearchMode();
         $("pageTitle").textContent = order.identificado ? window.OrderData.displayOrderLabel(order) : `Editar ${window.OrderData.orderLabel(order)}`;
         $("submitOrder").textContent = "Salvar alterações";
-        $("deleteOrder").hidden = exemption || Boolean(order.dispensaId) || Boolean(order.pedidoPai);
+        const generatedAf = Boolean(order.dispensaId) && order.identificado && order.tipo_documento === "AF";
+        const hasDeliveredItems = order.itens.some((item) => Number(item.quantidade_entregue || 0) > 0);
+        $("deleteOrder").hidden = exemption || Boolean(order.pedidoPai) || hasDeliveredItems ||
+          (Boolean(order.dispensaId) && !generatedAf);
         if (linkedOrder) await initializeCatalog(user, order);
         else {
           $("tenderField").hidden = true;
