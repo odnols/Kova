@@ -3483,6 +3483,12 @@ input {
     color: #c4cfdf
 }
 
+[data-theme="dark"] .pickup-toggle,
+[data-theme="dark"] .pickup-location-fields {
+    background: #26354a;
+    border-color: #40506a
+}
+
 [data-theme="dark"] input:not([type="checkbox"]),
 [data-theme="dark"] select,
 [data-theme="dark"] textarea {
@@ -3506,6 +3512,12 @@ input {
     background: #2a3950;
     border-color: #40506a;
     color: #d3def1
+}
+
+[data-theme="dark"] #pickupPreviewButton {
+    background: #415775;
+    border: 1px solid #7185a3;
+    color: #f1f5fc
 }
 
 [data-theme="dark"] .btn-danger {

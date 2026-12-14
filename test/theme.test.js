@@ -58,3 +58,9 @@ test("guias inativas e importações em cadastros mantêm suas cores nos dois te
   assert.match(css, /\.admin-tabs \[data-tab\]\[aria-current="page"\]\s*\{[^}]*background:\s*var\(--blue\)/);
   assert.match(css, /\[data-theme="dark"\] \.admin-search-toolbar \.admin-import-action\s*\{[^}]*background:\s*#3b3426/);
 });
+
+test("alternador e campos de coleta usam fundo escuro no tema noturno", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
+  assert.match(css, /\[data-theme="dark"\] \.pickup-toggle,\s*\[data-theme="dark"\] \.pickup-location-fields\s*\{[^}]*background:\s*#26354a;[^}]*border-color:\s*#40506a/s);
+  assert.match(css, /\[data-theme="dark"\] #pickupPreviewButton\s*\{[^}]*background:\s*#415775;[^}]*border:\s*1px solid #7185a3;[^}]*color:\s*#f1f5fc/s);
+});
