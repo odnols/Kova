@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function setup(reducedMotion = false, popover = false) {
+function setup(reducedMotion = false, popover = false, random = Math.random) {
   const events = {};
   const documentEvents = {};
   const classes = new Set();
@@ -65,7 +65,7 @@ function setup(reducedMotion = false, popover = false) {
     observe() {}
   }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "topbar.js"), "utf8"),
-    { document, window, MutationObserver });
+    { document, window, MutationObserver, Math: Object.assign(Object.create(Math), { random }) });
   return { bar, button: bar.children[0].children[0], toast, classes, events, documentEvents, timers, window, mutate: () => observer() };
 }
 
@@ -115,8 +115,8 @@ test("volta ao topo respeitando movimento reduzido", () => {
 test("avisos temporários aparecem abaixo da barra e saem após alguns segundos", () => {
   const { events, classes, toast, timers, window } = setup();
   assert.equal(toast.style.top, "82px");
-  window.showSystemToast("API em inicialização.", "error");
-  assert.equal(toast.textContent, "API em inicialização.");
+  window.showSystemToast("Outro aviso.", "error");
+  assert.equal(toast.textContent, "Outro aviso.");
   assert.equal(toast.role, "alert");
   assert.equal(toast["aria-live"], "assertive");
   assert.equal(toast.style.top, "82px");
@@ -148,6 +148,24 @@ test("aviso fica acima de diálogos e notificações repetidas não prolongam a 
   assert.equal(toast.popoverVisible, false);
   window.showSystemToast("API em inicialização.", "error");
   assert.equal(toast.popoverVisible, true);
+});
+
+test("aviso de inicialização varia entre exibições sem reiniciar notificações repetidas", () => {
+  let randomValue = 0;
+  const { toast, timers, window } = setup(false, false, () => randomValue);
+  window.showSystemToast("API em inicialização.", "error");
+  const first = toast.textContent;
+  randomValue = 0.99;
+  window.showSystemToast("API em inicialização.", "error");
+  assert.equal(toast.textContent, first);
+  assert.equal(timers.length, 1);
+  timers[0].callback();
+  window.showSystemToast("API em inicialização.", "error");
+  assert.notEqual(toast.textContent, first);
+  assert.match(toast.textContent, /API/);
+  assert.equal(toast.role, "alert");
+  window.showSystemToast("Erro não relacionado.", "error");
+  assert.equal(toast.textContent, "Erro não relacionado.");
 });
 
 test("clique fora fecha somente diálogos habilitados e respeita botões bloqueados", () => {

@@ -9,9 +9,25 @@
     const task = queue.then(async () => {
       await new Promise((resolve) => setTimeout(resolve, Math.max(0, lastLookup + 1100 - Date.now())));
       lastLookup = Date.now();
-      const response = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1`);
-      if (!response.ok) throw new Error(`Consulta de mapa indisponível (HTTP ${response.status}).`);
-      const results = await response.json();
+      const controller = new AbortController();
+      let timeout;
+      let results;
+      try {
+        results = await Promise.race([
+          (async () => {
+            const response = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1`,
+              { signal: controller.signal });
+            if (!response.ok) throw new Error(`Consulta de mapa indisponível (HTTP ${response.status}).`);
+            return response.json();
+          })(),
+          new Promise((resolve, reject) => {
+            timeout = setTimeout(() => {
+              reject(new Error("A consulta do mapa demorou demais. Tente novamente."));
+              controller.abort();
+            }, 10000);
+          })
+        ]);
+      } finally { clearTimeout(timeout); }
       const lat = Number(results[0]?.lat), lon = Number(results[0]?.lon);
       if (!results.length || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
         throw new Error("Endereço não encontrado no mapa.");
@@ -32,17 +48,21 @@
       }
     }
   };
-  const render = (container, location, title = "Local de entrega", { eager = false } = {}) => {
+  const render = (container, location, title = "Local de entrega", { eager = false, onStatus } = {}) => {
     clear(container);
     container.replaceChildren();
     const heading = document.createElement("strong");
     heading.textContent = `${title}: ${location?.name || "não informado"}`;
     const status = document.createElement("p");
     status.className = "muted small";
+    const setStatus = (message) => {
+      status.textContent = message;
+      if (onStatus) onStatus(message);
+    };
     container.appendChild(heading);
     if (!location?.description) {
       container.appendChild(status);
-      status.textContent = "Endereço não disponível para exibir o mapa.";
+      setStatus("Endereço não disponível para exibir o mapa.");
       return;
     }
     const addressLine = document.createElement("p");
@@ -61,7 +81,7 @@
     maps.set(container, state);
     const load = async () => {
       state.observer?.disconnect();
-      status.textContent = "Carregando mapa...";
+      setStatus("Carregando mapa...");
       try {
         if (!window.L) throw new Error("Não foi possível carregar o mapa.");
         const point = await lookup(query);
@@ -72,9 +92,11 @@
           attribution: "© OpenStreetMap contributors", maxZoom: 19
         }).addTo(state.map);
         window.L.marker(point).addTo(state.map);
-        status.textContent = "";
+        setStatus(onStatus ? "Confira o endereço e a prévia do mapa." : "");
       } catch (error) {
-        if (maps.get(container) === state) status.textContent = error.message;
+        if (maps.get(container) === state) setStatus(error.name === "TypeError"
+          ? "Não foi possível consultar o mapa. Verifique a conexão e tente novamente."
+          : error.message || "Não foi possível carregar o mapa.");
       }
     };
     if (!eager && "IntersectionObserver" in window) {

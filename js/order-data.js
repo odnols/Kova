@@ -351,7 +351,7 @@
     }
     const statusValue = String(order.status || "").toLocaleLowerCase("pt-BR");
     const status = ["concluido", "concluído"].includes(statusValue) ? "concluido" :
-      ["pendente", "aprovado", "indeferido", "formalizado"].includes(statusValue) ? statusValue : "em aberto";
+      ["pendente", "aprovado", "indeferido", "formalizado", "cancelado"].includes(statusValue) ? statusValue : "em aberto";
     const supplierCode = String(order.codigo_fornecedor || "").toLowerCase();
     if (supplierCode && !/^[0-9a-f]{16}$/.test(supplierCode)) {
       throw new Error(`O vínculo do fornecedor do pedido ${order.id} é inválido. Solicite a regularização do cadastro.`);

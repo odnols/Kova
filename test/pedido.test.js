@@ -551,7 +551,7 @@ test("mapa do pedido aproxima o endereço encontrado", async () => {
   const document = { createElement: () => new Element() };
   const fetch = async () => ({ ok: true, json: async () => [{ lat: "-23.55", lon: "-46.63" }] });
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "delivery-map.js"), "utf8"), {
-    window, document, fetch, setTimeout
+    window, document, fetch, setTimeout, clearTimeout, AbortController
   });
   const container = new Element();
   container.isConnected = true;
@@ -580,7 +580,7 @@ test("prévia de coleta carrega sem esperar rolagem e exclui complemento da busc
     return { ok: true, json: async () => [{ lat: "-23.55", lon: "-46.63" }] };
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "delivery-map.js"), "utf8"), {
-    window, document, fetch, setTimeout
+    window, document, fetch, setTimeout, clearTimeout, AbortController
   });
   const container = new Element();
   container.isConnected = true;
@@ -590,6 +590,41 @@ test("prévia de coleta carrega sem esperar rolagem e exclui complemento da busc
   await mapLoaded;
   assert.equal(new URL(url).searchParams.get("q"), "Praça da Sé, Centro, São Paulo - SP, 12, 01001-000, Brasil");
   assert.match(container.children[1].textContent, /Complemento: Portão lateral/);
+  assert.equal(container.children[3].hidden, false);
+});
+
+test("mapa informa tempo esgotado e permite nova tentativa", async () => {
+  const callbacks = [];
+  const statuses = [];
+  let fetches = 0;
+  const window = { L: {
+    map: () => ({ setView() { return this; } }),
+    tileLayer: () => ({ addTo() {} }),
+    marker: () => ({ addTo() {} })
+  } };
+  const document = { createElement: () => new Element() };
+  const fetch = async () => {
+    fetches++;
+    return fetches === 1 ? new Promise(() => {}) : { ok: true, json: async () => [{ lat: "-23.55", lon: "-46.63" }] };
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "delivery-map.js"), "utf8"), {
+    window, document, fetch, AbortController, clearTimeout() {},
+    setTimeout(callback, delay) { if (delay === 10000) callbacks.push(callback); else queueMicrotask(callback); }
+  });
+  const container = new Element();
+  container.isConnected = true;
+  const location = { name: "Loja", description: "Rua A, Cidade" };
+  const options = { eager: true, onStatus: (message) => statuses.push(message) };
+  window.DeliveryMap.render(container, location, "Local de coleta", options);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(statuses.at(-1), "Carregando mapa...");
+  callbacks[0]();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(statuses.at(-1), /demorou demais/);
+  window.DeliveryMap.render(container, location, "Local de coleta", options);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(fetches, 2);
+  assert.equal(statuses.at(-1), "Confira o endereço e a prévia do mapa.");
   assert.equal(container.children[3].hidden, false);
 });
 

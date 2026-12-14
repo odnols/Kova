@@ -32,6 +32,11 @@ class Element {
       contains(name) { return classes.has(name); }
     };
   }
+  get value() { return this._value || ""; }
+  set value(value) {
+    const text = String(value ?? "");
+    this._value = this.strictSelect && !this.children.some((child) => child.value === text) ? "" : text;
+  }
   get innerHTML() { return this._innerHTML || ""; }
   set innerHTML(value) {
     this._innerHTML = value;
@@ -61,7 +66,11 @@ class Element {
   }
   appendChild(child) { child.parent = this; this.children.push(child); }
   append(...children) { children.forEach((child) => this.appendChild(child)); }
-  replaceChildren(...children) { this.children = []; this.append(...children); }
+  replaceChildren(...children) {
+    this.children = [];
+    this.append(...children);
+    if (this.strictSelect) this._value = children[0]?.value || "";
+  }
   before(child) { this.ownerRow.fields[child.className] = child; }
   remove() { this.parent.children = this.parent.children.filter((child) => child !== this); }
   querySelector(selector) { return this.fields?.[selector.slice(1)] || null; }
@@ -94,6 +103,7 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
   };
   const html = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "criar.html"), "utf8");
   for (const match of html.matchAll(/\bid="([^"]+)"/g)) document.getElementById(match[1]);
+  if (deleteOptions.strictDepartmentSelect) elements.get("orderDepartment").strictSelect = true;
   const candidates = [
     { id: "i1", description: "Papel A4", fullDescription: "Papel sulfite branco de alta qualidade", itemType: "material", unit: "PACOTE", brand: "Marca A", lot: 1, number: 1, available: 10,
       supplierName: "Fornecedor A", supplierCode: "a".repeat(16), supplierId: "s1", price: 5 },
@@ -314,6 +324,45 @@ test("edição de AF identifica coleta, consulta o CEP e salva o endereço estru
   });
 });
 
+test("coleta sugere dados do fornecedor sem sobrescrever dados editados ou já salvos", async () => {
+  const order = {
+    id: "PED-000001", identificado: true, tipo_documento: "AF", AF: "42", versao: 1, status: "em aberto",
+    data: "2026-12-04", data_entrega: "2026-12-15", descricao: "Pedido", fornecedor: "Loja",
+    codigo_fornecedor: "a".repeat(16), departmentId: "d1", deliveryLocationId: "l1", desdobros: [1], comentarios: [],
+    itens: [{ codigo: 1, descricao: "Item", quantidade: 2, quantidade_entregue: 0, valor_unitario: 5 }]
+  };
+  const suppliers = [{ code: "a".repeat(16), name: "Loja", cnpj: "12345678000199",
+    cep: "01001-000", number: "12", address: "Praça da Sé", complement: "Sala 1" }];
+  const { elements, calls } = await setup(order, "comprador", { suppliers, strictDepartmentSelect: true });
+  const toggle = elements.get("pickupRequired");
+  toggle.checked = true;
+  toggle.listeners.change();
+  assert.deepEqual(["pickupName", "pickupCep", "pickupNumber", "pickupAddress", "pickupComplement"]
+    .map((id) => elements.get(id).value), ["Loja", "01001-000", "12", "Praça da Sé", "Sala 1"]);
+  elements.get("pickupAddress").value = "Outro endereço";
+  toggle.checked = false;
+  toggle.listeners.change();
+  toggle.checked = true;
+  toggle.listeners.change();
+  assert.equal(elements.get("pickupAddress").value, "Outro endereço");
+  await elements.get("orderForm").listeners.submit({ preventDefault() {} });
+  assert.equal(calls[0].pickupLocation.address, "Outro endereço");
+  assert.equal(calls[0].departmentId, "d1");
+
+  const existing = await setup({ ...order, pickupRequired: true, pickupLocation: {
+    name: "Depósito", cep: "12345-678", number: "2", address: "Rua B", complement: ""
+  } }, "comprador", { suppliers });
+  assert.equal(existing.elements.get("pickupAddress").value, "Rua B");
+  assert.equal(existing.elements.get("pickupName").value, "Depósito");
+
+  const partial = await setup(order, "comprador", { suppliers: [{ code: "a".repeat(16), name: "Loja", address: "Rua C" }] });
+  partial.elements.get("pickupRequired").checked = true;
+  partial.elements.get("pickupRequired").listeners.change();
+  assert.equal(partial.elements.get("pickupAddress").value, "Rua C");
+  assert.equal(partial.elements.get("pickupCep").value, "");
+  assert.match(partial.elements.get("supplierDocumentStatus").textContent, /não encontrado/);
+});
+
 test("prévia de coleta informa quando o componente do mapa não está disponível", async () => {
   const order = {
     id: "PED-000001", identificado: true, tipo_documento: "AF", AF: "42", versao: 1, status: "em aberto",
@@ -328,6 +377,54 @@ test("prévia de coleta informa quando o componente do mapa não está disponív
   elements.get("pickupAddress").value = "Praça da Sé";
   await elements.get("pickupPreviewButton").listeners.click();
   assert.equal(elements.get("pickupCepStatus").textContent, "Não foi possível carregar a prévia do mapa.");
+});
+
+test("prévia usa endereço informado sem depender do CEP e apresenta erros do mapa", async () => {
+  const order = {
+    id: "PED-000001", identificado: true, tipo_documento: "OS", AF: "42", versao: 1, status: "em aberto",
+    data: "2026-12-04", data_entrega: "2026-12-15", descricao: "Pedido", fornecedor: "Loja",
+    codigo_fornecedor: "a".repeat(16), comentarios: [], itens: []
+  };
+  let lookups = 0;
+  const { elements, window } = await setup(order, "comprador", { lookupCep: () => { lookups++; throw new Error("CEP indisponível"); } });
+  elements.get("pickupRequired").checked = true;
+  elements.get("pickupRequired").listeners.change();
+  elements.get("pickupName").value = "Local";
+  elements.get("pickupCep").value = "01001000";
+  elements.get("pickupNumber").value = "12";
+  elements.get("pickupAddress").value = "Rua A";
+  window.DeliveryMap.render = (container, location, title, options) => {
+    options.onStatus("Não foi possível carregar o mapa.");
+  };
+  await elements.get("pickupPreviewButton").listeners.click();
+  assert.equal(lookups, 0);
+  assert.equal(elements.get("pickupCepStatus").textContent, "Não foi possível carregar o mapa.");
+  assert.equal(elements.get("pickupLocationPreview").classList.contains("hidden"), false);
+});
+
+test("consulta de CEP pendente não sobrescreve alterações na coleta", async () => {
+  const order = {
+    id: "PED-000001", identificado: true, tipo_documento: "OS", AF: "42", versao: 1, status: "em aberto",
+    data: "2026-12-04", data_entrega: "2026-12-15", descricao: "Pedido", fornecedor: "Loja",
+    codigo_fornecedor: "a".repeat(16), comentarios: [], itens: []
+  };
+  let resolveLookup;
+  const { elements, pickupMaps } = await setup(order, "comprador", {
+    lookupCep: () => new Promise((resolve) => { resolveLookup = resolve; })
+  });
+  elements.get("pickupRequired").checked = true;
+  elements.get("pickupRequired").listeners.change();
+  elements.get("pickupName").value = "Local";
+  elements.get("pickupCep").value = "01001000";
+  elements.get("pickupNumber").value = "12";
+  const pending = elements.get("pickupPreviewButton").listeners.click();
+  assert.equal(elements.get("pickupCepStatus").textContent, "Consultando CEP...");
+  elements.get("pickupAddress").value = "Endereço digitado";
+  elements.get("pickupAddress").listeners.input();
+  resolveLookup({ logradouro: "Rua antiga" });
+  await pending;
+  assert.equal(elements.get("pickupAddress").value, "Endereço digitado");
+  assert.equal(pickupMaps.length, 0);
 });
 
 test("falha ao atualizar cadastros aparece como aviso temporário", async () => {
@@ -522,6 +619,7 @@ test("pedido pendente de licitação mostra CPF/CNPJ bloqueado e o rótulo do ti
   assert.equal(elements.get("supplierDocument").value, "123.456.789-01");
   assert.equal(elements.get("supplierDocument").readOnly, true);
   assert.equal(elements.get("supplier").readOnly, true);
+  assert.notEqual(elements.get("documentType").disabled, true);
   assert.equal(elements.get("afNumberLabel").textContent, "Número da AF");
   elements.get("documentType").value = "OS";
   elements.get("documentType").listeners.change();
@@ -530,6 +628,30 @@ test("pedido pendente de licitação mostra CPF/CNPJ bloqueado e o rótulo do ti
   assert.equal(calls[0].codigo_fornecedor, order.codigo_fornecedor);
   const markup = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "criar.html"), "utf8");
   assert.doesNotMatch(markup, /id="supplierCode"|id="copySupplierCode"|SHA-256/);
+});
+
+test("AF e OS identificadas bloqueiam fornecedor e tipo sem perder seus valores ao salvar", async () => {
+  for (const tipo_documento of ["AF", "OS"]) {
+    for (const linked of [true, false]) {
+      const order = {
+        id: "PED-000001", identificado: true, tipo_documento, AF: "42", versao: 1, status: "em aberto",
+        data: "2026-12-04", data_entrega: "2026-12-15", descricao: "Pedido",
+        fornecedor: "Fornecedor A", codigo_fornecedor: "a".repeat(16),
+        departmentId: "d1", deliveryLocationId: "l1", desdobros: [1], comentarios: [],
+        itens: [{ descricao: "Papel A4", quantidade: 1, quantidade_entregue: 0, valor_unitario: 5,
+          ...(linked ? { tenderItemId: "i1" } : {}) }],
+        ...(linked ? { tenderId: "t1" } : { dispensaId: "PED-000002" })
+      };
+      const { elements, calls } = await setup(order);
+      assert.equal(elements.get("supplier").readOnly, true);
+      assert.equal(elements.get("documentType").disabled, true);
+      assert.equal(elements.get("supplier").value, order.fornecedor);
+      assert.equal(elements.get("documentType").value, tipo_documento);
+      await elements.get("orderForm").listeners.submit({ preventDefault() {} });
+      assert.equal(calls[0].fornecedor, order.fornecedor);
+      assert.equal(calls[0].tipo_documento, tipo_documento);
+    }
+  }
 });
 
 test("falha na consulta de itens mantém o tipo e o rótulo do pedido em edição", async () => {
@@ -1404,7 +1526,8 @@ test("edição de AF e OS permite alterar o departamento sem descartar alteraç�
         ? { tenderId: "t1", deliveryLocationId: "l1" }
         : { dispensaId: "PED-000002", deliveryLocationId: "l1" }) };
       const { elements, calls } = await setup(order, "comprador", {
-        departments: [{ id: "d1", name: "Saúde" }, { id: "d2", name: "Educação" }]
+        departments: [{ id: "d1", name: "Saúde" }, { id: "d2", name: "Educação" }],
+        strictDepartmentSelect: true
       });
       const department = elements.get("orderDepartment");
       assert.equal(department.disabled, false);

@@ -428,7 +428,8 @@ test("pedidos finalizados destacam o cartão em verde e exibem a data de finaliz
   assert.match(css, /\[data-theme="dark"\] \.order-row\.completed,[\s\S]*?background:\s*#204638/);
   assert.match(css, /\.status-pill\.completion-date-pill\s*\{[^}]*background:\s*#24784c/);
   assert.match(css, /\[data-theme="dark"\] \.status-pill\.completion-date-pill\s*\{[^}]*background:\s*#347653/);
-  assert.match(css, /\[data-theme="dark"\] \.order-row \.status-pill\.concluido:not\(\.completion-date-pill\),\s*\[data-theme="dark"\] \.supplier-card \.status-pill\.concluido:not\(\.completion-date-pill\)\s*\{[^}]*background:\s*#315d49/);
+  assert.match(css, /\.order-row \.status-pill\.concluido:not\(\.completion-date-pill\),\s*\.supplier-card \.status-pill\.concluido:not\(\.completion-date-pill\)\s*\{[^}]*background:\s*#24784c;\s*color:\s*#fff/);
+  assert.match(css, /\[data-theme="dark"\] \.order-row \.status-pill\.concluido:not\(\.completion-date-pill\),\s*\[data-theme="dark"\] \.supplier-card \.status-pill\.concluido:not\(\.completion-date-pill\)\s*\{[^}]*background:\s*#347653;\s*color:\s*#fff/);
 
   const supplier = await setup({ code: "a".repeat(16), orders: [completed] });
   assert.match(supplier.get("ordersList").innerHTML, /class="supplier-card completed"/);

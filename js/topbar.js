@@ -19,17 +19,28 @@
 
   let toastTimer;
   let toastCleanupTimer;
+  let toastSource = "";
+  const startupMessages = [
+    "API em inicialização. Aguarde um momento.",
+    "A API está acordando. Já voltamos!",
+    "Preparando a API para atender você. Só um instante.",
+    "A conexão com a API está sendo preparada. Aguarde, por favor."
+  ];
   const positionToast = () => {
     const bottom = bar.getBoundingClientRect ? bar.getBoundingClientRect().bottom : bar.offsetHeight;
     toast.style.top = `${Math.ceil(bottom + 12)}px`;
   };
   window.showSystemToast = (message, type = "info") => {
-    const text = String(message || "").trim();
-    if (!text) return;
+    const source = String(message || "").trim();
+    if (!source) return;
     const kind = ["error", "success", "info"].includes(type) ? type : "info";
+    if (toast.classList.contains("show") && toastSource === source && toast.classList.contains(`toast-${kind}`)) return;
+    const text = source === "API em inicialização." && kind === "error"
+      ? startupMessages[Math.floor(Math.random() * startupMessages.length)] : source;
     if (toast.classList.contains("show") && toast.textContent === text && toast.classList.contains(`toast-${kind}`)) return;
     window.clearTimeout(toastTimer);
     window.clearTimeout(toastCleanupTimer);
+    toastSource = source;
     toast.textContent = text;
     ["error", "success", "info"].forEach((kind) => toast.classList.remove(`toast-${kind}`));
     toast.classList.add(`toast-${kind}`);

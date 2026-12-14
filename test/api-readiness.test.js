@@ -14,7 +14,8 @@ function setup(fetch, options = {}) {
   const window = options.window || { API_BASE_URL: "https://api.example.test" };
   if (options.showSystemToast) window.showSystemToast = options.showSystemToast;
   const context = {
-    window, fetch, AbortController, Date: Clock, ...(options.document ? { document: options.document } : {}),
+    window, fetch, AbortController, FormData, Date: Clock,
+    sessionStorage: { getItem: () => "token" }, ...(options.document ? { document: options.document } : {}),
     setTimeout(callback, delay) {
       if (delay <= 1000) {
         now += delay;
@@ -132,6 +133,33 @@ test("consulta considera quantidades canceladas nos valores do pedido", () => {
   assert.throws(() => api.normalizeOrder({ id: "PED-000001", itens: [
     { descricao: "Produto", quantidade: 5, quantidade_entregue: 4, quantidade_cancelada: 2, valor_unitario: 3 }
   ] }), /quantidade ou valor inválido/);
+});
+
+test("cancelamento preserva status e data ao salvar, recarregar e reabrir", async () => {
+  let stored = { id: "PED-000001", versao: 1, status: "em aberto", itens: [] };
+  const calls = [];
+  const api = setup(async (url, options) => {
+    calls.push({ url, options });
+    if (options.method === "PATCH") {
+      const { status, cancelledAt, versao } = JSON.parse(options.body);
+      assert.equal(versao, stored.versao);
+      stored = { ...stored, status, versao: versao + 1 };
+      if (cancelledAt) stored.cancelledAt = cancelledAt;
+      else delete stored.cancelledAt;
+      return response(200, stored);
+    }
+    return response(200, [stored]);
+  });
+  const cancelled = await api.setStatus(stored, "cancelado", { cancelledAt: "2026-12-10" });
+  assert.equal(cancelled.status, "cancelado");
+  assert.equal(cancelled.cancelledAt, "2026-12-10");
+  assert.equal(calls[0].options.method, "PATCH");
+  const [reloaded] = await api.loadOrders();
+  assert.equal(reloaded.status, "cancelado");
+  assert.equal(reloaded.cancelledAt, "2026-12-10");
+  const reopened = await api.setStatus({ ...reloaded, codigo_compartilhamento: "1234ABCD" }, "em aberto");
+  assert.equal(reopened.status, "em aberto");
+  assert.equal(reopened.cancelledAt, undefined);
 });
 
 test("normalização mantém desdobros e aceita pedidos antigos sem o campo", () => {

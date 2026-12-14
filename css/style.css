@@ -1236,8 +1236,8 @@ body {
 
 .order-row .status-pill.concluido:not(.completion-date-pill),
 .supplier-card .status-pill.concluido:not(.completion-date-pill) {
-    background: #51b777;
-    color: #062916;
+    background: #24784c;
+    color: #fff;
 }
 
 .order-number {
@@ -3532,8 +3532,8 @@ input {
 
 [data-theme="dark"] .order-row .status-pill.concluido:not(.completion-date-pill),
 [data-theme="dark"] .supplier-card .status-pill.concluido:not(.completion-date-pill) {
-    background: #315d49;
-    color: #bcebc9
+    background: #347653;
+    color: #fff
 }
 
 [data-theme="dark"] .deadline-pill.on-time {

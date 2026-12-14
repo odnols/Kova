@@ -7,6 +7,8 @@
   const initialTenderId = new URLSearchParams(location.search).get("tender");
   let supplierDocumentSequence = 0;
   let currentSupplierCode = "";
+  let editingSupplier = null;
+  let pickupPreviewSequence = 0;
   let newComments = [];
   let currentUser;
   let linkedOrder = true;
@@ -487,7 +489,7 @@
     window.DeliveryMap.render(preview, {
       name: location.name,
       description: window.OrderData.pickupLocationDescription(location)
-    }, "Local de coleta", { eager: true });
+    }, "Local de coleta", { eager: true, onStatus: (message) => { $("pickupCepStatus").textContent = message; } });
     return true;
   };
   const updatePickupFields = () => {
@@ -496,13 +498,32 @@
     for (const id of ["pickupName", "pickupCep", "pickupNumber", "pickupAddress"]) {
       $(id).required = enabled;
     }
-    if (!enabled) clearPickupPreview();
+    if (!enabled) {
+      pickupPreviewSequence++;
+      clearPickupPreview();
+      $("pickupCepStatus").textContent = "";
+    }
+  };
+  const suggestSupplierPickup = () => {
+    if (!$("pickupRequired").checked || !editingSupplier || editingSupplier.code !== currentSupplierCode ||
+        !["address", "cep", "number", "complement"].some((key) => editingSupplier[key]) ||
+        ["pickupName", "pickupCep", "pickupNumber", "pickupAddress", "pickupComplement"].some((id) => $(id).value.trim())) return;
+    $("pickupName").value = editingSupplier.name || "";
+    $("pickupCep").value = editingSupplier.cep || "";
+    $("pickupNumber").value = editingSupplier.number || "";
+    $("pickupAddress").value = editingSupplier.address || "";
+    $("pickupComplement").value = editingSupplier.complement || "";
+    $("pickupCepStatus").textContent = "Endereço sugerido do fornecedor. Confira e edite os dados necessários.";
   };
   const invalidatePickupPreview = () => {
+    pickupPreviewSequence++;
     clearPickupPreview();
     $("pickupCepStatus").textContent = "";
   };
-  $("pickupRequired").addEventListener("change", updatePickupFields);
+  $("pickupRequired").addEventListener("change", () => {
+    updatePickupFields();
+    suggestSupplierPickup();
+  });
   ["pickupName", "pickupCep", "pickupNumber", "pickupAddress", "pickupComplement"].forEach((id) => {
     $(id).addEventListener("input", invalidatePickupPreview);
   });
@@ -516,10 +537,23 @@
       $("pickupCepStatus").textContent = "Informe o local, um CEP válido e o número antes de exibir a prévia.";
       return;
     }
+    const sequence = ++pickupPreviewSequence;
     $("pickupPreviewButton").disabled = true;
     try {
-      const cepData = await window.OrderData.lookupCep(cep);
-      if (!$("pickupAddress").value.trim() && cepData.logradouro) $("pickupAddress").value = window.OrderData.cepAddress(cepData);
+      if (!$("pickupAddress").value.trim()) {
+        $("pickupCepStatus").textContent = "Consultando CEP...";
+        let timer;
+        try {
+          const cepData = await Promise.race([
+            window.OrderData.lookupCep(cep),
+            new Promise((resolve, reject) => {
+              timer = setTimeout(() => reject(new Error("A consulta do CEP demorou demais. Informe o endereço manualmente.")), 10000);
+            })
+          ]);
+          if (sequence !== pickupPreviewSequence || !$("pickupRequired").checked) return;
+          if (!$("pickupAddress").value.trim() && cepData.logradouro) $("pickupAddress").value = window.OrderData.cepAddress(cepData);
+        } finally { clearTimeout(timer); }
+      }
       if (!$("pickupAddress").value.trim()) throw new Error("CEP sem logradouro. Informe o endereço manualmente.");
       const location = {
         name: $("pickupName").value.trim(),
@@ -528,9 +562,9 @@
         address: $("pickupAddress").value.trim(),
         complement: $("pickupComplement").value.trim()
       };
-      if (renderPickupPreview(location)) $("pickupCepStatus").textContent = "Confira o endereço e a prévia do mapa.";
+      renderPickupPreview(location);
     } catch (error) {
-      $("pickupCepStatus").textContent = error.message || "Não foi possível consultar o CEP.";
+      if (sequence === pickupPreviewSequence) $("pickupCepStatus").textContent = error.message || "Não foi possível consultar o CEP.";
     } finally {
       $("pickupPreviewButton").disabled = false;
     }
@@ -544,6 +578,7 @@
     const code = currentSupplierCode;
     const status = $("supplierDocumentStatus");
     const fallback = code === order.codigo_fornecedor ? order.cnpj_fornecedor : "";
+    editingSupplier = null;
     $("supplierDocument").value = "";
     status.textContent = "";
     try {
@@ -552,6 +587,8 @@
       if (sequence !== supplierDocumentSequence) return;
       if (!Array.isArray(suppliers)) throw new Error("A API retornou uma lista de fornecedores inválida.");
       const supplier = suppliers.find((entry) => entry.code === code);
+      editingSupplier = supplier || null;
+      suggestSupplierPickup();
       if (!supplier?.cnpj) throw new Error("CPF/CNPJ do fornecedor vinculado não encontrado no cadastro.");
       $("supplierDocument").value = formatTaxDocument(supplier.cnpj);
     } catch (error) {
@@ -650,8 +687,7 @@
   const tenderOption = (id) => knownTenders.find((tender) => tender.id === id);
   const tenderExpired = (tender) => Boolean(tender?.expiresOn && /^\d{4}-\d{2}-\d{2}$/.test(tender.expiresOn) &&
     tender.expiresOn <= localDate());
-  const setCatalogOptions = (select, placeholder, entries) => {
-    const selected = select.value;
+  const setCatalogOptions = (select, placeholder, entries, selected = select.value) => {
     const unavailable = Boolean(selected && !entries.some((entry) => entry.id === selected));
     select.replaceChildren(new Option(placeholder, ""), ...entries.map((entry) => new Option(entry.name, entry.id)));
     if (unavailable) {
@@ -665,7 +701,7 @@
   const tenderOptions = (tenders, order, departmentId) => tenders.filter((tender) =>
     (order || (tender.canCreateOrders && !tenderExpired(tender))) && (order || tenderAllowsDepartment(tender, departmentId))
   ).map((tender) => ({ ...tender, name: tenderLabel(tender) }));
-  const updateCatalogOptions = (user, order, tenders, departments, locations) => {
+  const updateCatalogOptions = (user, order, tenders, departments, locations, initial = false) => {
     deliveryLocations = locations;
     knownTenders = tenders;
     const selectedDepartment = $("orderDepartment").value;
@@ -673,7 +709,8 @@
       tenderOptions(tenders, order, selectedDepartment));
     const allowed = user.role === "solicitador" ? departments.filter((department) => user.departmentIds.includes(department.id)) : departments;
     knownDepartments = allowed;
-    const departmentUnavailable = setCatalogOptions($("orderDepartment"), "Selecione um departamento", allowed);
+    const departmentUnavailable = setCatalogOptions($("orderDepartment"), "Selecione um departamento", allowed,
+      initial && order ? order.departmentId || "" : $("orderDepartment").value);
     const locationUnavailable = setCatalogOptions($("deliveryLocation"), "Selecione um local",
       locations.map((location) => ({ ...location, name: window.OrderData.deliveryLocationLabel(location) })));
     return tenderUnavailable || departmentUnavailable || locationUnavailable;
@@ -700,7 +737,7 @@
     const [tenders, departments, locations] = await Promise.all([
       request("/api/tenders", { auth: true }), window.DepartmentData.load(), request("/api/delivery-locations", { auth: true })
     ]);
-    updateCatalogOptions(user, order, tenders, departments, locations);
+    updateCatalogOptions(user, order, tenders, departments, locations, true);
     const initialTenderUnavailable = !order && initialTenderId && !tenders.some((tender) =>
       tender.id === initialTenderId && tender.canCreateOrders && !tenderExpired(tender) &&
       (!$("orderDepartment").value || !tender.departmentIds?.length || tender.departmentIds.includes($("orderDepartment").value)));
@@ -761,6 +798,10 @@
         desdobroFields.setEnabled(!exemption);
         setEditSupplierFields(true);
         $("supplierDocument").readOnly = true;
+        if (isIssuedDocument()) {
+          $("supplier").readOnly = true;
+          $("documentType").disabled = true;
+        }
         if (order.cancelamentos?.some((entry) => ["pendente", "aprovado"].includes(entry.status))) {
           $("addItemBtn").disabled = true;
         }
@@ -775,10 +816,9 @@
         if (linkedOrder) await initializeCatalog(user, order);
         else {
           $("tenderField").hidden = true;
-          $("orderDepartment").value = order.departmentId || "";
           if (canEditOrderDepartment(order)) {
             knownDepartments = await window.DepartmentData.load();
-            setCatalogOptions($("orderDepartment"), "Selecione um departamento", knownDepartments);
+            setCatalogOptions($("orderDepartment"), "Selecione um departamento", knownDepartments, order.departmentId || "");
             $("orderDepartment").required = true;
             $("orderDepartment").disabled = false;
           } else {
