@@ -567,8 +567,16 @@
       });
     }
     $("itemsBody").replaceChildren();
+    
+    const tender = tenderOption($("orderTender").value);
+    const atas = Array.isArray(tender?.atas) ? tender.atas : [];
+    const today = localDate();
+    const expiredSupplierIds = new Set(atas.filter(ata => ata.expiresOn && ata.expiresOn <= today).map(ata => ata.supplierId));
+    
     availableItems.filter((item) => item.supplierCode).forEach((item) => {
       const quantity = quantities.has(item.id) ? quantities.get(item.id) : "";
+      const isExpiredAta = expiredSupplierIds.has(item.supplierId);
+      
       addItemRow({
         tenderItemId: item.id,
         descricao: item.description,
@@ -576,6 +584,13 @@
         quantidade_entregue: 0,
         valor_unitario: item.price
       });
+      
+      if (isExpiredAta) {
+        const row = $("itemsBody").lastElementChild;
+        row.style.opacity = "0.6";
+        row.querySelectorAll("input").forEach(input => { input.disabled = true; });
+        row.querySelectorAll("button").forEach(btn => { btn.disabled = true; });
+      }
     });
     renderItemSearch();
   };
@@ -753,8 +768,9 @@
         $("submitOrder").textContent = "Salvar alterações";
         const generatedAf = Boolean(order.dispensaId) && order.identificado && order.tipo_documento === "AF";
         const hasDeliveredItems = order.itens.some((item) => Number(item.quantidade_entregue || 0) > 0);
-        $("deleteOrder").hidden = exemption || Boolean(order.pedidoPai) || hasDeliveredItems ||
-          (Boolean(order.dispensaId) && !generatedAf);
+        $("deleteOrder").hidden = exemption
+          ? !["comprador", "administrador"].includes(user.role)
+          : Boolean(order.pedidoPai) || hasDeliveredItems || (Boolean(order.dispensaId) && !generatedAf);
         if (linkedOrder) await initializeCatalog(user, order);
         else {
           $("tenderField").hidden = true;
@@ -958,15 +974,22 @@
   $("addCommentBtn").addEventListener("click", addComment);
   $("deleteOrder").addEventListener("click", async () => {
     if (!editingOrder) return;
-    if (!window.confirm(`Excluir ${window.OrderData.orderLabel(editingOrder)} permanentemente? Os comentários serão apagados e o saldo reservado retornará à licitação.`)) return;
+    const deletingExemption = editingOrder.origem === "dispensa";
+    const confirmation = deletingExemption
+      ? `Excluir ${window.OrderData.orderLabel(editingOrder)} permanentemente? Todas as AF/OS geradas e os documentos da dispensa também serão excluídos. A exclusão não é permitida se houver entregas, notas fiscais ou histórico de cancelamento.`
+      : `Excluir ${window.OrderData.orderLabel(editingOrder)} permanentemente? Os comentários serão apagados e o saldo reservado retornará à licitação.`;
+    if (!window.confirm(confirmation)) return;
     $("formError").textContent = "";
     $("deleteOrder").disabled = true;
     $("submitOrder").disabled = true;
     try {
-      await request(`/api/orders/${encodeURIComponent(editingOrder.id)}`, {
+      const endpoint = deletingExemption ? "/api/exemptions/" : "/api/orders/";
+      await request(`${endpoint}${encodeURIComponent(editingOrder.id)}`, {
         method: "DELETE", auth: true, body: JSON.stringify({ versao: editingOrder.versao })
       });
-      window.alert("Pedido excluído com sucesso.");
+      window.alert(deletingExemption
+        ? "Dispensa e AF/OS vinculadas excluídas com sucesso."
+        : "Pedido excluído com sucesso.");
       window.location.href = "pedidos.html";
     } catch (error) {
       $("formError").textContent = error.message || "Não foi possível excluir o pedido.";
@@ -1115,6 +1138,18 @@
         if (invalidQuantity) throw new Error("Informe as quantidades do pregão em números inteiros.");
         selectedRows = allRows.filter((row) => Number(row.querySelector(".item-quantity").value) > 0);
         if (!selectedRows.length) throw new Error("Informe a quantidade de ao menos um item.");
+        
+        const tender = tenderOption($("orderTender").value);
+        const atas = Array.isArray(tender?.atas) ? tender.atas : [];
+        const today = localDate();
+        const expiredSupplierIds = new Set(atas.filter(ata => ata.expiresOn && ata.expiresOn <= today).map(ata => ata.supplierId));
+        
+        const hasExpiredAta = selectedRows.some((row) => {
+          const item = availableItems.find((candidate) => candidate.id === row.querySelector(".item-catalog").value);
+          return expiredSupplierIds.has(item?.supplierId);
+        });
+        if (hasExpiredAta) throw new Error("Não é permitido solicitar itens de fornecedores com ATA vencida.");
+        
         const exceedsBalance = selectedRows.some((row) => {
           const item = availableItems.find((candidate) => candidate.id === row.querySelector(".item-catalog").value);
           return !item || !Number.isFinite(Number(item.available)) ||

@@ -29,7 +29,9 @@
       const result = await window.OrderData.request("/api/account/password", {
         method: "POST", auth: true, body: JSON.stringify({ password: passwordInput.value })
       });
+      const inRecoveryMode = sessionStorage.getItem("kova_recovery_mode") === "true";
       sessionStorage.removeItem("kova_must_change");
+      sessionStorage.removeItem("kova_recovery_mode");
       form.reset();
       status.textContent = result.message;
       window.location.replace("../index.html");

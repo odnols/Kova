@@ -326,12 +326,19 @@
       sessionStorage.setItem("kova_token", result.token);
       sessionStorage.setItem("kova_user", result.username);
       sessionStorage.setItem("kova_role", result.role);
+      if (result.inRecoveryMode) {
+        sessionStorage.setItem("kova_recovery_mode", "true");
+        sessionStorage.setItem("kova_must_change", "true");
+        location.href = passwordChangeUrl;
+        return;
+      }
       if (result.mustChangePassword) {
         sessionStorage.setItem("kova_must_change", "true");
         location.href = passwordChangeUrl;
         return;
       }
       sessionStorage.removeItem("kova_must_change");
+      sessionStorage.removeItem("kova_recovery_mode");
       if (next) {
         location.href = next;
       } else {
@@ -391,6 +398,7 @@
       sessionStorage.removeItem("kova_user");
       sessionStorage.removeItem("kova_role");
       sessionStorage.removeItem("kova_must_change");
+      sessionStorage.removeItem("kova_recovery_mode");
       location.reload();
     } catch (error) {
       window.alert(error.message);

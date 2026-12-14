@@ -83,7 +83,7 @@ test("link de fornecedor consulta o código público com e sem sessão e mantém
   assert.match(invalid.get("ordersList").innerHTML, /Código inválido/);
 });
 
-test("lista destaca pedidos cancelados, mostra a data e orienta pedidos com coleta", async () => {
+test("lista mantém AF/OS e exibe aviso de coleta somente para pedidos em aberto", async () => {
   const cancelledPickup = {
     ...order, id: "PED-CANCELADO", identifier: "2026-OS-1423", data: "2026-12-01",
     status: "cancelado", cancelledAt: "2026-12-10", tipo_documento: "OS", AF: "1423",
@@ -94,19 +94,31 @@ test("lista destaca pedidos cancelados, mostra a data e orienta pedidos com cole
   assert.match(buyerHtml, /class="order-row cancelado"/);
   assert.match(buyerHtml, /class="status-pill cancelado">Cancelado<\/span>/);
   assert.match(buyerHtml, /Cancelado em: 2026-12-10/);
-  assert.match(buyerHtml, /Necessita coleta, verificar detalhes/);
+  assert.match(buyerHtml, /class="table-document-link" href="pedido\.html\?id=2026-OS-1423"[^>]*><span aria-hidden="true">🔗<\/span> OS 1423<\/a>/);
+  assert.doesNotMatch(buyerHtml, /Necessita coleta, verificar detalhes/);
   buyer.buttons.find((button) => button.dataset.status === "cancelado").listeners.click();
   assert.match(buyer.get("ordersList").innerHTML, /PED-CANCELADO/);
 
   const supplier = await setup({ orders: [cancelledPickup], role: "fornecedor" });
   const supplierHtml = supplier.get("ordersList").innerHTML;
   assert.match(supplierHtml, /class="supplier-card cancelado"/);
-  assert.match(supplierHtml, /Necessita coleta, verificar detalhes/);
+  assert.match(supplierHtml, /class="table-document-link" href="pedido\.html\?id=2026-OS-1423"[^>]*><span aria-hidden="true">🔗<\/span> OS 1423<\/a>/);
+  assert.doesNotMatch(supplierHtml, /Necessita coleta, verificar detalhes/);
+
+  const openPickup = { ...cancelledPickup, id: "PED-COLETA", status: "em aberto" };
+  const open = await setup({ orders: [openPickup] });
+  const openHtml = open.get("ordersList").innerHTML;
+  assert.match(openHtml, /class="table-document-link" href="pedido\.html\?id=2026-OS-1423"[^>]*><span aria-hidden="true">🔗<\/span> OS 1423<\/a>/);
+  assert.match(openHtml, /class="deadline-pill pickup-required-pill">Necessita coleta, verificar detalhes<\/span>/);
+  assert.doesNotMatch(openHtml, /Prazo de entrega:/);
+  const openSupplier = await setup({ orders: [openPickup], role: "fornecedor" });
+  assert.match(openSupplier.get("ordersList").innerHTML, /class="deadline-pill pickup-required-pill">Necessita coleta, verificar detalhes<\/span>/);
 
   const page = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedidos.html"), "utf8");
   const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
   assert.match(page, /data-status="cancelado">Cancelado<\/button>/);
   assert.match(css, /\.order-row\.cancelado,\s*\.supplier-card\.cancelado\s*\{[^}]*outline:\s*2px solid #000/s);
+  assert.match(css, /\.deadline-pill\.pickup-required-pill\s*\{[^}]*background:\s*#e2f6ec;[^}]*color:\s*#24784c/s);
 });
 
 test("código curto preserva maiúsculas na consulta pública e na pesquisa", async () => {

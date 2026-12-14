@@ -42,15 +42,14 @@
     : orderLabel(order);
   const renderOrderLabel = (order) => {
     const identifier = orderIdentifier(order);
-    if (order.pickupRequired) {
-      const message = "Necessita coleta, verificar detalhes";
-      return `<a class="table-document-link" href="pedido.html?id=${encodeURIComponent(identifier)}" aria-label="${escapeHtml(`${message}: ${displayOrderLabel(order)}`)}">${message}</a>`;
-    }
     const document = /^(\d{4})-(AF|OS)-(\d+)$/.exec(identifier);
     if (!document) return escapeHtml(displayOrderLabel(order));
     const label = `${document[2]} ${document[3]}`;
     return `<a class="table-document-link" href="pedido.html?id=${encodeURIComponent(identifier)}" aria-label="Abrir ${escapeHtml(label)} de ${document[1]}"><span aria-hidden="true">🔗</span> ${escapeHtml(label)}</a>`;
   };
+  const pickupLabel = (order) => order.pickupRequired && order.status === "em aberto"
+    ? '<span class="deadline-pill pickup-required-pill">Necessita coleta, verificar detalhes</span>'
+    : "";
   const deadlineClass = (order) => isOverdue(order) ? " overdue" :
     order.data_entrega >= localDate() ? " on-time" : "";
   const toast = (message) => {
@@ -178,7 +177,7 @@
             ? `<span class="status-pill cancelado cancellation-date-pill">${escapeHtml(cancellationLabel(order))}</span>`
             : completedDocument
             ? `<span class="status-pill concluido completion-date-pill">${escapeHtml(completionLabel(order))}</span>`
-            : `<span class="deadline-pill${deadlineClass(order)}">Prazo de entrega: ${escapeHtml(formatDate(order.data_entrega))}</span>`}</div>
+            : pickupLabel(order) || `<span class="deadline-pill${deadlineClass(order)}">Prazo de entrega: ${escapeHtml(formatDate(order.data_entrega))}</span>`}</div>
           ${order.desdobros?.length ? `<div class="order-meta">Desdobro${order.desdobros.length > 1 ? "s" : ""}: ${escapeHtml(order.desdobros.join(", "))}</div>` : ""}
         </div>
         <div><span class="status-pill ${statusClass}">${statusName(order.status)}</span><div class="order-meta">${order.itens.length} item(ns)</div></div>
@@ -229,7 +228,7 @@
                   ? `<span class="status-pill cancelado cancellation-date-pill">${escapeHtml(cancellationLabel(order))}</span>`
                   : completedDocument
                   ? `<span class="status-pill concluido completion-date-pill">${escapeHtml(completionLabel(order))}</span>`
-                  : `<span class="deadline-pill${deadlineClass(order)}">Prazo de entrega: <strong>${escapeHtml(formatDate(order.data_entrega))}</strong></span>`}
+                  : pickupLabel(order) || `<span class="deadline-pill${deadlineClass(order)}">Prazo de entrega: <strong>${escapeHtml(formatDate(order.data_entrega))}</strong></span>`}
                 ${order.desdobros?.length ? `<span>Desdobro${order.desdobros.length > 1 ? "s" : ""}: <strong>${escapeHtml(order.desdobros.join(", "))}</strong></span>` : ""}
               </div>
               <div class="table-scroll">

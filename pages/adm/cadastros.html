@@ -110,11 +110,13 @@
           <p id="tenderStatus" class="muted" role="status"></p>
         </div>
         <div id="tenderListPanel" class="panel registration-panel" hidden>
-          <h2>Licitações cadastradas</h2>
-          <div class="tender-status-filters" role="group" aria-label="Filtrar licitações por status">
-            <button id="registeredTendersAll" class="pill-btn active" type="button" aria-pressed="true">Todos</button>
-            <button id="registeredTendersSoon" class="pill-btn" type="button" aria-pressed="false">Expirando em breve</button>
-            <button id="registeredTendersClosed" class="pill-btn" type="button" aria-pressed="false">Encerrados</button>
+          <div class="tender-list-toolbar">
+            <h2>Licitações cadastradas</h2>
+            <div class="tender-status-filters" role="group" aria-label="Filtrar licitações por status">
+              <button id="registeredTendersAll" class="pill-btn active" type="button" aria-pressed="true">Todos</button>
+              <button id="registeredTendersSoon" class="pill-btn" type="button" aria-pressed="false">Expirando em breve</button>
+              <button id="registeredTendersClosed" class="pill-btn" type="button" aria-pressed="false">Encerrados</button>
+            </div>
           </div>
           <p id="registeredTendersStatus" class="muted" role="status"></p>
           <div id="tenderList"></div>

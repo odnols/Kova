@@ -1123,6 +1123,11 @@ body {
     color: #24784c
 }
 
+.deadline-pill.pickup-required-pill {
+    background: #e2f6ec;
+    color: #24784c
+}
+
 :root:not([data-theme="dark"]) #orderDescription .deadline-pill.on-time {
     background: #bbe3c9;
     color: #175d39
@@ -1592,7 +1597,8 @@ input {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
-    gap: 0 16px
+    gap: 0 16px;
+    justify-content: space-between
 }
 
 .tender-status-filters {
@@ -1600,6 +1606,23 @@ input {
     flex-wrap: wrap;
     gap: 8px;
     margin: 16px 0
+}
+
+.home-tender-toolbar .tender-status-filters {
+    justify-content: flex-end;
+    margin-left: auto
+}
+
+.tender-list-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px
+}
+
+.tender-list-toolbar h2 {
+    margin: 0
 }
 
 #tenderListPanel .tender-status-filters {
@@ -3473,6 +3496,11 @@ input {
 }
 
 [data-theme="dark"] .deadline-pill.on-time {
+    background: #204638;
+    color: #a3e6ba
+}
+
+[data-theme="dark"] .deadline-pill.pickup-required-pill {
     background: #204638;
     color: #a3e6ba
 }

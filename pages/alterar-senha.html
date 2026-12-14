@@ -17,7 +17,8 @@
   <main class="container">
     <section class="panel">
       <h1>Crie uma nova senha</h1>
-      <p class="muted">A redefinição foi aprovada. Para continuar, cadastre uma nova senha para sua conta.</p>
+      <p id="recoveryModeMessage" class="muted" style="display: none;">Sua solicitação de redefinição de senha foi aprovada. Para continuar, cadastre uma nova senha para sua conta. Após isso, sua conta retornará ao modo normal.</p>
+      <p id="normalModeMessage" class="muted" style="display: none;">A redefinição foi aprovada. Para continuar, cadastre uma nova senha para sua conta.</p>
       <form id="changePasswordForm">
         <div class="field"><label for="newPassword">Nova senha</label><input id="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required><span class="field-hint">Mínimo de 8 caracteres, com letras, números e símbolos.</span></div>
         <div class="field"><label for="confirmPassword">Confirme a senha</label><input id="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></div>
@@ -29,6 +30,13 @@
   </main>
   <script src="../config/config.js"></script>
   <script src="../js/order-data.js"></script>
+  <script>
+    (() => {
+      const inRecoveryMode = sessionStorage.getItem("kova_recovery_mode") === "true";
+      document.getElementById("recoveryModeMessage").style.display = inRecoveryMode ? "block" : "none";
+      document.getElementById("normalModeMessage").style.display = inRecoveryMode ? "none" : "block";
+    })();
+  </script>
   <script src="../js/change-password.js"></script>
 </body>
 </html>

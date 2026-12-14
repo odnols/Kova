@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function setup(hasToken = true) {
+function setup(hasToken = true, inRecoveryMode = false) {
   const elements = Object.fromEntries(["changePasswordForm", "changePasswordError", "changePasswordStatus", "changePasswordSubmit", "newPassword", "confirmPassword"]
     .map((id) => [id, { value: "", textContent: "", disabled: false }]));
   elements.changePasswordForm.addEventListener = (name, handler) => { elements.changePasswordForm.submit = handler; };
@@ -14,7 +14,13 @@ function setup(hasToken = true) {
   const requests = [];
   const removed = [];
   let url;
-  const values = hasToken ? { kova_token: "session-token", kova_must_change: "true" } : {};
+  const values = hasToken
+    ? { 
+        kova_token: "session-token", 
+        kova_must_change: "true",
+        ...(inRecoveryMode ? { kova_recovery_mode: "true" } : {})
+      }
+    : {};
   const context = {
     location: { replace: (value) => { url = value; } },
     sessionStorage: {
@@ -49,9 +55,21 @@ test("troca obrigatória valida senha e envia a alteração autenticada", async 
   assert.deepEqual(requests[0], {
     target: "/api/account/password", method: "POST", auth: true, body: { password: "SenhaNova1!" }
   });
-  assert.deepEqual(removed, ["kova_must_change"]);
+  assert.deepEqual(removed, ["kova_must_change", "kova_recovery_mode"]);
   assert.equal(getUrl(), "../index.html");
   assert.equal(elements.newPassword.value, "");
+});
+
+test("em modo de recuperação, remove ambas as flags após salvar", async () => {
+  const { elements, requests, removed, getUrl } = setup(true, true);
+  elements.newPassword.value = "SenhaNova1!";
+  elements.confirmPassword.value = "SenhaNova1!";
+  await elements.changePasswordForm.submit({ preventDefault() {} });
+  assert.deepEqual(requests[0], {
+    target: "/api/account/password", method: "POST", auth: true, body: { password: "SenhaNova1!" }
+  });
+  assert.deepEqual(removed.sort(), ["kova_must_change", "kova_recovery_mode"].sort());
+  assert.equal(getUrl(), "../index.html");
 });
 
 test("sem sessão, redireciona para entrar e não registra o formulário", () => {

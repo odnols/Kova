@@ -180,15 +180,32 @@
       name.title = tender.name;
       card.appendChild(name);
       if (tender.number) card.appendChild(makeElement("span", `Número: ${tender.number}`, "muted small"));
-      const expiration = expirationInfo(today, tender.expiresOn, tender.fracassado);
-      card.appendChild(makeElement("span", `${expiration.label}${tender.incompleta ? " · Aguardando limites" : ""}`,
+      
+      const atas = Array.isArray(tender.atas) ? tender.atas : [];
+      const today_date = new Date(`${today}T00:00:00Z`);
+      const expiredAtas = atas.filter(ata => ata.expiresOn && ata.expiresOn <= today).length;
+      const validAtas = atas.filter(ata => ata.expiresOn && ata.expiresOn > today);
+      const latestAtaDate = validAtas.length > 0 
+        ? validAtas.map(a => a.expiresOn).sort().reverse()[0]
+        : tender.expiresOn;
+      
+      const expiration = expirationInfo(today, latestAtaDate, tender.fracassado);
+      const expirationLabel = expiredAtas > 0 
+        ? `${expiration.label} · ${expiredAtas} ${expiredAtas === 1 ? "ata expirada" : "atas expiradas"}`
+        : expiration.label;
+      card.appendChild(makeElement("span", `${expirationLabel}${tender.incompleta ? " · Aguardando limites" : ""}`,
         `deadline-pill${expiration.tone ? ` ${expiration.tone}` : ""}`));
+      
+      if (atas.length > 0) {
+        card.appendChild(makeElement("span", `${atas.length} ${atas.length === 1 ? "ATA" : "ATAs"}`, "muted small"));
+      }
+      
       const actions = makeElement("div", undefined, "home-tender-actions");
       const itemsButton = makeElement("button", "Ver itens", "btn btn-secondary btn-small");
       itemsButton.type = "button";
       itemsButton.addEventListener("click", () => showItems(tender));
       actions.appendChild(itemsButton);
-      if (tender.canCreateOrders && expiration.tone !== "expired") {
+      if (tender.canCreateOrders && expiration.tone !== "expired" && expiredAtas === 0) {
         const link = makeElement("a", "Iniciar pedido", "btn btn-primary btn-small");
         link.href = `pages/pedidos/criar.html?tender=${encodeURIComponent(tender.id)}`;
         actions.appendChild(link);

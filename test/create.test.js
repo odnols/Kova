@@ -96,9 +96,9 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
   for (const match of html.matchAll(/\bid="([^"]+)"/g)) document.getElementById(match[1]);
   const candidates = [
     { id: "i1", description: "Papel A4", fullDescription: "Papel sulfite branco de alta qualidade", itemType: "material", unit: "PACOTE", brand: "Marca A", lot: 1, number: 1, available: 10,
-      supplierName: "Fornecedor A", supplierCode: "a".repeat(16), price: 5 },
+      supplierName: "Fornecedor A", supplierCode: "a".repeat(16), supplierId: "s1", price: 5 },
     { id: "i2", description: "Caneta azul", itemType: "material", unit: "UN", brand: "Marca B", lot: 1, number: 2, available: 10,
-      supplierName: "Fornecedor B", supplierCode: "b".repeat(16), price: 3 }
+      supplierName: "Fornecedor B", supplierCode: "b".repeat(16), supplierId: "s2", price: 3 }
   ];
   const calls = [];
   const pickupMaps = [];
@@ -112,7 +112,11 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
     tenderRequests: 0,
     refreshError: "",
     tenders: [
-      { id: "t1", name: "Pregão", canCreateOrders: true },
+      { id: "t1", name: "Pregão", canCreateOrders: true, 
+        atas: [
+          { supplierId: "s1", expiresOn: "2099-12-31" },
+          { supplierId: "s2", expiresOn: "2000-01-01" }
+        ] },
       { id: "old", name: "Pregão expirado", expiresOn: "2000-01-01", canCreateOrders: true }
     ],
     departments: [{ id: "d1", name: "Saúde" }],
@@ -1323,6 +1327,18 @@ test("exclusão exige confirmação e envia versão do pedido", async () => {
   assert.equal(accepted.window.location.href, "pedidos.html");
 });
 
+test("exclusão de dispensa pede confirmação e usa rota em cascata", async () => {
+  const exemption = { id: "PED-000002", versao: 4, origem: "dispensa", status: "formalizado",
+    data: "2026-12-04", descricao: "Dispensa", comentarios: [], itens: [] };
+  const { elements, calls, window } = await setup(exemption);
+  assert.equal(elements.get("deleteOrder").hidden, false);
+  await elements.get("deleteOrder").listeners.click();
+  assert.equal(calls[0].url, "/api/exemptions/PED-000002");
+  assert.equal(calls[0].options.method, "DELETE");
+  assert.equal(JSON.parse(calls[0].options.body).versao, 4);
+  assert.equal(window.location.href, "pedidos.html");
+});
+
 test("erro de exclusão permanece na edição e permite tentar novamente", async () => {
   const order = { id: "PED-000001", versao: 1, status: "pendente", data: "2026-12-04", data_entrega: "2026-12-15",
     descricao: "Pedido", fornecedor: "Loja", codigo_fornecedor: "a".repeat(16), comentarios: [], itens: [] };
@@ -1335,7 +1351,7 @@ test("erro de exclusão permanece na edição e permite tentar novamente", async
   assert.equal(window.location.href, "");
 });
 
-test("exclusão fica disponível em qualquer status e para AF de dispensa, mas não para dispensas, OS ou pedidos-pai", async () => {
+test("exclusão fica disponível em qualquer status e para AF de dispensa, mas não para OS ou pedidos-pai", async () => {
   const base = { id: "PED-000001", versao: 1, status: "pendente", data: "2026-12-04", data_entrega: "2026-12-15",
     descricao: "Pedido", fornecedor: "Loja", codigo_fornecedor: "a".repeat(16), comentarios: [], itens: [] };
   for (const status of ["pendente", "em aberto", "concluido", "indeferido"]) {
@@ -1348,7 +1364,6 @@ test("exclusão fica disponível em qualquer status e para AF de dispensa, mas n
     itens: [{ codigo: 1, quantidade_entregue: 1 }] });
   assert.equal(deliveredAf.elements.get("deleteOrder").hidden, true);
   for (const changes of [
-    { origem: "dispensa" },
     { identificado: true, tipo_documento: "OS", dispensaId: "PED-000002" },
     { pedidoPai: true }
   ]) {
@@ -1370,4 +1385,30 @@ test("edição de AF e OS de dispensa mostra o departamento vinculado sem permit
     assert.equal(department.value, "d1");
     assert.equal(department.children[0].textContent, "Saúde");
   }
+});
+
+test("itens de fornecedores com ATA vencida ficam desabilitados e não podem ser selecionados", async () => {
+  const { elements, calls } = await setup();
+  elements.get("orderTender").value = "t1";
+  elements.get("orderDepartment").value = "d1";
+  await elements.get("orderDepartment").listeners.change();
+  await new Promise((resolve) => setImmediate(resolve));
+  const rows = elements.get("itemsBody").rows;
+  
+  // Primeira linha (Papel A4) - fornecedor com ATA válida
+  assert.equal(rows[0].querySelector(".item-quantity").disabled, false);
+  
+  // Segunda linha (Caneta azul) - fornecedor com ATA vencida
+  assert.equal(rows[1].querySelector(".item-quantity").disabled, true);
+  assert.equal(rows[1].style.opacity, "0.6");
+  
+  // Tentar enviar com item de ATA vencida deve rejeitar
+  rows[1].querySelector(".item-quantity").value = "1";
+  rows[0].querySelector(".item-quantity").value = "0";
+  elements.get("orderDate").value = "2026-12-04";
+  elements.get("deliveryDeadline").value = "2026-12-15";
+  
+  await elements.get("orderForm").listeners.submit({ preventDefault() {} });
+  assert.match(elements.get("formError").textContent, /ATA vencida/);
+  assert.equal(calls.length, 0);
 });
