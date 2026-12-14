@@ -48,7 +48,7 @@
     </form>
     <form id="registerForm" class="hidden">
       <div class="field"><label for="registerName">Nome ou razão social</label><input id="registerName" name="displayName" maxlength="120" minlength="2" required></div>
-      <div class="field"><label for="registerUsername">Usuário</label><input id="registerUsername" name="username" autocomplete="username" minlength="3" maxlength="50" pattern="[A-Za-z0-9._\\-]{3,50}" required><span class="field-hint">Use letras, números, ponto, traço ou sublinhado.</span></div>
+      <div class="field"><label for="registerUsername">Usuário</label><input id="registerUsername" name="username" autocomplete="username" minlength="3" maxlength="50" pattern="[A-Za-z0-9._\\-]{3,50}" required><span class="field-hint">Seu @ dentro do sistema, use letras, números, ponto, traço ou sublinhado.</span></div>
       <div class="field"><label for="registerEmail">E-mail da conta</label><input id="registerEmail" name="email" type="email" autocomplete="email" maxlength="254" required><span class="field-hint">Use um e-mail exclusivo para recuperar a senha.</span></div>
       <div class="field"><label for="registerRole">Perfil</label><select id="registerRole" name="role" required><option value="solicitador">Solicitador</option><option value="fornecedor">Fornecedor</option></select></div>
       <fieldset class="field department-field hidden" id="registerDepartmentField">
@@ -68,7 +68,7 @@
         <div class="field"><label for="registerSupplierEmail">E-mail</label><input id="registerSupplierEmail" name="supplierEmail" type="email" maxlength="254"></div>
         <p class="field-hint">Após a aprovação, estes dados substituirão o endereço e os contatos do fornecedor. CEP, número e complemento são opcionais.</p>
       </div>
-      <div class="field"><label for="registerPassword">Senha</label><input id="registerPassword" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required><span class="field-hint">Mínimo de 8 caracteres, com letras, números e símbolos.</span></div>
+      <div class="field" id="registerPasswordField"><label for="registerPassword">Senha</label><input id="registerPassword" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required><span class="field-hint">Mínimo de 8 caracteres, com letras, números e símbolos.</span></div>
       <div class="field"><label for="registerConfirmation">Confirme a senha</label><input id="registerConfirmation" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></div>
       <p id="registerError" class="error" role="alert"></p>
       <button class="btn btn-primary btn-wide" type="submit">Solicitar cadastro</button>

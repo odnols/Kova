@@ -1444,7 +1444,9 @@ input {
     margin-bottom: 24px
 }
 
-.login-dialog .field+.field {
+.login-dialog .field+.field,
+.login-dialog #registerSupplierField,
+.login-dialog #registerPasswordField {
     margin-top: 16px
 }
 
@@ -1494,6 +1496,12 @@ input {
 
 .user-group h3 {
     margin: 20px 0 0
+}
+
+.status-pill.bloqueado,
+[data-theme="dark"] .status-pill.bloqueado {
+    background: #000;
+    color: #fff
 }
 
 .status-pill.user-role {
@@ -3855,10 +3863,6 @@ input {
 
     .back-to-top-tab {
         right: 16px
-    }
-
-    .main-nav {
-        gap: 0
     }
 
     .nav-link {

@@ -2,6 +2,7 @@
   "use strict";
   const request = window.OrderData.request;
   const usersList = document.getElementById("usersList");
+  const userRoleFilters = document.getElementById("userRoleFilters");
   const usersError = document.getElementById("usersError");
   const usersStatus = document.getElementById("usersStatus");
   const resetRequestsPanel = document.getElementById("passwordResetRequestsPanel");
@@ -20,7 +21,10 @@
   const departmentEmpty = document.getElementById("editUserDepartmentsEmpty");
   const saveButton = document.getElementById("saveUser");
   const cancelButton = document.getElementById("cancelUserEdit");
+  const blockButton = document.getElementById("blockUser");
+  const deleteButton = document.getElementById("deleteUser");
   let editingUser = null;
+  let selectedRole = "all";
   let editingDepartments = [];
   let selectedDepartmentIds = new Set();
   let originalDepartmentIds = new Set();
@@ -118,6 +122,11 @@
     roleSelect.value = user.role;
     roleSelect.disabled = ["administrador", "fornecedor"].includes(user.role);
     roleSelect.title = roleSelect.disabled ? "Apenas solicitadores e compradores podem ter seu tipo alterado." : "";
+    blockButton.textContent = user.blocked ? "Desbloquear usuário" : "Bloquear usuário";
+    const cannotManage = user.username === sessionStorage.getItem("kova_user") ||
+      (user.role === "administrador" && sessionStorage.getItem("kova_role") !== "administrador");
+    blockButton.disabled = cannotManage;
+    deleteButton.disabled = cannotManage;
 
     editingDepartments = await window.DepartmentData.load();
     updateDepartmentVisibility();
@@ -128,6 +137,7 @@
 
   const loadUsers = async () => {
     usersList.replaceChildren();
+    userRoleFilters.replaceChildren();
     usersError.textContent = "";
     resetRequestsPanel.hidden = true;
     resetRequestsList.replaceChildren();
@@ -157,6 +167,31 @@
         ["fornecedor", "Fornecedores"],
         [null, "Outros"]
       ];
+      const filters = [["all", "Todos"], ...groups.filter(([role]) => role !== null ||
+        approvedUsers.some((user) => !groups.some(([knownRole]) => knownRole !== null && knownRole === user.role)))];
+      if (!filters.some(([role]) => role === selectedRole)) selectedRole = "all";
+      const roleSections = [];
+      const renderFilter = () => {
+        const visibleCount = roleSections.reduce((count, entry) => {
+          entry.section.hidden = selectedRole !== "all" && entry.role !== selectedRole;
+          return count + (entry.section.hidden ? 0 : entry.count);
+        }, 0);
+        Array.from(userRoleFilters.children).forEach((button) => {
+          const active = button.dataset.role === String(selectedRole);
+          button.classList.toggle("active", active);
+          button.setAttribute("aria-pressed", String(active));
+        });
+        usersStatus.textContent = visibleCount ? "" : (approvedUsers.length ? "Nenhum usuário deste tipo cadastrado." : "Nenhum usuário aprovado cadastrado.");
+      };
+      for (const [role, label] of filters) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "pill-btn";
+        button.dataset.role = String(role);
+        button.textContent = label;
+        button.addEventListener("click", () => { selectedRole = role; renderFilter(); });
+        userRoleFilters.appendChild(button);
+      }
       for (const [role, label] of groups) {
         const members = approvedUsers.filter((user) => role === null
           ? !groups.some(([knownRole]) => knownRole !== null && knownRole === user.role)
@@ -166,6 +201,7 @@
         group.className = "user-group";
         const heading = document.createElement("h3");
         heading.textContent = label;
+        heading.hidden = true;
         group.appendChild(heading);
         members.forEach((user) => {
           const row = document.createElement("article");
@@ -184,6 +220,12 @@
           status.className = "status-pill aprovado";
           status.textContent = "Aprovado";
           info.appendChild(status);
+          if (user.blocked) {
+            const blocked = document.createElement("span");
+            blocked.className = "status-pill bloqueado";
+            blocked.textContent = "Bloqueado";
+            info.append(" ", blocked);
+          }
           const email = document.createElement("p");
           email.className = "muted";
           email.textContent = `E-mail da conta: ${user.email || "Não informado"}`;
@@ -201,7 +243,9 @@
           group.appendChild(row);
         });
         usersList.appendChild(group);
+        roleSections.push({ role, section: group, count: members.length });
       }
+      renderFilter();
       resetRequestsStatus.textContent = resetRequests.length ? "" : "Nenhuma solicitação aguardando análise ou conclusão.";
       resetRequests.forEach((ticket) => {
         const row = document.createElement("article");
@@ -273,6 +317,40 @@
   cancelButton.addEventListener("click", () => {
     if (changes.confirmDiscard()) resetEditor();
   });
+  const manageUser = async (action) => {
+    if (!editingUser || !changes.confirmDiscard()) return;
+    const user = editingUser;
+    const blocking = !user.blocked;
+    const verb = action === "delete" ? "Excluir" : (blocking ? "Bloquear" : "Desbloquear");
+    const warning = action === "delete" ? " O histórico será preservado e o nome de usuário não poderá ser reutilizado." : "";
+    if (!window.confirm(`${verb} a conta ${user.username}?${warning}`)) return;
+    blockButton.disabled = true;
+    deleteButton.disabled = true;
+    saveButton.disabled = true;
+    cancelButton.disabled = true;
+    editError.textContent = "";
+    try {
+      await request(`/api/users/${encodeURIComponent(user.username)}${action === "block" ? "/block" : ""}`, {
+        method: action === "block" ? "PATCH" : "DELETE", auth: true,
+        ...(action === "block" ? { body: JSON.stringify({ blocked: blocking }) } : {})
+      });
+      resetEditor();
+      await loadUsers();
+      window.dispatchEvent(new Event("cataloglinksdirty"));
+      if (!usersError.textContent && typeof window.showSystemToast === "function") {
+        window.showSystemToast(`Conta ${user.username} ${action === "delete" ? "excluída" : (blocking ? "bloqueada" : "desbloqueada")}.`, "success");
+      }
+    } catch (failure) {
+      reportError(editError, failure.message);
+    } finally {
+      blockButton.disabled = false;
+      deleteButton.disabled = false;
+      saveButton.disabled = false;
+      cancelButton.disabled = false;
+    }
+  };
+  blockButton.addEventListener("click", () => manageUser("block"));
+  deleteButton.addEventListener("click", () => manageUser("delete"));
   editForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!editingUser) return;

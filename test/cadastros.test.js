@@ -710,6 +710,56 @@ test("usuários são agrupados por perfil e mantêm o botão de edição", async
   }
 });
 
+test("filtros exibem apenas o perfil selecionado e indicam usuários bloqueados", async () => {
+  const { elements } = await setup("", null, {
+    data: { "/api/users": [
+      { username: "ana", displayName: "Ana", role: "solicitador", accountStatus: "approved", blocked: true },
+      { username: "bia", displayName: "Bia", role: "comprador", accountStatus: "approved" }
+    ] }
+  });
+  const filters = elements.get("userRoleFilters").children;
+  assert.deepEqual(filters.map((button) => button.textContent), ["Todos", "Administradores", "Compradores", "Solicitadores", "Fornecedores"]);
+  const groups = elements.get("usersList").children;
+  const info = groups[1].children[1].children[0].children[1];
+  assert.equal(info.children[5].textContent, "Bloqueado");
+  assert.equal(info.children[5].className, "status-pill bloqueado");
+  filters[2].listeners.click();
+  assert.equal(groups[0].hidden, false);
+  assert.equal(groups[1].hidden, true);
+  assert.equal(filters[2]["aria-pressed"], "true");
+  filters[1].listeners.click();
+  assert.equal(groups[0].hidden, true);
+  assert.match(elements.get("usersStatus").textContent, /Nenhum usuário deste tipo/);
+  filters[0].listeners.click();
+  assert.equal(groups[1].hidden, false);
+});
+
+test("edição permite bloquear, desbloquear e excluir com confirmação", async () => {
+  const account = { username: "ana", displayName: "Ana", role: "solicitador", accountStatus: "approved" };
+  let present = true;
+  const { elements, calls } = await setup("", null, {
+    onDelete: (url) => { if (url === "/api/users/ana") present = false; },
+    request: async (url, options) => {
+      if (url === "/api/users") return present ? [account] : [];
+      if (url === "/api/users/ana/block") { account.blocked = JSON.parse(options.body).blocked; return account; }
+      return [];
+    }
+  });
+  const open = async () => elements.get("usersList").children[0].children[1].children[1].listeners.click();
+  await open();
+  await elements.get("blockUser").listeners.click();
+  assert.deepEqual(JSON.parse(calls.find((call) => call.url === "/api/users/ana/block").options.body), { blocked: true });
+  await open();
+  assert.equal(elements.get("blockUser").textContent, "Desbloquear usuário");
+  await elements.get("blockUser").listeners.click();
+  assert.equal(account.blocked, false);
+  await open();
+  await elements.get("deleteUser").listeners.click();
+  assert.ok(calls.some((call) => call.url === "/api/users/ana" && call.options.method === "DELETE"));
+  assert.equal(elements.get("userEditPanel").hidden, true);
+  assert.equal(elements.get("usersList").children.length, 0);
+});
+
 test("edição corrige somente o nome de exibição e valida nomes inválidos", async () => {
   const account = { username: "ana", displayName: "Nome antigo", role: "comprador", accountStatus: "approved", email: "ana@example.test" };
   const notifications = [];

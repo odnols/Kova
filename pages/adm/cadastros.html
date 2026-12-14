@@ -347,6 +347,8 @@
                 <p id="editUserDepartmentsEmpty" class="field-hint" hidden>Nenhum departamento cadastrado.</p>
               </fieldset>
               <div class="dialog-actions">
+                <button id="deleteUser" class="btn btn-secondary btn-small" type="button">Excluir usuário</button>
+                <button id="blockUser" class="btn btn-secondary btn-small" type="button">Bloquear usuário</button>
                 <button id="cancelUserEdit" class="btn btn-secondary btn-small" type="button">Descartar alterações</button>
                 <button id="saveUser" class="btn btn-primary btn-small" type="submit">Salvar</button>
               </div>
@@ -367,7 +369,10 @@
           <div id="registrationsList" aria-live="polite"></div>
         </section>
         <section class="panel registration-panel">
-          <h2>Usuários aprovados</h2>
+          <div class="tender-list-toolbar">
+            <h2>Usuários aprovados</h2>
+            <div id="userRoleFilters" class="tender-status-filters" role="group" aria-label="Filtrar usuários por tipo"></div>
+          </div>
           <p class="muted">Contas aprovadas e cadastradas no sistema. Confirme a identidade antes de alterar e-mails ou
             perfis.</p>
           <p id="usersError" class="error" role="alert"></p>
