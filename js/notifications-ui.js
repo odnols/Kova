@@ -24,6 +24,10 @@
   let renderRequested = false;
   let readRevision = 0;
   const pending = new Map();
+  const notificationOrderLabel = (label) => {
+    const match = /^(\d{4})-(AF|OS)-(\d+)$/i.exec(label);
+    return match ? `${match[1].slice(2)} ${match[2].toUpperCase()} ${match[3].replace(/^0+(?=\d)/, "")}` : label;
+  };
   const setCount = (count) => {
     unread = count;
     badge.textContent = String(count);
@@ -73,7 +77,7 @@
       if (entry.kind === "user" && entry.type === "passwordReset") target.hash = "passwordResetRequestsPanel";
       link.href = target.href;
       const title = document.createElement("strong");
-      title.textContent = entry.kind !== "user" ? entry.orderLabel
+      title.textContent = entry.kind !== "user" ? notificationOrderLabel(entry.orderLabel)
         : entry.type === "passwordReset" ? "Solicitação de redefinição de senha" : "Nova solicitação de cadastro";
       const date = document.createElement("time");
       date.dateTime = entry.date;

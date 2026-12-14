@@ -1492,6 +1492,20 @@ input {
     color: #46546a
 }
 
+.user-group h3 {
+    margin: 20px 0 0
+}
+
+.status-pill.user-role {
+    background: #edf1f6;
+    color: #46546a
+}
+
+[data-theme="dark"] .status-pill.user-role {
+    background: #354765;
+    color: #d3dded
+}
+
 .status-pill.supplier-warning {
     background: #fce7e6;
     color: #a11b13
@@ -1829,6 +1843,18 @@ input {
     align-items: center;
     gap: 5px;
     min-width: 180px
+}
+
+.exemption-items-table .formalization-item-select {
+    flex: none;
+    width: auto
+}
+
+.formalization-move-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px
 }
 
 .exemption-items-table td>.tender-item-value {
@@ -2193,16 +2219,19 @@ input {
     cursor: pointer
 }
 
-.pickup-toggle input {
+.field .pickup-toggle input {
     position: absolute;
-    inset: 0;
-    z-index: 1;
-    width: 100%;
-    height: 100%;
+    width: 1px;
+    height: 1px;
     margin: 0;
     padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
     opacity: 0;
-    cursor: pointer
+}
+
+.pickup-toggle input:checked+.exemption-status-slider {
+    background: #3475de
 }
 
 .pickup-location-fields {
@@ -2563,8 +2592,8 @@ input {
     min-width: 0
 }
 
-#orderForm.editing-order .order-fields>.form-grid input:read-only,
-#orderForm.editing-order .order-fields>.form-grid input:disabled,
+#orderForm.editing-order .order-fields>.form-grid input:read-only:not(#pickupRequired),
+#orderForm.editing-order .order-fields>.form-grid input:disabled:not(#pickupRequired),
 #orderForm.editing-order .order-fields>.form-grid select:disabled,
 #orderForm.editing-order .order-fields>.form-grid textarea:read-only,
 #orderForm.editing-order .order-fields>.form-grid textarea:disabled {
@@ -2858,6 +2887,10 @@ input {
     position: fixed;
     top: 82px;
     left: 50%;
+    right: auto;
+    bottom: auto;
+    margin: 0;
+    border: 0;
     z-index: 31;
     transform: translate(-50%, -8px);
     background: #172235;
@@ -3554,8 +3587,8 @@ input {
     background: #5874c1
 }
 
-[data-theme="dark"] #orderForm.editing-order .order-fields>.form-grid input:read-only,
-[data-theme="dark"] #orderForm.editing-order .order-fields>.form-grid input:disabled,
+[data-theme="dark"] #orderForm.editing-order .order-fields>.form-grid input:read-only:not(#pickupRequired),
+[data-theme="dark"] #orderForm.editing-order .order-fields>.form-grid input:disabled:not(#pickupRequired),
 [data-theme="dark"] #orderForm.editing-order .order-fields>.form-grid select:disabled,
 [data-theme="dark"] #orderForm.editing-order .order-fields>.form-grid textarea:read-only,
 [data-theme="dark"] #orderForm.editing-order .order-fields>.form-grid textarea:disabled {

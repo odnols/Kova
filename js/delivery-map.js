@@ -32,7 +32,7 @@
       }
     }
   };
-  const render = (container, location, title = "Local de entrega") => {
+  const render = (container, location, title = "Local de entrega", { eager = false } = {}) => {
     clear(container);
     container.replaceChildren();
     const heading = document.createElement("strong");
@@ -50,7 +50,8 @@
     addressLine.textContent = location.description;
     container.append(addressLine, status);
     const address = location.description.match(/^CEP:\s*([\d-]+),\s*Nº\s*(\d+)(?:\s*-\s*(.*))?$/i);
-    const query = address ? [address[3], address[2], address[1], "Brasil"].filter(Boolean).join(", ") : location.description;
+    const street = address?.[3]?.replace(/,\s*Complemento:\s*.*$/i, "");
+    const query = address ? [street, address[2], address[1], "Brasil"].filter(Boolean).join(", ") : location.description;
     const canvas = document.createElement("div");
     canvas.className = "delivery-map-canvas";
     canvas.hidden = true;
@@ -76,7 +77,7 @@
         if (maps.get(container) === state) status.textContent = error.message;
       }
     };
-    if ("IntersectionObserver" in window) {
+    if (!eager && "IntersectionObserver" in window) {
       state.observer = new IntersectionObserver((entries) => {
         if (entries.some((entry) => entry.isIntersecting)) void load();
       }, { rootMargin: "150px" });

@@ -11,6 +11,10 @@
   const listPanel = document.getElementById("departmentListPanel");
   const error = document.getElementById("departmentError");
   const status = document.getElementById("departmentStatus");
+  const notify = (message, type) => {
+    if (typeof window.showSystemToast === "function") window.showSystemToast(message, type);
+    else (type === "error" ? error : status).textContent = message;
+  };
   const changes = window.FormChanges(form);
   let editingId = "";
   let loadSequence = 0;
@@ -134,6 +138,7 @@
             remove.disabled = false;
             await load();
             error.textContent = error.textContent ? `${failure.message} ${error.textContent}` : failure.message;
+            if (typeof window.showSystemToast === "function") window.showSystemToast(error.textContent, "error");
           }
         });
         actions.append(edit, remove);
@@ -143,6 +148,7 @@
     } catch (failure) {
       status.textContent = "";
       error.textContent = failure.message;
+      if (typeof window.showSystemToast === "function") window.showSystemToast(failure.message, "error");
     }
   };
   cancel.addEventListener("click", () => {
@@ -165,8 +171,10 @@
       reset();
       await load();
       window.dispatchEvent(new Event("departmentschange"));
+      if (!error.textContent) notify("Departamento salvo.", "success");
     } catch (failure) {
       error.textContent = failure.message;
+      if (typeof window.showSystemToast === "function") window.showSystemToast(failure.message, "error");
     } finally {
       save.disabled = false;
       cancel.disabled = false;

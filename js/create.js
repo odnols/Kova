@@ -471,6 +471,7 @@
     $("afNumberLabel").textContent = ["AF", "OS"].includes(type) ? `Número da ${type}` : "Número da AF/OS (opcional)";
   };
   const canConfigurePickup = (order) => Boolean(order?.identificado && !order.pedidoPai && ["AF", "OS"].includes(order.tipo_documento));
+  const canEditOrderDepartment = (order) => Boolean(order?.identificado && !order.pedidoPai && ["AF", "OS"].includes(order.tipo_documento));
   const clearPickupPreview = () => {
     window.DeliveryMap?.clear($("pickupLocationPreview"));
     $("pickupLocationPreview").replaceChildren();
@@ -481,12 +482,13 @@
     preview.classList.remove("hidden");
     if (!window.DeliveryMap?.render) {
       $("pickupCepStatus").textContent = "Não foi possível carregar a prévia do mapa.";
-      return;
+      return false;
     }
     window.DeliveryMap.render(preview, {
       name: location.name,
       description: window.OrderData.pickupLocationDescription(location)
-    }, "Local de coleta");
+    }, "Local de coleta", { eager: true });
+    return true;
   };
   const updatePickupFields = () => {
     const enabled = canConfigurePickup(editingOrder) && $("pickupRequired").checked;
@@ -526,8 +528,7 @@
         address: $("pickupAddress").value.trim(),
         complement: $("pickupComplement").value.trim()
       };
-      renderPickupPreview(location);
-      $("pickupCepStatus").textContent = "Confira o endereço e a prévia do mapa.";
+      if (renderPickupPreview(location)) $("pickupCepStatus").textContent = "Confira o endereço e a prévia do mapa.";
     } catch (error) {
       $("pickupCepStatus").textContent = error.message || "Não foi possível consultar o CEP.";
     } finally {
@@ -714,7 +715,7 @@
       $("orderDepartment").value = order.departmentId;
       $("deliveryLocation").value = order.deliveryLocationId || "";
       $("orderTender").disabled = true;
-      $("orderDepartment").disabled = true;
+      $("orderDepartment").disabled = !canEditOrderDepartment(order);
       $("deliveryLocation").disabled = true;
     }
     await refreshAvailability();
@@ -774,9 +775,16 @@
         if (linkedOrder) await initializeCatalog(user, order);
         else {
           $("tenderField").hidden = true;
-          $("orderDepartment").replaceChildren(new Option(order.departmentName || "Departamento não informado", order.departmentId || ""));
           $("orderDepartment").value = order.departmentId || "";
-          $("orderDepartment").disabled = true;
+          if (canEditOrderDepartment(order)) {
+            knownDepartments = await window.DepartmentData.load();
+            setCatalogOptions($("orderDepartment"), "Selecione um departamento", knownDepartments);
+            $("orderDepartment").required = true;
+            $("orderDepartment").disabled = false;
+          } else {
+            $("orderDepartment").replaceChildren(new Option(order.departmentName || "Departamento não informado", order.departmentId || ""));
+            $("orderDepartment").disabled = true;
+          }
           if (order.dispensaId) {
             deliveryLocations = await request("/api/delivery-locations", { auth: true });
             setCatalogOptions($("deliveryLocation"), "Selecione um local",
@@ -919,7 +927,7 @@
         if (locationId) $("deliveryLocationStatus").textContent = "O endereço padrão deste departamento não está disponível. Selecione outro local.";
       }
     }
-    if (!exemption && updateTenderOptionsForDepartment()) refreshAvailability();
+    if (!editingOrder && !exemption && updateTenderOptionsForDepartment()) refreshAvailability();
   });
   $("deliveryLocation").addEventListener("change", () => {
     automaticLocation = "";
@@ -1187,6 +1195,9 @@
       }
       const existing = orders.find((candidate) => candidate.id === editingId);
       if (editingId && !existing) throw new Error(`O pedido ${editingId} não foi encontrado.`);
+      if (canEditOrderDepartment(existing) && !knownDepartments.some((department) => department.id === $("orderDepartment").value)) {
+        throw new Error("Selecione um departamento disponível.");
+      }
       const configurePickup = canConfigurePickup(existing);
       const pickupRequired = configurePickup ? $("pickupRequired").checked : Boolean(existing?.pickupRequired);
       let pickupLocation = pickupRequired ? existing?.pickupLocation || null : null;
@@ -1283,7 +1294,8 @@
         pickupLocation,
         desdobros,
         deliveryLocationId: $("deliveryLocation").value || existing?.deliveryLocationId || "",
-        ...(linkedOrder ? { tenderId: $("orderTender").value, departmentId: $("orderDepartment").value } : {}),
+        ...(linkedOrder ? { tenderId: $("orderTender").value, departmentId: $("orderDepartment").value }
+          : canEditOrderDepartment(existing) ? { departmentId: $("orderDepartment").value } : {}),
         novos_comentarios: newComments.map((comment) => comment.texto),
         itens: items
       };

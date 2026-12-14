@@ -46,7 +46,7 @@ Ao deslocar horizontalmente uma lista de itens, as listas dos demais fornecedore
 
 Na consulta de pedidos, a pílula da AF/OS identificada abre seus detalhes, que exigem login. Nos detalhes e na edição, o título dos itens identifica a AF ou OS; pedidos sem tipo definido usam **Itens do pedido**. Pedidos em aberto que necessitam coleta exibem o aviso verde **Necessita coleta, verificar detalhes** no lugar do prazo de entrega; a pílula azul continua identificando a AF ou OS. Cada AF exibe somente seu valor em aberto; na exibição agrupada por fornecedor, os valores dos itens da AF também são limitados ao valor em aberto. Os indicadores gerais e as OS mantêm os demais valores. Cada item exibe seu lote e número quando disponíveis. Passe o mouse ou foque **(i)** para ver a descrição completa dos itens vinculados ao catálogo. Em pedidos antigos sem vínculo ou descrição completa cadastrada, é mostrado o texto salvo no pedido. Publique a API atualizada antes do site.
 
-Compradores e administradores podem excluir uma dispensa na tela de edição; essa ação também exclui todas as AF/OS geradas e os documentos originais. A exclusão é recusada se a dispensa ou algum pedido vinculado tiver entregas, notas fiscais ou histórico de cancelamento.
+Compradores e administradores podem excluir uma dispensa aprovada nos detalhes do pedido; essa ação também exclui todas as AF/OS geradas e os documentos originais. A exclusão é recusada se a dispensa ou algum pedido vinculado tiver entregas, notas fiscais ou histórico de cancelamento.
 
 Em **Pedidos**, o campo de pesquisa reúne número, descrição, AF/OS, nome do fornecedor, código e CPF/CNPJ; o filtro de status continua aplicado aos resultados e inclui **Cancelado**. Códigos curtos de compartilhamento diferenciam maiúsculas de minúsculas. Sem login, abra um link público para consultar o fornecedor e use o campo para pesquisar nos pedidos públicos carregados.
 
@@ -113,6 +113,8 @@ Na criação de pedidos, informe pelo menos um desdobro inteiro positivo; use **
 Em **Tabela**, solicitadores e compradores podem consultar pedidos pendentes ou em aberto de um pregão, agrupados por fornecedor e item, com as quantidades solicitadas e seus desdobros por departamento. A tabela respeita o acesso de cada usuário; quantidades e totais por departamento consideram as quantidades originalmente solicitadas, inclusive eventuais cancelamentos. Se os preços unitários diferirem, todos são exibidos. No rodapé de cada fornecedor, o comprador pode informar AF/OS e liberar cada pedido pendente individualmente, junto ao total do departamento; o prazo de entrega é atualizado para sete dias úteis a partir da liberação, seguindo o calendário nacional usado na criação. Publique a API atualizada antes do site para salvar o prazo junto com a liberação.
 
 Os nomes dos departamentos refletem o cadastro atual; se um departamento não estiver disponível no cadastro, é mostrado o nome histórico do pedido.
+
+Na edição de uma AF/OS identificada, o comprador pode alterar o departamento do documento. Para pregões, o departamento de destino deve ter acesso à licitação e saldo para os itens. A alteração não modifica o departamento da dispensa ou dos demais documentos vinculados. Publique a API e o site atualizados em conjunto.
 
 Na tabela, pedidos em aberto exibem o prazo de entrega sob a AF/OS. Quando há atraso, o prazo e a coluna do departamento no respectivo fornecedor são destacados em vermelho; o destaque acompanha os filtros selecionados.
 

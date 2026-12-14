@@ -53,6 +53,7 @@
         <button id="openImport" type="button" class="btn btn-secondary hidden admin-import-action">Importações</button>
       </nav>
       <p id="catalogError" class="error" role="alert"></p>
+      <p id="catalogStatus" class="muted" role="status"></p>
       <div id="catalogSearchResults" aria-live="polite" hidden></div>
       <section id="tab-tenders">
         <div class="panel">
@@ -334,6 +335,7 @@
             <p id="userEditError" class="error" role="alert"></p>
             <form id="userEditForm">
               <div class="form-grid">
+                <div class="field"><label for="editUserDisplayName">Nome ou razão social</label><input id="editUserDisplayName" type="text" minlength="2" maxlength="120" required></div>
                 <div class="field"><label for="editUserEmail">E-mail da conta</label><input id="editUserEmail" type="email" maxlength="254" required></div>
                 <div class="field"><label for="editUserRole">Tipo de cadastro</label><select id="editUserRole"></select></div>
               </div>

@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const { loadOrders, request, setStatus, displayOrderLabel, orderIdentifier, matchesOrderIdentifier, shortItemDescription, formatDate, bindDescriptionTooltip } = window.OrderData;
+  const { loadOrders, request, setStatus, displayOrderLabel, orderIdentifier, completionDate, matchesOrderIdentifier, shortItemDescription, formatDate, bindDescriptionTooltip } = window.OrderData;
   const requestedId = new URLSearchParams(location.search).get("id");
   const role = sessionStorage.getItem("kova_role");
   let order;
@@ -12,6 +12,7 @@
   let formalizationDraft = { itens: [], documentos: [] };
   let formalizationBusy = false;
   let movingItemCodigo = null;
+  const selectedFormalizationItems = new Set();
   let following = false;
   let followSequence = 0;
   let deliveryMapKey = "";
@@ -178,6 +179,9 @@
     const editable = ["comprador", "administrador"].includes(role) && order.identificado && !order.pedidoPai;
     $("editOrderLink").classList.toggle("hidden", !editable);
     if (editable) $("editOrderLink").href = `criar.html?id=${encodeURIComponent(order.id)}`;
+    const deletableExemption = ["comprador", "administrador"].includes(role) &&
+      order.origem === "dispensa" && order.status === "aprovado";
+    $("deleteApprovedExemption").classList.toggle("hidden", !deletableExemption);
     const canEditExemptionTitle = ["comprador", "administrador"].includes(role) &&
       (order.origem === "dispensa" || Boolean(order.dispensaId));
     $("exemptionTitleForm").classList.toggle("hidden", !canEditExemptionTitle);
@@ -200,9 +204,12 @@
     const deadline = formatDate(order.data_entrega);
     const hasDeadline = order.data_entrega && deadline !== "Data inválida";
     const isOverdue = order.status === "em aberto" && hasDeadline && order.data_entrega < localDate();
-    const isOnTime = hasDeadline && order.data_entrega >= localDate();
+    const isOnTime = order.status === "em aberto" && hasDeadline && order.data_entrega >= localDate();
+    const completed = order.status === "concluido";
+    const completedAt = completed ? completionDate(order) : "";
     
-    const descriptionParts = [order.titulo || order.descricao, order.origem === "dispensa" ? "Dispensa de licitação" : order.fornecedor, deadline];
+    const descriptionParts = [order.titulo || order.descricao, order.origem === "dispensa" ? "Dispensa de licitação" : order.fornecedor,
+      completed ? `Finalizado em: ${completedAt ? formatDate(completedAt) : "Não informado"}` : deadline];
     $("orderDescription").replaceChildren();
     descriptionParts.forEach((value, index) => {
       if (index) {
@@ -212,7 +219,8 @@
       }
       const part = document.createElement("span");
       part.textContent = value || "";
-      if (index === 2) part.className = `deadline-pill${isOverdue ? " overdue" : isOnTime ? " on-time" : ""}`;
+      if (index === 2) part.className = completed ? "status-pill concluido completion-date-pill"
+        : `deadline-pill${isOverdue ? " overdue" : isOnTime ? " on-time" : ""}`;
       $("orderDescription").appendChild(part);
     });
     $("orderCancellationDate").textContent = `Data de cancelamento: ${order.cancelledAt ? formatDate(order.cancelledAt) : "Não informada"}`;
@@ -425,9 +433,10 @@
       group.className = "formalization-document-group";
       const link = document.createElement("a");
       const identifier = first.formalizacaoIdentificador || first.formalizacaoId;
+      const documentIdentifier = /^(\d{4})-(AF|OS)-(\d+)$/.exec(identifier);
       link.className = "table-document-link";
       link.href = `pedido.html?id=${encodeURIComponent(identifier)}`;
-      link.textContent = `${first.supplierName || "Fornecedor"} — ${identifier}`;
+      link.textContent = `🔗 ${documentIdentifier ? `${documentIdentifier[2]} ${documentIdentifier[3]}` : identifier} - ${first.supplierName || "Fornecedor"}`;
       const list = document.createElement("ul");
       items.forEach((item) => {
         const row = document.createElement("li");
@@ -489,6 +498,21 @@
       info.setAttribute("aria-describedby", "deliveryItemDescription");
       info.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>';
       description.append(name, info);
+      const entry = draftItem(item);
+      if (editable && entry) {
+        const select = document.createElement("input");
+        select.type = "checkbox";
+        select.className = "formalization-item-select";
+        select.checked = selectedFormalizationItems.has(item.codigo);
+        select.disabled = entry.fracassado;
+        select.setAttribute("aria-label", `Selecionar ${item.descricao} para mover`);
+        select.addEventListener("change", () => {
+          if (select.checked) selectedFormalizationItems.add(item.codigo);
+          else selectedFormalizationItems.delete(item.codigo);
+          renderFormalizationSuppliers();
+        });
+        description.appendChild(select);
+      }
       addCell("").appendChild(description);
       addCell(item.unidade || "—", true);
       addCell(String(item.quantidade), true);
@@ -496,7 +520,6 @@
       const priceCell = addCell("");
       const totalValue = setValue(addCell(""), "—");
       const statusCell = addCell("");
-      const entry = draftItem(item);
       if (item.formalizacaoId) {
         setValue(priceCell, window.OrderData.money(item.finalPrice));
         totalValue.textContent = window.OrderData.money(item.finalPrice * item.quantidade);
@@ -558,6 +581,7 @@
       toggle.addEventListener("change", () => {
         entry.fracassado = toggle.checked;
         if (entry.fracassado) entry.supplierId = "";
+        if (entry.fracassado) selectedFormalizationItems.delete(item.codigo);
         if (entry.fracassado && movingItemCodigo === item.codigo) movingItemCodigo = null;
         renderExemptionItems();
         renderFormalizationSuppliers();
@@ -629,13 +653,19 @@
         list.appendChild(listItem);
       });
       dropTarget.appendChild(list);
-      const assignItem = (codigo) => {
-        const entry = formalizationDraft.itens.find((candidate) => String(candidate.codigo) === String(codigo));
-        if (!entry || entry.fracassado || !supplier) return;
-        entry.supplierId = supplierId;
+      const assignItems = (entries) => {
+        if (!supplier || !entries.length) return;
+        entries.forEach((entry) => {
+          entry.supplierId = supplierId;
+          selectedFormalizationItems.delete(entry.codigo);
+        });
         movingItemCodigo = null;
         renderExemptionItems();
         renderFormalizationSuppliers();
+      };
+      const assignItem = (codigo) => {
+        const entry = formalizationDraft.itens.find((candidate) => String(candidate.codigo) === String(codigo));
+        if (entry && !entry.fracassado) assignItems([entry]);
       };
       group.addEventListener("dragover", (event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; });
       group.addEventListener("drop", (event) => {
@@ -699,6 +729,24 @@
         renderFormalizationSuppliers();
       });
       group.appendChild(remove);
+      const actions = document.createElement("div");
+      actions.className = "formalization-move-actions";
+      const moveSelected = document.createElement("button");
+      moveSelected.type = "button";
+      moveSelected.className = "btn btn-secondary btn-small";
+      moveSelected.textContent = "Mover selecionados";
+      moveSelected.disabled = !supplier || !formalizationDraft.itens.some((entry) =>
+        !entry.fracassado && selectedFormalizationItems.has(entry.codigo));
+      moveSelected.addEventListener("click", () => assignItems(formalizationDraft.itens.filter((entry) =>
+        !entry.fracassado && selectedFormalizationItems.has(entry.codigo))));
+      const moveAll = document.createElement("button");
+      moveAll.type = "button";
+      moveAll.className = "btn btn-secondary btn-small";
+      moveAll.textContent = "Mover todos os itens";
+      moveAll.disabled = !supplier || !formalizationDraft.itens.some((entry) => !entry.fracassado);
+      moveAll.addEventListener("click", () => assignItems(formalizationDraft.itens.filter((entry) => !entry.fracassado)));
+      actions.append(moveSelected, moveAll);
+      group.appendChild(actions);
       container.appendChild(group);
     }
   };
@@ -999,6 +1047,23 @@
       }
     });
   };
+  $("deleteApprovedExemption").addEventListener("click", async () => {
+    if (!order || order.origem !== "dispensa" || order.status !== "aprovado" ||
+        !["comprador", "administrador"].includes(role) || $("deleteApprovedExemption").disabled) return;
+    if (!window.confirm(`Excluir ${displayOrderLabel(order)} permanentemente? As AF/OS geradas e os documentos da dispensa também serão excluídos. A exclusão não é permitida se houver entregas, notas fiscais ou histórico de cancelamento.`)) return;
+    $("detailsError").textContent = "";
+    $("deleteApprovedExemption").disabled = true;
+    try {
+      await request(`/api/exemptions/${encodeURIComponent(order.id)}`, {
+        method: "DELETE", auth: true, body: JSON.stringify({ versao: order.versao })
+      });
+      window.alert("Dispensa e AF/OS vinculadas excluídas com sucesso.");
+      location.href = "pedidos.html";
+    } catch (error) {
+      showError(error);
+      $("deleteApprovedExemption").disabled = false;
+    }
+  });
   $("exemptionTitleForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     $("detailsError").textContent = "";

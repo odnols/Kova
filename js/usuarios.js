@@ -12,6 +12,7 @@
   const editForm = document.getElementById("userEditForm");
   const editTitle = document.getElementById("userEditTitle");
   const editError = document.getElementById("userEditError");
+  const displayNameInput = document.getElementById("editUserDisplayName");
   const emailInput = document.getElementById("editUserEmail");
   const roleSelect = document.getElementById("editUserRole");
   const departmentField = document.getElementById("editUserDepartments");
@@ -25,6 +26,11 @@
   let originalDepartmentIds = new Set();
   const changes = window.FormChanges(editForm,
     () => [...selectedDepartmentIds].sort());
+
+  const reportError = (element, message) => {
+    element.textContent = message;
+    if (typeof window.showSystemToast === "function") window.showSystemToast(message, "error");
+  };
 
   const roleName = (role) => ({
     solicitador: "Solicitador",
@@ -92,6 +98,8 @@
     editError.textContent = "";
     saveButton.textContent = "Salvar";
     editTitle.textContent = `Editar usuário: ${user.displayName} (${user.username})`;
+    displayNameInput.value = user.displayName;
+    displayNameInput.disabled = user.role === "administrador" && sessionStorage.getItem("kova_role") !== "administrador";
     emailInput.value = user.email || "";
     emailInput.disabled = user.role === "administrador" && sessionStorage.getItem("kova_role") !== "administrador";
     roleSelect.replaceChildren();
@@ -115,7 +123,7 @@
     updateDepartmentVisibility();
     changes.mark();
     editPanel.hidden = false;
-    emailInput.focus();
+    (displayNameInput.disabled ? emailInput : displayNameInput).focus();
   };
 
   const loadUsers = async () => {
@@ -139,37 +147,61 @@
       ]);
       if (!Array.isArray(users)) throw new Error("A API retornou uma lista de usuários inválida.");
       if (!Array.isArray(resetRequests)) throw new Error("A API retornou solicitações de senha inválidas.");
+      resetRequestsPanel.hidden = resetRequests.length === 0;
       const approvedUsers = users.filter((user) => user.accountStatus === "approved");
       usersStatus.textContent = approvedUsers.length ? "" : "Nenhum usuário aprovado cadastrado.";
-      approvedUsers.forEach((user) => {
-        const row = document.createElement("article");
-        row.className = "registration-row";
-        const details = document.createElement("div");
-        const name = document.createElement("strong");
-        name.textContent = `${user.displayName} (${user.username})`;
-        const info = document.createElement("p");
-        info.className = "muted";
-        info.textContent = `Perfil: ${roleName(user.role)} · Situação: `;
-        const status = document.createElement("span");
-        status.className = "status-pill aprovado";
-        status.textContent = "Aprovado";
-        info.appendChild(status);
-        const email = document.createElement("p");
-        email.className = "muted";
-        email.textContent = `E-mail da conta: ${user.email || "Não informado"}`;
-        details.append(name, info, email);
+      const groups = [
+        ["administrador", "Administradores"],
+        ["comprador", "Compradores"],
+        ["solicitador", "Solicitadores"],
+        ["fornecedor", "Fornecedores"],
+        [null, "Outros"]
+      ];
+      for (const [role, label] of groups) {
+        const members = approvedUsers.filter((user) => role === null
+          ? !groups.some(([knownRole]) => knownRole !== null && knownRole === user.role)
+          : user.role === role);
+        if (!members.length) continue;
+        const group = document.createElement("section");
+        group.className = "user-group";
+        const heading = document.createElement("h3");
+        heading.textContent = label;
+        group.appendChild(heading);
+        members.forEach((user) => {
+          const row = document.createElement("article");
+          row.className = "registration-row";
+          const details = document.createElement("div");
+          const name = document.createElement("strong");
+          name.textContent = `${user.displayName} (${user.username})`;
+          const info = document.createElement("p");
+          info.className = "muted";
+          info.append("Perfil: ");
+          const rolePill = document.createElement("span");
+          rolePill.className = "status-pill user-role";
+          rolePill.textContent = roleName(user.role);
+          info.append(rolePill, " · Situação: ");
+          const status = document.createElement("span");
+          status.className = "status-pill aprovado";
+          status.textContent = "Aprovado";
+          info.appendChild(status);
+          const email = document.createElement("p");
+          email.className = "muted";
+          email.textContent = `E-mail da conta: ${user.email || "Não informado"}`;
+          details.append(name, info, email);
 
-        const edit = document.createElement("button");
-        edit.type = "button";
-        edit.className = "btn btn-secondary btn-small";
-        edit.textContent = "Editar";
-        edit.addEventListener("click", () => editUser(user).catch((failure) => {
+          const edit = document.createElement("button");
+          edit.type = "button";
+          edit.className = "btn btn-secondary btn-small";
+          edit.textContent = "Editar";
+          edit.addEventListener("click", () => editUser(user).catch((failure) => {
             resetEditor();
-            usersError.textContent = failure.message;
+            reportError(usersError, failure.message);
           }));
-        row.append(details, edit);
-        usersList.appendChild(row);
-      });
+          row.append(details, edit);
+          group.appendChild(row);
+        });
+        usersList.appendChild(group);
+      }
       resetRequestsStatus.textContent = resetRequests.length ? "" : "Nenhuma solicitação aguardando análise ou conclusão.";
       resetRequests.forEach((ticket) => {
         const row = document.createElement("article");
@@ -219,7 +251,7 @@
                 });
                 await loadUsers();
               } catch (failure) {
-                resetRequestsError.textContent = failure.message;
+                reportError(resetRequestsError, failure.message);
                 actions.querySelectorAll("button").forEach((button) => { button.disabled = false; });
               }
             });
@@ -234,6 +266,7 @@
       usersError.textContent = failure.message;
       resetRequestsStatus.textContent = "";
       resetRequestsError.textContent = failure.message;
+      if (typeof window.showSystemToast === "function") window.showSystemToast(failure.message, "error");
     }
   };
 
@@ -244,12 +277,18 @@
     event.preventDefault();
     if (!editingUser) return;
     editError.textContent = "";
+    const displayName = displayNameInput.value.trim();
+    const nameChanged = !displayNameInput.disabled && displayName !== editingUser.displayName;
     const emailChanged = !emailInput.disabled && emailInput.value !== (editingUser.email || "");
     const roleChanged = !roleSelect.disabled && roleSelect.value !== editingUser.role;
     const departmentsChanged = JSON.stringify([...selectedDepartmentIds].sort()) !==
       JSON.stringify([...originalDepartmentIds].sort());
-    if (!emailChanged && !roleChanged && !departmentsChanged) {
-      editError.textContent = "Nenhuma alteração foi feita.";
+    if (!nameChanged && !emailChanged && !roleChanged && !departmentsChanged) {
+      reportError(editError, "Nenhuma alteração foi feita.");
+      return;
+    }
+    if (nameChanged && (displayName.length < 2 || displayName.length > 120)) {
+      reportError(editError, "Informe o nome ou razão social com 2 a 120 caracteres.");
       return;
     }
 
@@ -257,12 +296,13 @@
     if (roleSelect.value === "solicitador" && (roleChanged || departmentsChanged)) {
       selectedDepartments = Array.from(selectedDepartmentIds);
       if (!selectedDepartments || !selectedDepartments.length) {
-        editError.textContent = "Selecione pelo menos um departamento para o perfil de solicitador.";
+        reportError(editError, "Selecione pelo menos um departamento para o perfil de solicitador.");
         return;
       }
     }
 
     const changes = [
+      ...(nameChanged ? ["o nome"] : []),
       ...(emailChanged ? ["o e-mail"] : []),
       ...(roleChanged ? ["o perfil"] : []),
       ...(departmentsChanged && roleSelect.value === "solicitador" ? ["os departamentos"] : [])
@@ -273,6 +313,7 @@
     cancelButton.disabled = true;
     try {
       const body = {};
+      if (nameChanged) body.displayName = displayName;
       if (emailChanged) body.email = emailInput.value;
       if (roleChanged) {
         body.role = roleSelect.value;
@@ -285,9 +326,13 @@
       resetEditor();
       await loadUsers();
       window.dispatchEvent(new Event("cataloglinksdirty"));
-      if (!usersError.textContent) usersStatus.textContent = `Alterações de ${username} salvas.`;
+      if (!usersError.textContent) {
+        const message = `Alterações de ${username} salvas.`;
+        if (typeof window.showSystemToast === "function") window.showSystemToast(message, "success");
+        else usersStatus.textContent = message;
+      }
     } catch (failure) {
-      editError.textContent = failure.message;
+      reportError(editError, failure.message);
     } finally {
       saveButton.disabled = false;
       cancelButton.disabled = false;

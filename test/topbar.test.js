@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function setup(reducedMotion = false) {
+function setup(reducedMotion = false, popover = false) {
   const events = {};
   const documentEvents = {};
   const classes = new Set();
@@ -15,7 +15,7 @@ function setup(reducedMotion = false) {
   let toast;
   const makeElement = () => {
     const elementClasses = new Set();
-    return {
+    const element = {
       id: "", className: "", style: {}, children: [], events: {}, textContent: "",
       classList: {
         add(name) { elementClasses.add(name); },
@@ -26,6 +26,11 @@ function setup(reducedMotion = false) {
       appendChild(element) { this.children.push(element); },
       addEventListener(type, handler) { this.events[type] = handler; }
     };
+    if (popover) {
+      element.showPopover = () => { element.popoverVisible = true; };
+      element.hidePopover = () => { element.popoverVisible = false; };
+    }
+    return element;
   };
   const bar = {
     offsetHeight: 70,
@@ -129,6 +134,20 @@ test("avisos temporários aparecem abaixo da barra e saem após alguns segundos"
   assert.match(css, /\.toast\s*\{[\s\S]*transform:\s*translate\(-50%, -8px\)/);
   assert.match(css, /\.toast\.show\s*\{[\s\S]*transform:\s*translate\(-50%, 0\)/);
   assert.match(css, /prefers-reduced-motion:\s*reduce[\s\S]*\.toast\s*\{[\s\S]*transition:\s*none/);
+});
+
+test("aviso fica acima de diálogos e notificações repetidas não prolongam a exibição", () => {
+  const { toast, timers, window } = setup(false, true);
+  window.showSystemToast("API em inicialização.", "error");
+  assert.equal(toast.popover, "manual");
+  assert.equal(toast.popoverVisible, true);
+  window.showSystemToast("API em inicialização.", "error");
+  assert.equal(timers.length, 1);
+  timers[0].callback();
+  timers[1].callback();
+  assert.equal(toast.popoverVisible, false);
+  window.showSystemToast("API em inicialização.", "error");
+  assert.equal(toast.popoverVisible, true);
 });
 
 test("clique fora fecha somente diálogos habilitados e respeita botões bloqueados", () => {

@@ -441,6 +441,16 @@
       valor_aberto: roundMoney(total - delivered)
     };
   };
+  const startupMessage = "API em inicialização.";
+  const notifyApiStartup = () => {
+    const show = () => {
+      if (typeof window.showSystemToast === "function") window.showSystemToast(startupMessage, "error");
+    };
+    if (typeof window.showSystemToast === "function") show();
+    else if (typeof document !== "undefined" && document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", show, { once: true });
+    }
+  };
   const request = async (path, options = {}) => {
     if (!window.API_BASE_URL) throw new Error("Configure o endereço da API em config/config.js.");
     const headers = { ...options.headers };
@@ -465,6 +475,7 @@
         window.dispatchEvent(new Event("authchange"));
       }
       const result = await response.json().catch(() => null);
+      if (response.status === 503 && result?.error === startupMessage) notifyApiStartup();
       throw new Error(result?.error || `Erro na API (HTTP ${response.status}).`);
     }
     return response.status === 204 ? null : options.blob ? response.blob() : response.json();
@@ -473,6 +484,7 @@
     if (!window.API_BASE_URL) throw new Error("Configure o endereço da API em config/config.js.");
     const deadline = Date.now() + 30000;
     let networkFailure = false;
+    let startupNotified = false;
     while (Date.now() < deadline) {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), Math.min(5000, deadline - Date.now()));
@@ -491,6 +503,13 @@
       }
       if (response && ![502, 503, 504].includes(response.status)) {
         throw new Error(`Não foi possível verificar a API (HTTP ${response.status}).`);
+      }
+      if (!startupNotified && response?.status === 503) {
+        const result = await response.json().catch(() => null);
+        if (result?.error === startupMessage) {
+          notifyApiStartup();
+          startupNotified = true;
+        }
       }
       if (response) networkFailure = false;
       const remaining = deadline - Date.now();
@@ -518,6 +537,12 @@
   const orderIdentifier = (order) => order.identificado && order.tipo_documento && order.AF && order.codigo_documento
     ? `${order.data.slice(0, 4)}-${order.tipo_documento}-${order.AF.replace(/^0+(?=\d)/, "")}` : order.id;
   const orderLabel = orderIdentifier;
+  const completionDate = (order) => {
+    const comment = [...(order.comentarios || [])].reverse()
+      .find((entry) => typeof entry.texto === "string" && entry.texto.startsWith("Pedido concluído por "));
+    const value = order.completedAt || comment?.data;
+    return value ? String(value).slice(0, 10) : "";
+  };
   const displayOrderLabel = (order) => order.identificado && order.tipo_documento && order.AF
     ? `${order.data.slice(2, 4)} ${order.tipo_documento} ${order.AF.replace(/^0+(?=\d)/, "")}`
     : orderLabel(order);
@@ -548,5 +573,5 @@
       method: "PATCH", auth: true, body: JSON.stringify(updateData)
     }));
   };
-  window.OrderData = Object.freeze({ money, shortItemDescription, natureLabel, bindSupplierShare, deliveryLocationLabel, pickupLocationDescription, estimateDeadline, bindUnitPriceInput, renderItemDescription, positionDescriptionTooltip, scrollDescriptionTooltip, bindDescriptionTooltip, bindSynchronizedScroll, bindDesdobroFields, formatDate, normalizeOrder, loadOrders, loadDeliveryOrders, saveOrder, setStatus, orderLabel, displayOrderLabel, orderIdentifier, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, lookupCep, cepAddress, bindCepAddress, supplierContactSummary, generateShareCode });
+  window.OrderData = Object.freeze({ money, shortItemDescription, natureLabel, bindSupplierShare, deliveryLocationLabel, pickupLocationDescription, estimateDeadline, bindUnitPriceInput, renderItemDescription, positionDescriptionTooltip, scrollDescriptionTooltip, bindDescriptionTooltip, bindSynchronizedScroll, bindDesdobroFields, formatDate, normalizeOrder, loadOrders, loadDeliveryOrders, saveOrder, setStatus, orderLabel, displayOrderLabel, orderIdentifier, completionDate, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, lookupCep, cepAddress, bindCepAddress, supplierContactSummary, generateShareCode });
 })();

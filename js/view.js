@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const { money, shortItemDescription, formatDate, loadOrders, setStatus, orderLabel, orderIdentifier, formatTaxDocument, supplierKey, normalizeTaxDocument, supplierCodeFromDocument, bindDescriptionTooltip } = window.OrderData;
+  const { money, shortItemDescription, formatDate, loadOrders, setStatus, orderLabel, orderIdentifier, completionDate, formatTaxDocument, supplierKey, normalizeTaxDocument, supplierCodeFromDocument, bindDescriptionTooltip } = window.OrderData;
   let orders = [];
   let sharedOrders = [];
   let currentOrder = null;
@@ -24,10 +24,8 @@
   const statusName = (status) => ({ concluido: "Finalizado", cancelado: "Cancelado", pendente: "Pendente", aprovado: "Aprovado",
     indeferido: "Indeferido", formalizado: "Formalizado", "em aberto": "Em aberto" })[status] || status;
   const completionLabel = (order) => {
-    const completionComment = [...(order.comentarios || [])].reverse()
-      .find((comment) => typeof comment.texto === "string" && comment.texto.startsWith("Pedido concluído por "));
-    const completedAt = order.completedAt || completionComment?.data;
-    return `Finalizado em: ${completedAt ? formatDate(String(completedAt).slice(0, 10)) : "Não informado"}`;
+    const completedAt = completionDate(order);
+    return `Finalizado em: ${completedAt ? formatDate(completedAt) : "Não informado"}`;
   };
   const cancellationLabel = (order) =>
     `Cancelado em: ${order.cancelledAt ? formatDate(order.cancelledAt) : "Não informado"}`;

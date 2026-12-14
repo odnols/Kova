@@ -38,8 +38,16 @@
     supplier: window.FormChanges($("supplierForm"))
   };
   const option = (value, label) => new Option(label, value);
-  const showError = (error) => { $("catalogError").textContent = error.message; };
-  const showUserError = (error) => { $("userError").textContent = error.message; };
+  const notify = (message, type, fallback) => {
+    if (typeof window.showSystemToast === "function") window.showSystemToast(message, type);
+    else $(fallback).textContent = message;
+  };
+  const showError = (error) => { notify(error.message, "error", "catalogError"); };
+  const showSuccess = (message) => { notify(message, "success", "catalogStatus"); };
+  const showUserError = (error) => {
+    $("userError").textContent = error.message;
+    if (typeof window.showSystemToast === "function") window.showSystemToast(error.message, "error");
+  };
   const setDeleteAvailability = (button, type, id) => {
     const reason = deletionBlocks[type][id];
     button.disabled = Boolean(reason);
@@ -253,7 +261,7 @@
       $("bulkNatureSelector").value = "";
       $("bulkUnitSelector").value = "";
       await load();
-      $("itemStatus").textContent = "Itens alterados com sucesso.";
+      showSuccess("Itens alterados com sucesso.");
     } catch (error) {
       showError(error);
       $("bulkEditApplyBtn").disabled = false;
@@ -833,6 +841,7 @@
       representatives.type = "button";
       representatives.className = "btn btn-secondary btn-small";
       representatives.textContent = "Ver representantes";
+      representatives.hidden = supplier.representativeCount === 0;
       representatives.addEventListener("click", () => showRepresentatives(supplier));
       const edit = document.createElement("button");
       edit.type = "button";
@@ -1150,7 +1159,10 @@
             });
             await load();
             window.dispatchEvent(new Event("userschange"));
-            if (!$("userError").textContent) $("userStatus").textContent = `Cadastro de ${registration.username} ${decision === "approved" ? "aprovado" : "recusado"}.`;
+            if (!$("userError").textContent) {
+              const message = `Cadastro de ${registration.username} ${decision === "approved" ? "aprovado" : "recusado"}.`;
+              notify(message, "success", "userStatus");
+            }
           } catch (failure) {
             showUserError(failure);
             actions.querySelectorAll("button").forEach((item) => { item.disabled = false; });
@@ -1236,6 +1248,7 @@
       });
       resetSupplier();
       await load();
+      showSuccess("Fornecedor salvo.");
     } catch (error) { showError(error); }
     finally { $("cancelSupplier").disabled = false; }
   });
@@ -1303,6 +1316,7 @@
       });
       resetUnit();
       await load();
+      showSuccess("Unidade de medida salva.");
     } catch (error) { showError(error); }
     finally { $("cancelUnit").disabled = false; }
   });
@@ -1320,6 +1334,7 @@
       if (saved?.emoji !== emoji) throw new Error("A API não confirmou o emoji da natureza. Atualize a API e verifique o cadastro.");
       resetNature();
       await load();
+      showSuccess("Natureza de item salva.");
     } catch (error) { showError(error); }
     finally { $("cancelNature").disabled = false; }
   });
@@ -1341,6 +1356,7 @@
       if (saved?.itemType !== itemType) throw new Error("A API não confirmou o tipo do item. Atualize a API e verifique o cadastro.");
       resetItem();
       await load();
+      showSuccess("Item salvo.");
     } catch (error) { showError(error); }
     finally { $("cancelItem").disabled = false; }
   });
@@ -1369,6 +1385,7 @@
       });
       resetLocation();
       await load();
+      showSuccess("Local de entrega salvo.");
     } catch (error) { showError(error); }
     finally {
       locationSaving = false;
@@ -1505,7 +1522,7 @@
       renderTenderDepartments(savedDepartmentIds, true);
       await load();
       formChanges.tender.mark();
-      $("tenderStatus").textContent = "Licitação salva.";
+      showSuccess("Licitação salva.");
     } catch (error) { showError(error); }
     finally { $("cancelTender").disabled = false; }
   });
@@ -1630,7 +1647,10 @@
       resetTender();
       $("catalogAccess").hidden = true;
       $("catalogPanel").hidden = false;
-    } catch (error) { $("catalogAccess").textContent = error.message; }
+    } catch (error) {
+      $("catalogAccess").textContent = error.message;
+      if (typeof window.showSystemToast === "function") window.showSystemToast(error.message, "error");
+    }
   };
 
   initialize();

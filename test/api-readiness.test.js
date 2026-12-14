@@ -6,14 +6,15 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function setup(fetch) {
+function setup(fetch, options = {}) {
   let now = 0;
   class Clock extends Date {
     static now() { return now; }
   }
-  const window = { API_BASE_URL: "https://api.example.test" };
+  const window = options.window || { API_BASE_URL: "https://api.example.test" };
+  if (options.showSystemToast) window.showSystemToast = options.showSystemToast;
   const context = {
-    window, fetch, AbortController, Date: Clock,
+    window, fetch, AbortController, Date: Clock, ...(options.document ? { document: options.document } : {}),
     setTimeout(callback, delay) {
       if (delay <= 1000) {
         now += delay;
@@ -43,6 +44,54 @@ test("aguarda inicialização sem enviar credenciais e prossegue quando pronta",
     assert.equal(call.options.body, undefined);
     assert.equal(call.options.method, undefined);
   }
+});
+
+test("resposta de inicialização exibe aviso temporário e preserva o erro da requisição", async () => {
+  const notifications = [];
+  const api = setup(async () => response(503, { error: "API em inicialização." }), {
+    showSystemToast: (message, type) => notifications.push([message, type])
+  });
+  await assert.rejects(api.request("/api/orders"), /API em inicialização\./);
+  assert.deepEqual(notifications, [["API em inicialização.", "error"]]);
+});
+
+test("outros erros HTTP não são confundidos com inicialização", async () => {
+  const notifications = [];
+  for (const [status, error] of [[503, "Serviço indisponível."], [400, "API em inicialização."]]) {
+    const api = setup(async () => response(status, { error }), {
+      showSystemToast: (message, type) => notifications.push([message, type])
+    });
+    await assert.rejects(api.request("/api/orders"));
+  }
+  assert.deepEqual(notifications, []);
+});
+
+test("espera pela API avisa uma única vez enquanto a inicialização continua", async () => {
+  const notifications = [];
+  let calls = 0;
+  const api = setup(async () => ++calls < 4
+    ? response(503, { error: "API em inicialização." }) : response(200, { ready: true }), {
+    showSystemToast: (message, type) => notifications.push([message, type])
+  });
+  await api.waitForApi();
+  assert.equal(calls, 4);
+  assert.deepEqual(notifications, [["API em inicialização.", "error"]]);
+});
+
+test("aviso aguarda a barra superior quando a página ainda está carregando", async () => {
+  const notifications = [];
+  let onReady;
+  const document = { readyState: "loading", addEventListener(type, handler) {
+    assert.equal(type, "DOMContentLoaded");
+    onReady = handler;
+  } };
+  const window = { API_BASE_URL: "https://api.example.test" };
+  const api = setup(async () => response(503, { error: "API em inicialização." }), { document, window });
+  await assert.rejects(api.request("/api/orders"));
+  assert.equal(typeof onReady, "function");
+  window.showSystemToast = (message, type) => notifications.push([message, type]);
+  onReady();
+  assert.deepEqual(notifications, [["API em inicialização.", "error"]]);
 });
 
 test("interrompe a espera quando a API continua indisponível", async () => {

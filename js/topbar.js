@@ -13,6 +13,9 @@
   toast.setAttribute("role", "status");
   toast.setAttribute("aria-live", "polite");
   toast.setAttribute("aria-atomic", "true");
+  const usePopover = typeof toast.showPopover === "function" && typeof toast.hidePopover === "function";
+  if (usePopover) toast.setAttribute("popover", "manual");
+  let popoverOpen = false;
 
   let toastTimer;
   let toastCleanupTimer;
@@ -23,21 +26,32 @@
   window.showSystemToast = (message, type = "info") => {
     const text = String(message || "").trim();
     if (!text) return;
+    const kind = ["error", "success", "info"].includes(type) ? type : "info";
+    if (toast.classList.contains("show") && toast.textContent === text && toast.classList.contains(`toast-${kind}`)) return;
     window.clearTimeout(toastTimer);
     window.clearTimeout(toastCleanupTimer);
     toast.textContent = text;
     ["error", "success", "info"].forEach((kind) => toast.classList.remove(`toast-${kind}`));
-    const kind = ["error", "success", "info"].includes(type) ? type : "info";
     toast.classList.add(`toast-${kind}`);
     toast.setAttribute("role", kind === "error" ? "alert" : "status");
     toast.setAttribute("aria-live", kind === "error" ? "assertive" : "polite");
     positionToast();
+    if (usePopover && !popoverOpen) {
+      toast.showPopover();
+      popoverOpen = true;
+    }
     if (!toast.classList.contains("show")) void toast.offsetWidth;
     toast.classList.add("show");
     toastTimer = window.setTimeout(() => {
       toast.classList.remove("show");
       toastCleanupTimer = window.setTimeout(() => {
-        if (!toast.classList.contains("show")) toast.textContent = "";
+        if (!toast.classList.contains("show")) {
+          toast.textContent = "";
+          if (popoverOpen) {
+            toast.hidePopover();
+            popoverOpen = false;
+          }
+        }
       }, 320);
     }, 3600);
   };

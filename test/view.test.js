@@ -35,6 +35,7 @@ async function setup({ code = "", tenderId = "", error = null, orders: loadedOrd
   const window = {
     OrderData: { money: String, formatDate: String, orderLabel: orderDataWindow.OrderData.orderLabel, orderIdentifier: orderDataWindow.OrderData.orderIdentifier,
       shortItemDescription: orderDataWindow.OrderData.shortItemDescription,
+      completionDate: orderDataWindow.OrderData.completionDate,
       bindDescriptionTooltip: orderDataWindow.OrderData.bindDescriptionTooltip,
       matchesOrderIdentifier: orderDataWindow.OrderData.matchesOrderIdentifier,
       normalizeTaxDocument: orderDataWindow.OrderData.normalizeTaxDocument,

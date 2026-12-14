@@ -149,8 +149,11 @@ test("solicitações aparecem junto a eventos de pedidos e são marcadas como li
     addEventListener(type, callback) { events[type] = callback; },
     OrderData: { async request(url) {
       calls.push(url);
-      if (url === "/api/notifications") return { unread: 1, events: [{ id: "event1", orderId: "PED-1",
-        orderLabel: "AF 1", text: "Nota nova", date: "2026-12-04T12:00:00.000Z", read: false }] };
+      if (url === "/api/notifications") return { unread: 1, events: [
+        { id: "event1", orderId: "PED-1", orderLabel: "2026-AF-5172", text: "Nota nova", date: "2026-12-04T12:00:00.000Z", read: false },
+        { id: "event2", orderId: "PED-2", orderLabel: "2027-OS-0042", text: "OS", date: "2026-12-03T12:00:00.000Z", read: true },
+        { id: "event3", orderId: "PED-3", orderLabel: "PED-3", text: "Pedido", date: "2026-12-02T12:00:00.000Z", read: true }
+      ] };
       if (url === "/api/notifications/users") {
         if (userLoadFailure) throw new Error("Cadastros indisponíveis");
         return { unread: userNotification.readBy.length ? 0 : 1, notifications: [userNotification] };
@@ -167,6 +170,9 @@ test("solicitações aparecem junto a eventos de pedidos e são marcadas como li
   assert.equal(badge.textContent, "2");
   nav.children[0].listeners.click();
   await new Promise((resolve) => setImmediate(resolve));
+  const orderLinks = list.children.filter((entry) => entry.href && entry.href.includes("pedido.html"));
+  assert.deepEqual(orderLinks.map((entry) => entry.children[0].textContent), ["26 AF 5172", "27 OS 42", "PED-3"]);
+  assert.match(orderLinks[0].href, /pedido\.html\?id=PED-1$/);
   const userLink = list.children.find((entry) => entry.href.includes("cadastros.html"));
   assert.match(userLink.href, /cadastros\.html\?tab=users$/);
   assert.match(userLink.children[2].textContent, /Novo usuário/);

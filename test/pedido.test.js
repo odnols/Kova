@@ -44,7 +44,7 @@ class Element {
 
 async function setup(orderOverrides = {}, role = "comprador", {
   deliveryResponse, shareError, shareCode = "AbCdEf1234", exemptionDocuments = [], documentError, popupBlocked = false,
-  initialFollowing = false
+  initialFollowing = false, confirmDelete = true, deleteError
 } = {}) {
   const elements = new Map();
   const events = {};
@@ -55,6 +55,8 @@ async function setup(orderOverrides = {}, role = "comprador", {
   const revokedUrls = [];
   const timers = [];
   const clearedTimers = [];
+  const alerts = [];
+  const pageLocation = { search: "?id=PED-000001", href: "https://example.test/pedido.html" };
   let following = initialFollowing;
   class TestURL extends URL {
     static createObjectURL(blob) { blobs.push(blob); return "blob:preview"; }
@@ -82,6 +84,8 @@ async function setup(orderOverrides = {}, role = "comprador", {
   const window = {
     addEventListener(type, callback) { (events[type] ||= []).push(callback); },
     dispatchEvent() {},
+    confirm() { return confirmDelete; },
+    alert(message) { alerts.push(message); },
     open() {
       if (popupBlocked) return null;
       const preview = { location: {}, close() { this.closed = true; } };
@@ -94,6 +98,7 @@ async function setup(orderOverrides = {}, role = "comprador", {
       bindUnitPriceInput: orderDataWindow.OrderData.bindUnitPriceInput,
       bindSupplierShare: orderDataWindow.OrderData.bindSupplierShare,
       displayOrderLabel: orderDataWindow.OrderData.displayOrderLabel,
+      completionDate: orderDataWindow.OrderData.completionDate,
       shortItemDescription: orderDataWindow.OrderData.shortItemDescription,
       bindDescriptionTooltip: orderDataWindow.OrderData.bindDescriptionTooltip,
       bindDesdobroFields: orderDataWindow.OrderData.bindDesdobroFields,
@@ -106,6 +111,11 @@ async function setup(orderOverrides = {}, role = "comprador", {
       },
       supplierKey: (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase(),
       request: async (url, options) => {
+        if (url === "/api/exemptions/PED-000001" && options?.method === "DELETE") {
+          calls.push({ url, options });
+          if (deleteError) throw new Error(deleteError);
+          return null;
+        }
         if (url.endsWith("/supplier-share-code")) {
           if (shareError) throw new Error(shareError);
           return { code: shareCode };
@@ -148,14 +158,14 @@ async function setup(orderOverrides = {}, role = "comprador", {
     constructor(label, value) { super(); this.textContent = label; this.value = value; }
   }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "pedido.js"), "utf8"), {
-    document, window, sessionStorage, location: { search: "?id=PED-000001", href: "https://example.test/pedido.html" },
+    document, window, sessionStorage, location: pageLocation,
     history: { replaceState() {} }, URL: TestURL, URLSearchParams, Blob, Option, Event: class {}, navigator: { clipboard },
     setTimeout() {},
     setInterval(callback, delay) { timers.push({ callback, delay }); return timers.length; },
     clearInterval(id) { clearedTimers.push(id); }
   });
   await new Promise((resolve) => setImmediate(resolve));
-  return { elements, events, calls, suppliers, clipboard, previews, blobs, revokedUrls, timers, clearedTimers, maps };
+  return { elements, events, calls, suppliers, clipboard, previews, blobs, revokedUrls, timers, clearedTimers, maps, alerts, location: pageLocation };
 }
 
 test("título dos itens acompanha o tipo do pedido e mantém alternativa para pedidos antigos", async () => {
@@ -256,6 +266,9 @@ test("itens da dispensa usam campos e descrição completos e omitem link públi
     finalPrice: 4, formalizacaoId: "PED-2", formalizacaoIdentificador: "2026-AF-42"
   }] });
   const fields = elements.get("exemptionItems").children[0].children;
+  const documentLink = elements.get("formalizedSuppliers").children[0].children[0];
+  assert.equal(documentLink.textContent, "🔗 AF 42 - Fornecedor");
+  assert.equal(documentLink.href, "pedido.html?id=2026-AF-42");
   assert.equal(fields[0].children[0].textContent, "3");
   assert.equal(fields[1].children[0].textContent, "4");
   assert.equal(fields[0].children[0].className, "tender-item-value");
@@ -269,9 +282,6 @@ test("itens da dispensa usam campos e descrição completos e omitem link públi
   assert.equal(fields[7].children[0].textContent, "8");
   for (const index of [0, 1, 3, 4, 5, 6, 7]) assert.equal(fields[index].children[0].className, "tender-item-value");
   assert.equal(fields[8].children[0].children[0].disabled, true);
-  const documentLink = elements.get("formalizedSuppliers").children[0].children[0];
-  assert.equal(documentLink.textContent, "Fornecedor — 2026-AF-42");
-  assert.equal(documentLink.href, "pedido.html?id=2026-AF-42");
   const info = fields[2].children[0].children[1];
   info.closest = () => info;
   info.getBoundingClientRect = () => ({ left: 20, bottom: 40 });
@@ -283,6 +293,19 @@ test("itens da dispensa usam campos e descrição completos e omitem link públi
   assert.equal(linked.elements.get("publicLinkSection").classList.contains("hidden"), true);
   const regular = await setup({ origem: "pregao", codigo_publico: "codigo" });
   assert.equal(regular.elements.get("publicLinkSection").classList.contains("hidden"), false);
+});
+
+test("documentos formalizados exibem OS e preservam identificadores antigos", async () => {
+  const { elements } = await setup({ status: "formalizado", itens: [
+    { codigo: 1, itemType: "servico", descricao: "Serviço", quantidade: 1, valor_unitario: 1,
+      supplierName: "Empresa", formalizacaoId: "PED-2", formalizacaoIdentificador: "2026-OS-123" },
+    { codigo: 2, itemType: "material", descricao: "Item", quantidade: 1, valor_unitario: 1,
+      formalizacaoId: "PED-3" }
+  ] });
+  const groups = elements.get("formalizedSuppliers").children;
+  assert.equal(groups[0].children[0].textContent, "🔗 OS 123 - Empresa");
+  assert.equal(groups[1].children[0].textContent, "🔗 PED-3 - Fornecedor");
+  assert.equal(groups[1].children[0].href, "pedido.html?id=PED-3");
 });
 
 test("AF copia o link do fornecedor e mantém a pílula em novas renderizações", async () => {
@@ -454,16 +477,49 @@ test("atalho de edição aparece somente para comprador em AF editável", async 
   assert.equal(protectedOrder.elements.get("editOrderLink").classList.contains("hidden"), false);
 });
 
-test("prazo nos detalhes distingue pedidos em dia, atrasados e sem data", async () => {
+test("dispensa aprovada pode ser excluída nos detalhes por comprador e administrador", async () => {
+  for (const role of ["comprador", "administrador"]) {
+    const { elements, calls, location, alerts } = await setup({}, role);
+    const button = elements.get("deleteApprovedExemption");
+    assert.equal(button.classList.contains("hidden"), false);
+    await button.listeners.click();
+    const deletion = calls.find((call) => call.options?.method === "DELETE");
+    assert.equal(deletion.url, "/api/exemptions/PED-000001");
+    assert.equal(deletion.options.auth, true);
+    assert.deepEqual(JSON.parse(deletion.options.body), { versao: 1 });
+    assert.equal(location.href, "pedidos.html");
+    assert.match(alerts[0], /excluídas/);
+  }
+  for (const [changes, role] of [[{}, "solicitador"], [{ status: "pendente" }, "comprador"], [{ origem: "pregao" }, "comprador"]]) {
+    const { elements } = await setup(changes, role);
+    assert.equal(elements.get("deleteApprovedExemption").classList.contains("hidden"), true);
+  }
+});
+
+test("cancelamento ou falha da exclusão mantém a dispensa nos detalhes", async () => {
+  const cancelled = await setup({}, "comprador", { confirmDelete: false });
+  await cancelled.elements.get("deleteApprovedExemption").listeners.click();
+  assert.equal(cancelled.calls.some((call) => call.options?.method === "DELETE"), false);
+  const failed = await setup({}, "comprador", { deleteError: "Dispensa alterada." });
+  await failed.elements.get("deleteApprovedExemption").listeners.click();
+  assert.equal(failed.elements.get("detailsError").textContent, "Dispensa alterada.");
+  assert.equal(failed.elements.get("deleteApprovedExemption").disabled, false);
+  assert.equal(failed.location.href, "https://example.test/pedido.html");
+});
+
+test("prazo nos detalhes distingue pedidos em dia, atrasados e finalizados", async () => {
   const scenarios = [
-    [{ status: "em aberto", data_entrega: "2099-01-01" }, "deadline-pill on-time"],
-    [{ status: "em aberto", data_entrega: "2000-01-01" }, "deadline-pill overdue"],
-    [{ status: "concluido", data_entrega: "2000-01-01" }, "deadline-pill"],
-    [{ status: "em aberto", data_entrega: "" }, "deadline-pill"]
+    [{ status: "em aberto", data_entrega: "2099-01-01" }, "deadline-pill on-time", "2099-01-01"],
+    [{ status: "em aberto", data_entrega: "2000-01-01" }, "deadline-pill overdue", "2000-01-01"],
+    [{ status: "concluido", data_entrega: "2099-01-01", completedAt: "2026-12-10T12:00:00Z" }, "status-pill concluido completion-date-pill", "Finalizado em: 2026-12-10"],
+    [{ status: "concluido", comentarios: [{ texto: "Pedido concluído por comprador.", data: "2026-11-10T12:00:00Z" }] }, "status-pill concluido completion-date-pill", "Finalizado em: 2026-11-10"],
+    [{ status: "concluido" }, "status-pill concluido completion-date-pill", "Finalizado em: Não informado"],
+    [{ status: "em aberto", data_entrega: "" }, "deadline-pill", ""]
   ];
-  for (const [order, expected] of scenarios) {
+  for (const [order, expected, text] of scenarios) {
     const { elements } = await setup(order);
     assert.equal(elements.get("orderDescription").children[4].className, expected);
+    assert.equal(elements.get("orderDescription").children[4].textContent, text);
   }
 });
 
@@ -504,6 +560,36 @@ test("mapa do pedido aproxima o endereço encontrado", async () => {
   assert.deepEqual(Array.from(view.point), [-23.55, -46.63]);
   assert.ok(view.zoom >= 18);
   assert.deepEqual(Array.from(markerPoint), [-23.55, -46.63]);
+  assert.equal(container.children[3].hidden, false);
+});
+
+test("prévia de coleta carrega sem esperar rolagem e exclui complemento da busca", async () => {
+  let url, loaded;
+  const mapLoaded = new Promise((resolve) => { loaded = resolve; });
+  const map = { setView() { return this; } };
+  const window = { IntersectionObserver: class {
+    constructor() { throw new Error("A prévia não deve aguardar visibilidade."); }
+  }, L: {
+    map: () => map,
+    tileLayer: () => ({ addTo() {} }),
+    marker: () => ({ addTo() { loaded(); } })
+  } };
+  const document = { createElement: () => new Element() };
+  const fetch = async (value) => {
+    url = value;
+    return { ok: true, json: async () => [{ lat: "-23.55", lon: "-46.63" }] };
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "delivery-map.js"), "utf8"), {
+    window, document, fetch, setTimeout
+  });
+  const container = new Element();
+  container.isConnected = true;
+  window.DeliveryMap.render(container, {
+    name: "Almoxarifado", description: "CEP: 01001-000, Nº 12 - Praça da Sé, Centro, São Paulo - SP, Complemento: Portão lateral"
+  }, "Local de coleta", { eager: true });
+  await mapLoaded;
+  assert.equal(new URL(url).searchParams.get("q"), "Praça da Sé, Centro, São Paulo - SP, 12, 01001-000, Brasil");
+  assert.match(container.children[1].textContent, /Complemento: Portão lateral/);
   assert.equal(container.children[3].hidden, false);
 });
 
@@ -815,6 +901,56 @@ test("item fracassado não pode ser arrastado; distribuição também funciona p
   row.listeners.keydown({ target: row, key: "Enter", preventDefault() {} });
   elements.get("formalizationSuppliers").children[0].children[1].listeners.keydown({ key: "Enter", preventDefault() {} });
   assert.equal(elements.get("formalizationSuppliers").children[0].children[1].children[1].children[0].textContent, "Papel");
+});
+
+test("atalhos movem itens selecionados ou todos entre fornecedores sem incluir fracassados e formalizados", async () => {
+  const { elements, calls } = await setup({ itens: [
+    { codigo: 1, itemType: "material", descricao: "Papel", quantidade: 1, valor_unitario: 3 },
+    { codigo: 2, itemType: "material", descricao: "Caneta", quantidade: 1, valor_unitario: 4 },
+    { codigo: 3, itemType: "material", descricao: "Mesa", quantidade: 1, valor_unitario: 5 },
+    { codigo: 4, itemType: "material", descricao: "Concluído", quantidade: 1, valor_unitario: 6, formalizacaoId: "PED-2" }
+  ] });
+  addSupplier(elements, "fornecedor");
+  addSupplier(elements, "acucar");
+  assign(elements, 1, "s1");
+  markFailed(elements, 2);
+  const select = (index) => elements.get("exemptionItems").children[index].children[2].children[0].children[2];
+  assert.equal(select(2).disabled, true);
+  assert.equal(select(3), undefined);
+  select(0).checked = true;
+  select(0).listeners.change();
+  select(1).checked = true;
+  select(1).listeners.change();
+  const move = (supplierIndex, buttonIndex) =>
+    elements.get("formalizationSuppliers").children[supplierIndex].children.at(-1).children[buttonIndex];
+  move(1, 0).listeners.click();
+  assert.equal(move(1, 0).disabled, true);
+  assert.equal(select(0).checked, false);
+  await elements.get("saveFormalizationDraft").listeners.click();
+  assert.deepEqual(calls[0].rascunho.itens.map(({ codigo, supplierId, fracassado }) => [codigo, supplierId, fracassado]), [
+    [1, "s2", false], [2, "s2", false], [3, "", true]
+  ]);
+  move(0, 1).listeners.click();
+  documentNumber(elements, 0, "AF", "101");
+  await submitFormalization(elements);
+  assert.deepEqual(calls[1].formalizacoes.map(({ supplierId, itens }) => [supplierId, itens]), [
+    ["s1", [{ codigo: 1, preco: 3 }, { codigo: 2, preco: 4 }]]
+  ]);
+  assert.deepEqual(calls[1].fracassados, [3]);
+});
+
+test("marcar item selecionado como fracassado o remove da seleção", async () => {
+  const { elements } = await setup();
+  addSupplier(elements, "fornecedor");
+  const checkbox = elements.get("exemptionItems").children[0].children[2].children[0].children[2];
+  checkbox.checked = true;
+  checkbox.listeners.change();
+  markFailed(elements, 0);
+  const actions = elements.get("formalizationSuppliers").children[0].children.at(-1);
+  assert.equal(actions.children[0].disabled, true);
+  assert.equal(actions.children[1].disabled, true);
+  markFailed(elements, 0, false);
+  assert.equal(elements.get("exemptionItems").children[0].children[2].children[0].children[2].checked, false);
 });
 
 test("dispensa antiga exige desdobros e permite encerrar todos fracassados", async () => {

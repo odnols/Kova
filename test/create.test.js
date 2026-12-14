@@ -119,7 +119,7 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
         ] },
       { id: "old", name: "Pregão expirado", expiresOn: "2000-01-01", canCreateOrders: true }
     ],
-    departments: [{ id: "d1", name: "Saúde" }],
+    departments: deleteOptions.departments || [{ id: "d1", name: "Saúde" }],
     locations: [{ id: "l1", name: "Local" }],
     units: [{ id: "u1", name: "Unidade" }],
     natures: [{ id: "n1", name: "Materiais de expediente" }],
@@ -142,7 +142,7 @@ async function setup(order = null, role = "comprador", deleteOptions = {}, searc
     confirm: () => deleteOptions.confirm !== false,
     showSystemToast(message, type) { toastMessages.push([message, type]); },
     DeliveryMap: {
-      render(container, location, title) { pickupMaps.push({ container, location, title }); },
+      render(container, location, title, options) { pickupMaps.push({ container, location, title, options }); },
       clear() {}
     },
     CommentUI: { render() {} },
@@ -278,6 +278,10 @@ test("edição de AF identifica coleta, consulta o CEP e salva o endereço estru
   assert.match(html, /class="exemption-status-toggle pickup-toggle"[\s\S]*class="exemption-status-slider"/);
   assert.ok(html.indexOf('id="pickupLocationFields"') < html.indexOf('id="orderDate"'));
   assert.match(css, /\.pickup-location-fields\s*\{[^}]*border:/s);
+  assert.match(css, /\.field \.pickup-toggle input\s*\{[^}]*width:\s*1px;[^}]*height:\s*1px;[^}]*clip-path:\s*inset\(50%\);[^}]*opacity:\s*0/s);
+  assert.match(css, /\.pickup-toggle input:checked\s*\+\s*\.exemption-status-slider\s*\{[^}]*background:\s*#3475de/s);
+  assert.match(css, /#orderForm\.editing-order \.order-fields>\.form-grid input:read-only:not\(#pickupRequired\),/);
+  assert.match(css, /#orderForm\.editing-order \.order-fields>\.form-grid input:disabled:not\(#pickupRequired\),/);
   const order = {
     id: "PED-000001", identificado: true, tipo_documento: "AF", AF: "42", versao: 1, status: "em aberto",
     data: "2026-12-04", data_entrega: "2026-12-15", descricao: "Pedido", fornecedor: "Loja",
@@ -298,6 +302,7 @@ test("edição de AF identifica coleta, consulta o CEP e salva o endereço estru
   await elements.get("pickupPreviewButton").listeners.click();
   const preview = pickupMaps[pickupMaps.length - 1];
   assert.equal(preview.title, "Local de coleta");
+  assert.equal(preview.options.eager, true);
   assert.equal(preview.location.description,
     "CEP: 01001-000, Nº 12 - Praça da Sé, Centro, São Paulo - SP, Complemento: Portão lateral");
   const form = elements.get("orderForm");
@@ -307,6 +312,22 @@ test("edição de AF identifica coleta, consulta o CEP e salva o endereço estru
     name: "Almoxarifado", cep: "01001-000", number: "12",
     address: "Praça da Sé, Centro, São Paulo - SP", complement: "Portão lateral"
   });
+});
+
+test("prévia de coleta informa quando o componente do mapa não está disponível", async () => {
+  const order = {
+    id: "PED-000001", identificado: true, tipo_documento: "AF", AF: "42", versao: 1, status: "em aberto",
+    data: "2026-12-04", data_entrega: "2026-12-15", descricao: "Pedido", fornecedor: "Loja",
+    codigo_fornecedor: "a".repeat(16), comentarios: [], itens: []
+  };
+  const { elements, window } = await setup(order);
+  window.DeliveryMap = undefined;
+  elements.get("pickupName").value = "Local";
+  elements.get("pickupCep").value = "01001000";
+  elements.get("pickupNumber").value = "12";
+  elements.get("pickupAddress").value = "Praça da Sé";
+  await elements.get("pickupPreviewButton").listeners.click();
+  assert.equal(elements.get("pickupCepStatus").textContent, "Não foi possível carregar a prévia do mapa.");
 });
 
 test("falha ao atualizar cadastros aparece como aviso temporário", async () => {
@@ -1372,18 +1393,31 @@ test("exclusão fica disponível em qualquer status e para AF de dispensa, mas n
   }
 });
 
-test("edição de AF e OS de dispensa mostra o departamento vinculado sem permitir alterá-lo", async () => {
+test("edição de AF e OS permite alterar o departamento sem descartar alterações", async () => {
   const base = { id: "PED-000001", identificado: true, status: "em aberto", versao: 1,
     data: "2026-12-04", data_entrega: "2026-12-15", descricao: "Pedido", fornecedor: "Loja",
-    codigo_fornecedor: "a".repeat(16), departmentId: "d1", departmentName: "Saúde",
-    dispensaId: "PED-000002", comentarios: [], itens: [] };
+    codigo_fornecedor: "a".repeat(16), departmentId: "d1", departmentName: "Saúde", AF: "42", desdobros: [1],
+    comentarios: [], itens: [{ tenderItemId: "i1", descricao: "Papel A4", quantidade: 2, quantidade_entregue: 0, valor_unitario: 5 }] };
   for (const tipo_documento of ["AF", "OS"]) {
-    const { elements } = await setup({ ...base, tipo_documento });
-    const department = elements.get("orderDepartment");
-    assert.equal(elements.get("orderDepartmentField").hidden, false);
-    assert.equal(department.disabled, true);
-    assert.equal(department.value, "d1");
-    assert.equal(department.children[0].textContent, "Saúde");
+    for (const linked of [true, false]) {
+      const order = { ...base, tipo_documento, ...(linked
+        ? { tenderId: "t1", deliveryLocationId: "l1" }
+        : { dispensaId: "PED-000002", deliveryLocationId: "l1" }) };
+      const { elements, calls } = await setup(order, "comprador", {
+        departments: [{ id: "d1", name: "Saúde" }, { id: "d2", name: "Educação" }]
+      });
+      const department = elements.get("orderDepartment");
+      assert.equal(department.disabled, false);
+      assert.equal(department.value, "d1");
+      assert.ok(department.children.some((entry) => entry.value === "d2"));
+      elements.get("itemsBody").rows[0].querySelector(".item-quantity").value = "3";
+      department.value = "d2";
+      department.listeners.change();
+      assert.equal(elements.get("itemsBody").rows[0].querySelector(".item-quantity").value, "3");
+      await elements.get("orderForm").listeners.submit({ preventDefault() {} });
+      assert.equal(calls[0].departmentId, "d2");
+      assert.equal(calls[0].itens[0].quantidade, 3);
+    }
   }
 });
 

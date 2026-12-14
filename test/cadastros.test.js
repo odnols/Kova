@@ -21,7 +21,17 @@ class Element {
     this.checked = false;
     this.validity = { valid: true };
   }
-  append(...children) { children.forEach((child) => { child.parent = this; }); this.children.push(...children); }
+  append(...children) {
+    children.forEach((child) => {
+      if (typeof child === "string") {
+        const text = new Element();
+        text.textContent = child;
+        child = text;
+      }
+      child.parent = this;
+      this.children.push(child);
+    });
+  }
   appendChild(child) { this.append(child); }
   replaceChildren(...children) { this.children = []; this.append(...children); }
   remove() { if (this.parent) this.parent.children = this.parent.children.filter((child) => child !== this); }
@@ -630,10 +640,15 @@ test("guia de usuários exibe contas aprovadas e abre um único formulário para
       "/api/registrations": [{ username: "pendente", displayName: "Conta pendente", role: "solicitador" }]
     }
   });
-  const users = elements.get("usersList").children;
-  assert.equal(users.length, 1);
+  const groups = elements.get("usersList").children;
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].children[0].textContent, "Solicitadores");
+  const users = groups[0].children.slice(1);
   assert.equal(users[0].children[0].children[0].textContent, "Conta aprovada (aprovada)");
-  const approvedStatus = users[0].children[0].children[1].children[0];
+  const info = users[0].children[0].children[1];
+  assert.equal(info.children[1].textContent, "Solicitador");
+  assert.equal(info.children[1].className, "status-pill user-role");
+  const approvedStatus = info.children[3];
   assert.equal(approvedStatus.textContent, "Aprovado");
   assert.equal(approvedStatus.className, "status-pill aprovado");
   const pendingStatus = elements.get("registrationsList").children[0].children[0].children[1].children[0];
@@ -642,6 +657,7 @@ test("guia de usuários exibe contas aprovadas e abre um único formulário para
   assert.equal(users[0].children[1].textContent, "Editar");
   await users[0].children[1].listeners.click();
   assert.equal(elements.get("userEditPanel").hidden, false);
+  assert.equal(elements.get("editUserDisplayName").value, "Conta aprovada");
   assert.equal(elements.get("editUserEmail").value, "aprovada@example.test");
   assert.equal(elements.get("saveUser").textContent, "Salvar");
   assert.ok(elements.get("cancelUserEdit"));
@@ -662,7 +678,7 @@ test("um único salvamento atualiza e-mail e perfil do usuário", async () => {
       return [];
     }
   });
-  const edit = elements.get("usersList").children[0].children[1];
+  const edit = elements.get("usersList").children[0].children[1].children[1];
   await edit.listeners.click();
   elements.get("editUserEmail").value = "novo@example.test";
   elements.get("editUserRole").value = "comprador";
@@ -671,9 +687,68 @@ test("um único salvamento atualiza e-mail e perfil do usuário", async () => {
     "/api/users/aprovada"
   ]);
   assert.equal(elements.get("userEditPanel").hidden, true);
-  const info = elements.get("usersList").children[0].children[0].children[1];
-  assert.equal(info.textContent, "Perfil: Comprador · Situação: ");
-  assert.equal(info.children[0].textContent, "Aprovado");
+  const group = elements.get("usersList").children[0];
+  assert.equal(group.children[0].textContent, "Compradores");
+  const info = group.children[1].children[0].children[1];
+  assert.equal(info.children[1].textContent, "Comprador");
+  assert.equal(info.children[3].textContent, "Aprovado");
+});
+
+test("usuários são agrupados por perfil e mantêm o botão de edição", async () => {
+  const roles = ["fornecedor", "comprador", "administrador", "solicitador"];
+  const { elements } = await setup("", null, {
+    data: { "/api/users": roles.map((role) => ({
+      username: role, displayName: role, role, accountStatus: "approved"
+    })) }
+  });
+  const groups = elements.get("usersList").children;
+  assert.deepEqual(groups.map((group) => group.children[0].textContent),
+    ["Administradores", "Compradores", "Solicitadores", "Fornecedores"]);
+  for (const group of groups) {
+    assert.equal(group.children[1].children[0].children[1].children[1].className, "status-pill user-role");
+    assert.equal(group.children[1].children[1].textContent, "Editar");
+  }
+});
+
+test("edição corrige somente o nome de exibição e valida nomes inválidos", async () => {
+  const account = { username: "ana", displayName: "Nome antigo", role: "comprador", accountStatus: "approved", email: "ana@example.test" };
+  const notifications = [];
+  const { elements, calls } = await setup("", null, {
+    window: { showSystemToast: (message, type) => notifications.push([message, type]) },
+    request: async (url, options) => {
+      if (url === "/api/users") return [account];
+      if (url === "/api/users/ana" && options.method === "PATCH") {
+        Object.assign(account, JSON.parse(options.body));
+        return account;
+      }
+      return [];
+    }
+  });
+  await elements.get("usersList").children[0].children[1].children[1].listeners.click();
+  elements.get("editUserDisplayName").value = "  x  ";
+  await submit(elements.get("userEditForm"));
+  assert.match(elements.get("userEditError").textContent, /2 a 120/);
+  assert.deepEqual(notifications.pop(), ["Informe o nome ou razão social com 2 a 120 caracteres.", "error"]);
+  assert.equal(calls.filter((call) => call.options.method === "PATCH").length, 0);
+  elements.get("editUserDisplayName").value = "  Nome corrigido  ";
+  await submit(elements.get("userEditForm"));
+  const update = calls.find((call) => call.options.method === "PATCH");
+  assert.equal(update.url, "/api/users/ana");
+  assert.deepEqual(JSON.parse(update.options.body), { displayName: "Nome corrigido" });
+  assert.equal(account.username, "ana");
+  assert.equal(elements.get("usersList").children[0].children[1].children[0].children[0].textContent, "Nome corrigido (ana)");
+  assert.deepEqual(notifications.pop(), ["Alterações de ana salvas.", "success"]);
+  assert.equal(elements.get("usersStatus").textContent, "");
+});
+
+test("comprador não pode editar o nome de uma conta administradora", async () => {
+  const { elements } = await setup("", null, {
+    role: "comprador",
+    userRole: "comprador",
+    data: { "/api/users": [{ username: "admin", displayName: "Admin", role: "administrador", accountStatus: "approved" }] }
+  });
+  await elements.get("usersList").children[0].children[1].children[1].listeners.click();
+  assert.equal(elements.get("editUserDisplayName").disabled, true);
 });
 
 test("vínculos de departamentos listam todos os departamentos e salvam alterações sem mudar o perfil", async () => {
@@ -694,7 +769,7 @@ test("vínculos de departamentos listam todos os departamentos e salvam alteraç
       return [];
     }
   });
-  await elements.get("usersList").children[0].children[1].listeners.click();
+  await elements.get("usersList").children[0].children[1].children[1].listeners.click();
   const choices = elements.get("editUserDepartmentOptions").children;
   assert.deepEqual(choices.map((choice) => choice.textContent), ["Finanças", "Operações"]);
   const finance = choices[0];
@@ -747,15 +822,51 @@ for (const scenario of [
 }
 
 test("salva o nome do item e mantém a abreviação antiga ao editar", async () => {
-  const entry = { id: "i1", name: "Papel", abbreviation: "PAP", description: "Papel antigo", unitId: "u1", unit: "Unidade" };
-  const { elements, calls } = await setup("/api/catalog-items", entry);
-  elements.get("itemList").children[0].children[1].children[0].listeners.click();
+  const entry = { id: "i1", name: "Papel", abbreviation: "PAP", description: "Papel antigo", unitId: "u1", unit: "Unidade", itemType: "material" };
+  const notifications = [];
+  const { elements, calls } = await setup("/api/catalog-items", entry, {
+    window: { showSystemToast: (message, type) => notifications.push([message, type]) }
+  });
+  elements.get("itemList").children[0].children[2].children[0].listeners.click();
   elements.get("itemName").value = "Papel A4";
   elements.get("itemDescription").value = "Papel branco";
   elements.get("itemType").value = "servico";
   await submit(elements.get("itemForm"));
   const call = calls.find((item) => item.options.method === "PATCH");
   assert.deepEqual(JSON.parse(call.options.body), { name: "Papel A4", abbreviation: "PAP", description: "Papel branco", unitId: "u1", natureId: "", itemType: "servico" });
+  assert.deepEqual(notifications.pop(), ["Item salvo.", "success"]);
+});
+
+test("erros ao atualizar cadastros aparecem no pop-up do sistema", async () => {
+  const notifications = [];
+  let unavailable = false;
+  const { elements, events } = await setup("", null, {
+    window: { showSystemToast: (message, type) => notifications.push([message, type]) },
+    request: async (url) => {
+      if (unavailable && url === "/api/tenders") throw new Error("API em inicialização.");
+      return [];
+    }
+  });
+  unavailable = true;
+  events.focus.forEach((handler) => handler());
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(notifications.pop(), ["API em inicialização.", "error"]);
+  assert.equal(elements.get("catalogError").textContent, "");
+});
+
+test("falha ao salvar cadastro mostra erro sem anunciar sucesso", async () => {
+  const notifications = [];
+  const { elements } = await setup("", null, {
+    window: { showSystemToast: (message, type) => notifications.push([message, type]) },
+    request: async (url, options) => {
+      if (url === "/api/units" && options.method === "POST") throw new Error("Falha ao salvar.");
+      return [];
+    }
+  });
+  elements.get("unitName").value = "Unidade";
+  await submit(elements.get("unitForm"));
+  assert.deepEqual(notifications, [["Falha ao salvar.", "error"]]);
+  assert.equal(elements.get("unitName").value, "Unidade");
 });
 
 test("novo item fornece à API uma abreviação derivada do nome", async () => {
@@ -963,6 +1074,35 @@ test("fornecedor sem representante é destacado e seus dados adicionais podem se
   assert.deepEqual(JSON.parse(call.options.body), { name: "Empresa", cnpj: "12.345.678/0001-90", address: entry.address, cep: entry.cep, number: entry.number, complement: entry.complement, observation: "Entrada lateral", phone: "456", email: entry.email });
 });
 
+test("quadro de redefinição acompanha solicitações e mantém erros visíveis", async () => {
+  let requests = [];
+  let failure = false;
+  const { elements, window } = await setup("", null, { request: async (url) => {
+    if (url === "/api/password-reset/requests") {
+      if (failure) throw new Error("Não foi possível consultar solicitações.");
+      return requests;
+    }
+    return [];
+  } });
+  const panel = elements.get("passwordResetRequestsPanel");
+  assert.equal(panel.hidden, true);
+  requests = [{ id: "r1", username: "ana", displayName: "Ana", email: "ana@example.test",
+    code: "123456", status: "pending", requestedAt: "2026-12-01T12:00:00Z", expiresAt: "2026-12-02T12:00:00Z" }];
+  window.dispatchEvent({ type: "userschange" });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(panel.hidden, false);
+  assert.equal(elements.get("passwordResetRequestsList").children.length, 1);
+  requests = [];
+  window.dispatchEvent({ type: "userschange" });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(panel.hidden, true);
+  failure = true;
+  window.dispatchEvent({ type: "userschange" });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(panel.hidden, false);
+  assert.match(elements.get("passwordResetRequestsError").textContent, /Não foi possível consultar/);
+});
+
 test("fornecedor mostra alertas, representantes e permite exclusão sem vínculos", async () => {
   const { elements, calls } = await setup("", null, { data: {
     "/api/suppliers": [
@@ -975,6 +1115,8 @@ test("fornecedor mostra alertas, representantes e permite exclusão sem vínculo
   assert.equal(first.children[0].children[1].textContent, "123.456.789-01");
   assert.deepEqual(first.children[0].children[2].children.map((badge) => badge.textContent), ["Sem representantes", "Cadastro incompleto"]);
   assert.ok(first.children[0].children[2].children.every((badge) => badge.className === "status-pill supplier-warning"));
+  assert.equal(first.children[1].children[0].hidden, true);
+  assert.equal(second.children[1].children[0].hidden, false);
   assert.equal(second.children[0].children[2].children.length, 0);
   await second.children[1].children[0].listeners.click();
   assert.equal(elements.get("supplierRepresentativesDialog").open, true);
@@ -991,6 +1133,7 @@ test("falha ao consultar representantes é exibida no diálogo", async () => {
     if (url === "/api/suppliers/s1/representatives") throw new Error("Falha na consulta.");
     return [];
   } });
+  assert.equal(elements.get("supplierList").children[0].children[1].children[0].hidden, false);
   await elements.get("supplierList").children[0].children[1].children[0].listeners.click();
   assert.equal(elements.get("supplierRepresentativesStatus").textContent, "Falha na consulta.");
 });
@@ -1511,8 +1654,10 @@ test("listas mostram os 10 cadastros recentes e a pesquisa continua incluindo os
 });
 
 test("departamento seleciona e salva endereço padrão entre locais cadastrados", async () => {
+  const notifications = [];
   const { elements, calls } = await setup("", null, {
     runDepartmentScript: true,
+    window: { showSystemToast: (message, type) => notifications.push([message, type]) },
     departments: [{ id: "d1", name: "Compras", color: "#37c85b", defaultDeliveryLocationId: "l1" }],
     data: { "/api/delivery-locations": [
       { id: "l1", name: "Almoxarifado", description: "Rua A, 10, Centro" },
@@ -1529,6 +1674,7 @@ test("departamento seleciona e salva endereço padrão entre locais cadastrados"
   await submit(elements.get("departmentForm"));
   const update = calls.find((call) => call.url === "/api/departments/d1" && call.options.method === "PATCH");
   assert.equal(JSON.parse(update.options.body).defaultDeliveryLocationId, "l2");
+  assert.deepEqual(notifications.pop(), ["Departamento salvo.", "success"]);
 });
 
 test("cartão de departamentos desaparece após excluir o último registro", async () => {
