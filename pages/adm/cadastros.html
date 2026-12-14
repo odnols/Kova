@@ -37,9 +37,12 @@
     </div>
     <p id="catalogAccess" class="notice" role="status">Verificando acesso...</p>
     <div id="catalogPanel" hidden>
-      <div class="field" style="margin-bottom: 20px;">
-        <label for="searchCatalog">Pesquisar</label>
-        <input id="searchCatalog" type="text" placeholder="Busque em todos os cadastros...">
+      <div class="admin-search-toolbar">
+        <div class="field admin-search-field">
+          <label for="searchCatalog">Pesquisar</label>
+          <input id="searchCatalog" type="text" placeholder="Busque em todos os cadastros...">
+        </div>
+        <button id="openImport" type="button" class="btn btn-secondary hidden admin-import-action"><span aria-hidden="true">📥</span> Importações</button>
       </div>
       <nav class="admin-tabs" aria-label="Guias de cadastros">
         <button type="button" class="btn btn-secondary" data-tab="tenders">Licitações</button>
@@ -50,7 +53,6 @@
         <button type="button" class="btn btn-secondary" data-tab="suppliers">Fornecedores</button>
         <button type="button" class="btn btn-secondary" data-tab="departments">Departamentos</button>
         <button type="button" class="btn btn-secondary" data-tab="users">Usuários</button>
-        <button id="openImport" type="button" class="btn btn-secondary hidden admin-import-action"><span aria-hidden="true">📥</span> Importações</button>
       </nav>
       <p id="catalogError" class="error" role="alert"></p>
       <p id="catalogStatus" class="muted" role="status"></p>

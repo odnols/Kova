@@ -122,10 +122,13 @@ test("importações não são inicializadas fora da página de cadastros", () =>
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "import-ui.js"), "utf8"), { document });
 });
 
-test("botão de importações fica junto às guias e não no menu principal", () => {
+test("botão de importações fica ao lado da pesquisa e fora das guias", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "pages", "adm", "cadastros.html"), "utf8");
+  const toolbar = html.match(/<div class="admin-search-toolbar">([\s\S]*?)<\/button>\s*<\/div>/)?.[0];
   const tabs = html.match(/<nav class="admin-tabs"[\s\S]*?<\/nav>/)?.[0];
+  assert.ok(toolbar);
   assert.ok(tabs);
-  assert.match(tabs, /id="openImport"[^>]*><span aria-hidden="true">📥<\/span> Importações<\/button>/);
+  assert.match(toolbar, /id="searchCatalog"[\s\S]*id="openImport"[^>]*><span aria-hidden="true">📥<\/span> Importações<\/button>/);
+  assert.doesNotMatch(tabs, /id="openImport"/);
   assert.doesNotMatch(html.match(/<nav class="main-nav"[\s\S]*?<\/nav>/)?.[0] || "", /Importações/);
 });

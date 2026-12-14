@@ -4060,6 +4060,19 @@ input {
     }
 }
 
+.admin-search-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+    margin-bottom: 20px
+}
+
+.admin-search-field {
+    flex: 1 1 250px;
+    min-width: 0
+}
+
 .admin-tabs {
     display: flex;
     flex-wrap: wrap;
@@ -4077,14 +4090,15 @@ input {
     color: #fff;
 }
 
-.admin-tabs .admin-import-action {
+.admin-search-toolbar .admin-import-action {
     margin-left: auto;
+    height: 39px;
     border: 1px solid #c99b3a;
     background: #fff3dc;
     color: #76500d;
 }
 
-[data-theme="dark"] .admin-tabs .admin-import-action {
+[data-theme="dark"] .admin-search-toolbar .admin-import-action {
     border-color: #8d7950;
     background: #3b3426;
     color: #e2c58d;
