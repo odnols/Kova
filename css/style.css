@@ -1278,7 +1278,7 @@ body {
 
 .order-row.cancelado,
 .supplier-card.cancelado>.order-meta {
-    color: white;
+    color: white !important;
 }
 
 .order-row .status-pill.concluido,
@@ -1865,7 +1865,7 @@ input {
 }
 
 [data-theme="dark"] .tender-desert td {
-    background: #3a414c
+    background: #262a30
 }
 
 .cancellation-card {
@@ -2301,7 +2301,7 @@ input {
     background: #3475de
 }
 
-.pickup-location-fields {
+.pickup-location-fields, #exemptionDocuments {
     grid-column: 1 / -1;
     margin: 0;
     padding: 16px;
@@ -2633,7 +2633,7 @@ input {
 }
 
 .items-table th:first-child {
-    text-align: left
+    text-align: center
 }
 
 .items-table.edit-items-table th {
@@ -3491,7 +3491,8 @@ input {
 }
 
 [data-theme="dark"] .pickup-toggle,
-[data-theme="dark"] .pickup-location-fields {
+[data-theme="dark"] .pickup-location-fields,
+[data-theme="dark"] #exemptionDocuments {
     background: #26354a;
     border-color: #40506a
 }
@@ -3592,6 +3593,11 @@ input {
     background: #44252c;
     border-color: #c65a65;
     outline-color: #c65a65
+}
+
+[data-theme="dark"] .order-row.overdue.cancelado{
+    background: rgba(0, 0, 0, .5);
+    outline-color: #000000;
 }
 
 [data-theme="dark"] .order-row.completed,

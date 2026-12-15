@@ -68,7 +68,7 @@
   const showItems = async (tender) => {
     const current = ++itemsSequence;
     hideItemDescription();
-    document.getElementById("tenderItemsTitle").textContent = `Itens de ${tender.name}`;
+    document.getElementById("tenderItemsTitle").textContent = tender.name;
     const tenderNumber = document.getElementById("tenderItemsNumber");
     tenderNumber.textContent = tender.number ? `Número: ${tender.number}` : "";
     tenderNumber.hidden = !tender.number;
