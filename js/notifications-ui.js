@@ -32,7 +32,7 @@
     unread = count;
     badge.textContent = String(count);
     badge.classList.toggle("hidden", count === 0);
-    button.setAttribute("aria-label", count ? `Notificações: ${count} não lidas` : "Notificações");
+    button.setAttribute("aria-label", count ? `🔔 Notificações: ${count} não lidas` : "🔔 Notificações");
     button.title = "";
   };
   const markRead = (entry, link) => {
@@ -54,7 +54,7 @@
       error.textContent = "";
       return true;
     }).catch((failure) => {
-      if (activeGeneration === generation) error.textContent = `Não foi possível marcar como vista: ${failure.message}`;
+      if (activeGeneration === generation) error.textContent = `⛓️‍💥 Não foi possível marcar como vista: ${failure.message}`;
       return false;
     }).finally(() => { if (pending.get(key) === promise) pending.delete(key); });
     pending.set(key, promise);
@@ -78,14 +78,14 @@
       link.href = target.href;
       const title = document.createElement("strong");
       title.textContent = entry.kind !== "user" ? notificationOrderLabel(entry.orderLabel)
-        : entry.type === "passwordReset" ? "Solicitação de redefinição de senha" : "Nova solicitação de cadastro";
+        : entry.type === "passwordReset" ? "🔑 Solicitação de redefinição de senha" : "👤 Solicitação de cadastro";
       const date = document.createElement("time");
       date.dateTime = entry.date;
       date.textContent = new Date(entry.date).toLocaleString("pt-BR");
       const text = document.createElement("p");
       text.textContent = entry.kind === "user"
-        ? entry.type === "passwordReset" ? `${entry.displayName} (${entry.username}) solicitou redefinição de senha.`
-          : `${entry.displayName} (${entry.username}) · ${entry.role === "fornecedor" ? "Fornecedor" : "Solicitador"}`
+        ? entry.type === "passwordReset" ? `${entry.displayName} (@${entry.username}) solicitou redefinição de senha.`
+          : `${entry.displayName} (@${entry.username}) · ${entry.role === "fornecedor" ? "Fornecedor" : "Solicitador"}`
         : entry.text;
       link.append(title, date, text);
       link.addEventListener("mouseenter", () => { void markRead(entry, link); });
@@ -134,7 +134,7 @@
         const entries = index === 0 ? result?.events : result?.notifications;
         if (!result || !Number.isSafeInteger(result.unread) || result.unread < 0 || !Array.isArray(entries) ||
             (index === 1 && !username)) {
-          failures.push("Resposta de notificações inválida.");
+          failures.push("⛓️‍💥 Resposta de notificações inválida.");
           return;
         }
         totalUnread += result.unread;
@@ -144,20 +144,20 @@
       });
       events.sort((a, b) => Number(a.read) - Number(b.read) || String(b.date).localeCompare(String(a.date)));
       setCount(totalUnread);
-      const message = failures.length ? `Não foi possível carregar todas as notificações: ${failures.join(" ")}` : "";
+      const message = failures.length ? `🚫 Não foi possível carregar todas as notificações: ${failures.join(" ")}` : "";
       error.textContent = message;
       button.title = message;
       if (renderList) {
         dialog.querySelector("#notificationHint").textContent = totalUnread > events.filter((entry) => !entry.read).length
-          ? "Há mais notificações não lidas. Feche e abra a caixa após visualizar as exibidas." : "";
+          ? "📫 Há mais notificações não lidas. Feche e abra a caixa após visualizar as exibidas." : "";
         render(events);
         if (!events.length && failures.length) {
-          list.children[0].textContent = "Não foi possível carregar as notificações. Verifique a conexão e tente novamente.";
+          list.children[0].textContent = "🚫 Não foi possível carregar as notificações. Verifique a conexão e tente novamente.";
         }
       }
     } catch (failure) {
       if (activeGeneration === generation) {
-        const message = `Não foi possível carregar as notificações: ${failure.message}`;
+        const message = `🚫 Não foi possível carregar as notificações: ${failure.message}`;
         error.textContent = message;
         setCount(0);
         button.title = message;
@@ -165,7 +165,7 @@
           list.replaceChildren();
           const unavailable = document.createElement("p");
           unavailable.className = "comments-empty";
-          unavailable.textContent = "Não foi possível carregar as notificações. Verifique a conexão e tente novamente.";
+          unavailable.textContent = "🚫 Não foi possível carregar as notificações. Verifique a conexão e tente novamente.";
           list.appendChild(unavailable);
         }
       }

@@ -1165,18 +1165,18 @@ body {
 }
 
 .deadline-pill.on-time {
-    background: #e2f6ec;
-    color: #24784c
+    background: #95dbb8;
+    color: #0e492a;
 }
 
 .deadline-pill.pickup-required-pill {
-    background: #e2f6ec;
-    color: #24784c
+    background: #bfc7c3;
+    color: #262927;
 }
 
 :root:not([data-theme="dark"]) #orderDescription .deadline-pill.on-time {
-    background: #bbe3c9;
-    color: #175d39
+    background: #95dbb8;
+    color: #0e492a;
 }
 
 .deadline-pill.warning {
@@ -1265,14 +1265,20 @@ body {
 
 .order-row.completed,
 .supplier-card.completed {
-    border-color: #c3e8d1;
+    border-color: #95dbb8;
     background: #e2f6ec
 }
 
 .order-row.cancelado,
 .supplier-card.cancelado {
     outline: 2px solid #000;
+    background: rgba(0, 0, 0, .4);
     outline-offset: -2px
+}
+
+.order-row.cancelado,
+.supplier-card.cancelado>.order-meta {
+    color: white;
 }
 
 .order-row .status-pill.concluido,
@@ -3086,7 +3092,8 @@ input {
     max-width: 100%;
     height: 100vh;
     max-height: 100vh;
-    border-radius: 0
+    border-radius: 0;
+    overflow-y: hidden;
 }
 
 .comments-list {
@@ -3220,7 +3227,7 @@ input {
     padding-top: 0
 }
 
-#issuedDocumentSection.hidden + #invoicesSection {
+#issuedDocumentSection.hidden+#invoicesSection {
     border-top: none;
     padding-top: 0
 }
@@ -3345,7 +3352,7 @@ input {
 }
 
 .comment {
-    background: #fff;
+    background: #ececec;
     border: 1px solid var(--line);
     border-radius: 8px;
     padding: 10px

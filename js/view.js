@@ -34,7 +34,7 @@
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   };
-  const isOverdue = (order) => order.status === "em aberto" && order.data_entrega && order.data_entrega < localDate();
+  const isOverdue = (order) => order.status === "em aberto" && order.data_entrega && order.data_entrega < localDate() || order.status === "cancelado";
   const displayOrderLabel = (order) => order.identificado && order.tipo_documento && order.AF && /^\d{4}/.test(order.data)
     ? `${order.data.slice(2, 4)} ${order.tipo_documento} ${order.AF.replace(/^0+(?=\d)/, "")}`
     : orderLabel(order);
