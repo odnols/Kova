@@ -502,7 +502,7 @@ test("local de coleta aparece com mapa na guia de informações do pedido", asyn
   });
   elements.get("detailInfoTab").listeners.click();
   assert.equal(maps.length, 1);
-  assert.equal(maps[0].title, "Local de retirada");
+  assert.equal(maps[0].title, "Local de coleta");
   assert.equal(maps[0].location.name, "Almoxarifado");
   assert.equal(maps[0].location.description, "CEP: 01001-000, Nº 12 - Praça da Sé, Centro, São Paulo - SP, Complemento: Portão lateral");
 });

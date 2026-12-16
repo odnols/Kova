@@ -142,7 +142,7 @@
       name: pickupLocation.name,
       description: window.OrderData.pickupLocationDescription(pickupLocation)
     } : order.deliveryLocation;
-    const title = pickupLocation ? "Local de retirada" : "Local de entrega";
+    const title = pickupLocation ? "Local de coleta" : "Local de entrega";
     const mapKey = JSON.stringify([title, location || null]);
     if (deliveryMapKey !== mapKey) {
       deliveryMapKey = mapKey;

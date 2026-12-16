@@ -30,6 +30,11 @@
     return order.status === "em aberto" && validDate && order.data_entrega < today() ? " overdue"
       : validDate && order.data_entrega >= today() ? " on-time" : "";
   };
+  const pickupLabel = (order, date) => {
+    return order.pickupRequired && order.status === "em aberto"
+      ? '<span class="deadline-pill pickup-required-pill">Necessita coleta, verificar detalhes</span>'
+      : `<span class="deadline-pill${deadlineClass(order, date)}">Prazo de entrega: <strong>${escapeHtml(date)}</strong></span>`;
+  };
   const renderOrder = (order) => {
     const date = formatDate(order.data_entrega);
     const deadline = deadlineClass(order, date);
@@ -43,7 +48,7 @@
         <h3>${escapeHtml(order.descricao)}</h3>
         <p class="muted small">${escapeHtml(order.fornecedor || "Fornecedor não informado")}</p>
       </div><span class="status-pill${order.status === "concluido" ? " concluido" : ""}">${escapeHtml(order.status === "concluido" ? "Finalizado" : order.status === "em aberto" ? "Em aberto" : order.status)}</span></div>
-      <div class="supplier-order-meta"><span class="deadline-pill${deadline}">Prazo de entrega: <strong>${escapeHtml(date)}</strong></span></div>
+      <div class="supplier-order-meta">${pickupLabel(order, date)}</div>
       <div class="table-scroll"><table class="items-table consolidated-table"><thead><tr><th scope="col">Lote</th><th scope="col">Item</th><th scope="col">Descrição</th><th scope="col">Quantidade</th></tr></thead><tbody>${visibleItems.map((item) =>
         `<tr><td><span class="tender-item-value">${escapeHtml(formatItemIndex(item.lot ?? item.lote))}</span></td><td><span class="tender-item-value">${escapeHtml(formatItemIndex(item.number ?? item.numero))}</span></td><td><div class="requested-item-summary"><span class="tender-item-value table-item-description"><span>${escapeHtml(shortItemDescription(item.descricao))}</span></span><button type="button" class="item-info" data-description="${escapeHtml(item.fullDescription || item.descricao)}" data-unit="${escapeHtml(item.unidade || "")}" aria-label="Descrição completa de ${escapeHtml(item.descricao)}" aria-describedby="deliveryDescription">i</button></div></td><td><span class="tender-item-value">${escapeHtml(item.quantidade)}</span></td></tr>`
       ).join("")}</tbody></table></div>
@@ -52,7 +57,7 @@
   };
   const renderSummaryOrder = (order) => {
     const date = formatDate(order.data_entrega);
-    return `<article class="delivery-summary-order"><div class="summary-left">${orderLink(order)}<span>${escapeHtml(order.descricao)}</span><span>${escapeHtml(order.fornecedor || "Fornecedor não informado")}</span></div><div class="summary-right"><span class="deadline-pill${deadlineClass(order, date)}">Prazo de entrega: <strong>${escapeHtml(date)}</strong></span><span class="deadline-pill">Em aberto: <strong>${escapeHtml(money(order.valor_aberto))}</strong></span></div></article>`;
+    return `<article class="delivery-summary-order"><div class="summary-left">${orderLink(order)}<span>${escapeHtml(order.descricao)}</span><span>${escapeHtml(order.fornecedor || "Fornecedor não informado")}</span></div><div class="summary-right">${pickupLabel(order, date)}<span class="deadline-pill">Em aberto: <strong>${escapeHtml(money(order.valor_aberto))}</strong></span></div></article>`;
   };
   const render = (orders) => {
     hideDescription();
@@ -80,14 +85,14 @@
         <div class="delivery-location-heading"><div><h2>${escapeHtml(group.name)}</h2>${group.description ? `<p class="muted delivery-address">${escapeHtml(group.description)}</p>` : ""}</div>
         <button type="button" class="btn btn-secondary delivery-summary-toggle" aria-expanded="false" aria-controls="delivery-summary-${index}">Ver em lista</button></div>
         <div class="delivery-normal"><div class="supplier-cards">${group.orders.map(renderOrder).join("")}</div>
-        <p class="delivery-location-total">Valor em aberto das AFs e OS do ${placeLabel}: <strong>${escapeHtml(totalOrders(group.orders))}</strong></p></div>
+        <p class="delivery-location-total">Valor em aberto dos pedidos no ${placeLabel}: <strong>${escapeHtml(totalOrders(group.orders))}</strong></p></div>
         <div id="delivery-summary-${index}" class="delivery-summary" hidden>
           ${pending.length ? pending.map(renderSummaryOrder).join("") : `<p class="muted">Nenhuma AF em aberto neste endereço.</p>`}
-          <p class="delivery-location-total">Valor em aberto das AFs listadas: <strong>${escapeHtml(totalOrders(pending))}</strong></p>
+          <p class="delivery-location-total">Valor em aberto dos pedidos: <strong>${escapeHtml(totalOrders(pending))}</strong></p>
         </div></section>`;
     }).join("");
     $("deliveryStatus").textContent = sorted.length ? "" :
-      `Nenhum pedido disponível para ${pickupMode ? "retirada" : "entrega"}.`;
+      `Nenhum pedido disponível para ${pickupMode ? "coleta" : "entrega"}.`;
   };
   $("deliveryModeFilters").addEventListener("click", (event) => {
     const button = event.target.closest("[data-delivery-mode]");
