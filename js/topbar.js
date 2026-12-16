@@ -21,10 +21,17 @@
   let toastCleanupTimer;
   let toastSource = "";
   const startupMessages = [
-    "API em inicialização. Aguarde um momento.",
-    "A API está acordando. Já voltamos!",
-    "Preparando a API para atender você. Só um instante.",
-    "A conexão com a API está sendo preparada. Aguarde, por favor."
+    "Sincronizando dados...",
+    "Preparando as coisas...",
+    "Organizando tudo por aqui...",
+    "Ajeitando os últimos detalhes...",
+    "Acordando os servidores...",
+    "Rebobinando os pedidos...",
+    "Quase tudo pronto...",
+    "Só um minutinho...",
+    "Esquentando os motores...",
+    "Deixando tudo nos trinques...",
+    "Carregando as informações..."
   ];
   const positionToast = () => {
     const bottom = bar.getBoundingClientRect ? bar.getBoundingClientRect().bottom : bar.offsetHeight;
