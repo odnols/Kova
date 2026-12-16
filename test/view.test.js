@@ -110,7 +110,7 @@ test("lista mantém AF/OS e exibe aviso de coleta somente para pedidos em aberto
   assert.match(buyerHtml, /class="status-pill cancelado cancellation-date-pill">Cancelado em: 2026-12-10<\/span>/);
   assert.doesNotMatch(buyerHtml, /Em aberto/);
   assert.match(buyerHtml, /class="table-document-link" href="pedido\.html\?id=2026-OS-1423"[^>]*><span aria-hidden="true">🔗<\/span> OS 1423<\/a>/);
-  assert.doesNotMatch(buyerHtml, /Necessita coleta, verificar detalhes/);
+  assert.doesNotMatch(buyerHtml, /Necessita coleta, verificar detalhes no 🔗/);
   buyer.buttons.find((button) => button.dataset.status === "cancelado").listeners.click();
   assert.match(buyer.get("ordersList").innerHTML, /PED-CANCELADO/);
 
@@ -120,17 +120,17 @@ test("lista mantém AF/OS e exibe aviso de coleta somente para pedidos em aberto
   assert.match(supplierHtml, /class="status-pill cancelado cancellation-date-pill">Cancelado em: 2026-12-10<\/span>/);
   assert.doesNotMatch(supplierHtml, /Em aberto/);
   assert.match(supplierHtml, /class="table-document-link" href="pedido\.html\?id=2026-OS-1423"[^>]*><span aria-hidden="true">🔗<\/span> OS 1423<\/a>/);
-  assert.doesNotMatch(supplierHtml, /Necessita coleta, verificar detalhes/);
+  assert.doesNotMatch(supplierHtml, /Necessita coleta, verificar detalhes no 🔗/);
 
   const openPickup = { ...cancelledPickup, id: "PED-COLETA", status: "em aberto" };
   const open = await setup({ orders: [openPickup] });
   const openHtml = open.get("ordersList").innerHTML;
   assert.match(openHtml, /class="table-document-link" href="pedido\.html\?id=2026-OS-1423"[^>]*><span aria-hidden="true">🔗<\/span> OS 1423<\/a>/);
-  assert.match(openHtml, /class="deadline-pill pickup-required-pill">Necessita coleta, verificar detalhes<\/span>/);
+  assert.match(openHtml, /class="deadline-pill pickup-required-pill">Necessita coleta, verificar detalhes no 🔗<\/span>/);
   assert.match(openHtml, /Em aberto/);
   assert.doesNotMatch(openHtml, /Prazo de entrega:/);
   const openSupplier = await setup({ orders: [openPickup], role: "fornecedor" });
-  assert.match(openSupplier.get("ordersList").innerHTML, /class="deadline-pill pickup-required-pill">Necessita coleta, verificar detalhes<\/span>/);
+  assert.match(openSupplier.get("ordersList").innerHTML, /class="deadline-pill pickup-required-pill">Necessita coleta, verificar detalhes no 🔗<\/span>/);
 
   const page = fs.readFileSync(path.join(__dirname, "..", "pages", "pedidos", "pedidos.html"), "utf8");
   const css = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");

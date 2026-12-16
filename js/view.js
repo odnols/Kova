@@ -46,7 +46,7 @@
     return `<a class="table-document-link" href="pedido.html?id=${encodeURIComponent(identifier)}" aria-label="Abrir ${escapeHtml(label)} de ${document[1]}"><span aria-hidden="true">🔗</span> ${escapeHtml(label)}</a>`;
   };
   const pickupLabel = (order) => order.pickupRequired && order.status === "em aberto"
-    ? '<span class="deadline-pill pickup-required-pill">Necessita coleta, verificar detalhes</span>'
+    ? '<span class="deadline-pill pickup-required-pill">Necessita coleta, verificar detalhes no 🔗</span>'
     : "";
   const deadlineClass = (order) => isOverdue(order) ? " overdue" :
     order.data_entrega >= localDate() ? " on-time" : "";

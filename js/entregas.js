@@ -32,7 +32,7 @@
   };
   const pickupLabel = (order, date) => {
     return order.pickupRequired && order.status === "em aberto"
-      ? '<span class="deadline-pill pickup-required-pill">Necessita coleta, verificar detalhes</span>'
+      ? '<span class="deadline-pill pickup-required-pill">Necessita coleta, verificar detalhes no 🔗</span>'
       : `<span class="deadline-pill${deadlineClass(order, date)}">Prazo de entrega: <strong>${escapeHtml(date)}</strong></span>`;
   };
   const renderOrder = (order) => {
