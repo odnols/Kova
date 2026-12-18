@@ -39,6 +39,31 @@
     task.catch(() => cache.delete(query));
     return task;
   };
+  const lookupPhoton = async (query) => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=1&lang=pt`, {
+        signal: controller.signal
+      });
+      if (!response.ok) throw new Error(`Consulta alternativa do mapa indisponível (HTTP ${response.status}).`);
+      const data = await response.json();
+      const feature = data.features?.[0];
+      const coordinates = feature?.geometry?.coordinates;
+      const country = feature?.properties?.countrycode;
+      if (!Array.isArray(coordinates) || coordinates.length < 2 || (country && country.toUpperCase() !== "BR")) {
+        throw new Error("Endereço não encontrado no mapa.");
+      }
+      const lon = Number(coordinates[0]);
+      const lat = Number(coordinates[1]);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+        throw new Error("Coordenadas inválidas retornadas pelo serviço de mapa.");
+      }
+      return [lat, lon];
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
   const clear = (root) => {
     for (const [element, state] of maps) {
       if (root === element || root.contains(element)) {
@@ -69,16 +94,22 @@
     addressLine.className = "delivery-map-address muted small";
     addressLine.textContent = location.description;
     container.append(addressLine, status);
-    // Preserve logradouro, bairro, município/UF e CEP in geocoding queries.
-    const address = location.description.match(/^CEP:\\s*([\\d-]+),\\s*Nº\\s*(\\d+)(?:\\s*-\\s*(.*))?$/i);
-    const streetAndDistrict = address?.[3]?.replace(/,\\s*Complemento:\\s*.*$/i, "").trim();
-    const queries = address
+    // Interpreta CEP, número e endereço sem perder bairro/município/UF.
+    const addressMatch = location.description.match(/^CEP:\s*([\d-]+),\s*Nº\s*(\d+)(?:\s*-\s*(.*))?$/i);
+    const addressText = addressMatch?.[3]?.replace(/,\s*Complemento:\s*.*$/i, "").trim();
+    const cep = addressMatch?.[1]?.replace(/\D/g, "");
+    const number = addressMatch?.[2];
+    const queries = addressMatch
       ? [...new Set([
-          [streetAndDistrict, address[2], address[1], "Brasil"],
-          [streetAndDistrict, address[1], "Brasil"],
-          [address[1], "Brasil"]
+          // Prioriza logradouro + número + bairro/cidade presentes no cadastro.
+          [addressText, number, "Brasil"],
+          [addressText, "Brasil"],
+          // O CEP pode identificar o logradouro mesmo quando o nome não é indexado.
+          [cep, number, addressText, "Brasil"],
+          [cep, addressText, "Brasil"],
+          [cep, "Brasil"]
         ].map((parts) => parts.filter(Boolean).join(", ")))]
-      : [location.description, `${location.description}, Brasil`];
+      : [...new Set([location.description, `${location.description}, Brasil`])];
     const canvas = document.createElement("div");
     canvas.className = "delivery-map-canvas";
     canvas.hidden = true;
@@ -91,7 +122,29 @@
       setStatus("Carregando mapa...");
       try {
         if (!window.L) throw new Error("Não foi possível carregar o mapa.");
-        const point = await lookup(query);
+        let point = null;
+        let lastError = null;
+        for (const candidate of queries) {
+          try {
+            point = await lookup(candidate);
+            break;
+          } catch (error) {
+            lastError = error;
+          }
+        }
+        if (!point) {
+          // Serviço alternativo baseado em dados do OpenStreetMap para logradouros
+          // que não aparecem na busca principal do Nominatim.
+          for (const candidate of queries.slice(0, 3)) {
+            try {
+              point = await lookupPhoton(candidate);
+              break;
+            } catch (error) {
+              lastError = error;
+            }
+          }
+        }
+        if (!point) throw lastError || new Error("Endereço não encontrado no mapa.");
         if (maps.get(container) !== state || !container.isConnected) return;
         canvas.hidden = false;
         state.map = window.L.map(canvas).setView(point, 18);
