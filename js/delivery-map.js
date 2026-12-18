@@ -15,7 +15,7 @@
       try {
         results = await Promise.race([
           (async () => {
-            const response = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1`,
+            const response = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1&countrycodes=br&accept-language=pt-BR&addressdetails=1`,
               { signal: controller.signal });
             if (!response.ok) throw new Error(`Consulta de mapa indisponível (HTTP ${response.status}).`);
             return response.json();
@@ -69,9 +69,16 @@
     addressLine.className = "delivery-map-address muted small";
     addressLine.textContent = location.description;
     container.append(addressLine, status);
-    const address = location.description.match(/^CEP:\s*([\d-]+),\s*Nº\s*(\d+)(?:\s*-\s*(.*))?$/i);
-    const street = address?.[3]?.replace(/,\s*Complemento:\s*.*$/i, "");
-    const query = address ? [street, address[2], address[1], "Brasil"].filter(Boolean).join(", ") : location.description;
+    // Preserve logradouro, bairro, município/UF e CEP in geocoding queries.
+    const address = location.description.match(/^CEP:\\s*([\\d-]+),\\s*Nº\\s*(\\d+)(?:\\s*-\\s*(.*))?$/i);
+    const streetAndDistrict = address?.[3]?.replace(/,\\s*Complemento:\\s*.*$/i, "").trim();
+    const queries = address
+      ? [...new Set([
+          [streetAndDistrict, address[2], address[1], "Brasil"],
+          [streetAndDistrict, address[1], "Brasil"],
+          [address[1], "Brasil"]
+        ].map((parts) => parts.filter(Boolean).join(", ")))]
+      : [location.description, `${location.description}, Brasil`];
     const canvas = document.createElement("div");
     canvas.className = "delivery-map-canvas";
     canvas.hidden = true;
