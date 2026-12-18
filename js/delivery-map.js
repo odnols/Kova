@@ -39,6 +39,54 @@
     task.catch(() => cache.delete(query));
     return task;
   };
+
+  const lookupStructured = async ({ cep, number, street, city, state }) => {
+    const cacheKey = `structured:${cep}:${number}:${street}:${city}:${state}`;
+    if (cache.has(cacheKey)) return cache.get(cacheKey);
+    const task = queue.then(async () => {
+      await new Promise((resolve) => setTimeout(resolve, Math.max(0, lastLookup + 1100 - Date.now())));
+      lastLookup = Date.now();
+      const params = new URLSearchParams({
+        street: `${number} ${street}`,
+        postalcode: cep,
+        city: city || "",
+        state: state || "São Paulo",
+        country: "Brasil",
+        countrycodes: "br",
+        format: "jsonv2",
+        addressdetails: "1",
+        limit: "10",
+        "accept-language": "pt-BR"
+      });
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      try {
+        const response = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, { signal: controller.signal });
+        if (!response.ok) throw new Error(`Consulta de mapa indisponível (HTTP ${response.status}).`);
+        const results = await response.json();
+        // Nunca posiciona no centro da rua/CEP: exige correspondência do número predial.
+        const exact = results.find((item) => String(item.address?.house_number || "").trim().toLocaleLowerCase("pt-BR") === String(number).trim().toLocaleLowerCase("pt-BR"));
+        if (!exact) throw new Error(`O OpenStreetMap não retornou o número ${number} como endereço predial exato. O mapa não será colocado em um ponto aproximado.`);
+        const lat = Number(exact.lat), lon = Number(exact.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new Error("Coordenadas inválidas retornadas pelo mapa.");
+        return [lat, lon];
+      } finally { clearTimeout(timeout); }
+    });
+    queue = task.catch(() => {});
+    cache.set(cacheKey, task);
+    task.catch(() => cache.delete(cacheKey));
+    return task;
+  };
+  const lookupCep = async (cep) => {
+    const cleanCep = String(cep || "").replace(/\D/g, "");
+    if (!/^\d{8}$/.test(cleanCep)) throw new Error("CEP inválido para consulta do endereço.");
+    const response = await fetch(`https://viacep.com.br/ws/${cleanCep}/json/`);
+    if (!response.ok) throw new Error("Não foi possível consultar os dados do CEP.");
+    const data = await response.json();
+    if (data.erro || !data.logradouro || !data.localidade) throw new Error("O CEP não retornou logradouro e município suficientes para localizar o imóvel.");
+    return data;
+  };
+
   const lookupPhoton = async (query) => {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
@@ -124,23 +172,39 @@
         if (!window.L) throw new Error("Não foi possível carregar o mapa.");
         let point = null;
         let lastError = null;
-        for (const candidate of queries) {
+        if (addressMatch && cep && number) {
+          // Para endereços com CEP e número, resolve primeiro o logradouro pelo CEP
+          // e consulta o número predial de forma estruturada. Não aceita centroide de rua/CEP.
           try {
-            point = await lookup(candidate);
-            break;
-          } catch (error) {
-            lastError = error;
+            const cepData = await lookupCep(cep);
+            point = await lookupStructured({
+              cep: cepData.cep || cep,
+              number,
+              street: cepData.logradouro,
+              city: cepData.localidade,
+              state: cepData.uf
+            });
+          } catch (error) { lastError = error; }
+          if (!point) {
+            // Se o serviço postal não fornecer o logradouro, tenta o texto cadastrado,
+            // ainda exigindo que o resultado do OSM contenha exatamente o número.
+            const street = (addressText || "").split(/,| - /)[0].trim();
+            if (street && !/^complemento:/i.test(street)) {
+              try {
+                const cepData = await lookupCep(cep);
+                point = await lookupStructured({ cep, number, street, city: cepData.localidade, state: cepData.uf });
+              } catch (error) { lastError = error; }
+            }
           }
-        }
-        if (!point) {
-          // Serviço alternativo baseado em dados do OpenStreetMap para logradouros
-          // que não aparecem na busca principal do Nominatim.
-          for (const candidate of queries.slice(0, 3)) {
-            try {
-              point = await lookupPhoton(candidate);
-              break;
-            } catch (error) {
-              lastError = error;
+        } else {
+          for (const candidate of queries) {
+            try { point = await lookup(candidate); break; }
+            catch (error) { lastError = error; }
+          }
+          if (!point) {
+            for (const candidate of queries.slice(0, 3)) {
+              try { point = await lookupPhoton(candidate); break; }
+              catch (error) { lastError = error; }
             }
           }
         }
