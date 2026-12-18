@@ -61,12 +61,29 @@
     };
     return { render, load };
   };
-  const deliveryLocationLabel = (location) => [location.name, location.description].filter(Boolean).join(" — ");
+  const formatDeliveryAddress = (description) => {
+    const value = String(description || "").trim();
+    const match = value.match(/^CEP:\s*([\d-]+),\s*Nº\s*([^,]+?)(?:\s*-\s*(.*))?$/i);
+    if (!match) return value;
+    const [, cep, number, rawAddress = ""] = match;
+    const parts = rawAddress.split(",").map((part) => part.trim()).filter(Boolean);
+    const complementIndex = parts.findIndex((part) => /^Complemento:/i.test(part));
+    const complement = complementIndex >= 0 ? parts.splice(complementIndex).join(", ") : "";
+    if (parts.length < 3) return value;
+    const street = parts[0];
+    const neighborhood = parts[1];
+    const municipality = parts.slice(2).join(", ").match(/^(.*?)\s*-\s*([A-Z]{2})$/i);
+    if (!municipality) return value;
+    const formatted = `${street}, n° ${number} - ${neighborhood} - ${municipality[1].trim()} / ${municipality[2].toUpperCase()}; CEP: ${cep}`;
+    return complement ? `${formatted} (${complement})` : formatted;
+  };
+  const deliveryLocationLabel = (location) => [location.name, formatDeliveryAddress(location.description)].filter(Boolean).join(" — ");
   const pickupLocationDescription = (location) => {
     if (!location) return "";
     const address = [location.address, location.complement && `Complemento: ${location.complement}`].filter(Boolean).join(", ");
     return `CEP: ${location.cep}, Nº ${location.number}${address ? ` - ${address}` : ""}`;
   };
+  const pickupLocationLabel = (location) => formatDeliveryAddress(pickupLocationDescription(location));
   const nationalHolidays = (year) => {
     const a = year % 19;
     const b = Math.floor(year / 100);
@@ -573,5 +590,5 @@
       method: "PATCH", auth: true, body: JSON.stringify(updateData)
     }));
   };
-  window.OrderData = Object.freeze({ money, shortItemDescription, natureLabel, bindSupplierShare, deliveryLocationLabel, pickupLocationDescription, estimateDeadline, bindUnitPriceInput, renderItemDescription, positionDescriptionTooltip, scrollDescriptionTooltip, bindDescriptionTooltip, bindSynchronizedScroll, bindDesdobroFields, formatDate, normalizeOrder, loadOrders, loadDeliveryOrders, saveOrder, setStatus, orderLabel, displayOrderLabel, orderIdentifier, completionDate, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, lookupCep, cepAddress, bindCepAddress, supplierContactSummary, generateShareCode });
+  window.OrderData = Object.freeze({ money, shortItemDescription, natureLabel, bindSupplierShare, formatDeliveryAddress, deliveryLocationLabel, pickupLocationDescription, pickupLocationLabel, estimateDeadline, bindUnitPriceInput, renderItemDescription, positionDescriptionTooltip, scrollDescriptionTooltip, bindDescriptionTooltip, bindSynchronizedScroll, bindDesdobroFields, formatDate, normalizeOrder, loadOrders, loadDeliveryOrders, saveOrder, setStatus, orderLabel, displayOrderLabel, orderIdentifier, completionDate, matchesOrderIdentifier, request, waitForApi, supplierCodeFromDocument, supplierKey, normalizeTaxDocument, formatTaxDocument, formatTaxDocumentInput, formatCep, lookupCep, cepAddress, bindCepAddress, supplierContactSummary, generateShareCode });
 })();

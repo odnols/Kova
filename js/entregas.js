@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const { loadDeliveryOrders, orderIdentifier, money, shortItemDescription, formatDate, bindDescriptionTooltip, pickupLocationDescription } = window.OrderData;
+  const { loadDeliveryOrders, orderIdentifier, money, shortItemDescription, formatDate, bindDescriptionTooltip, pickupLocationDescription, formatDeliveryAddress, pickupLocationLabel } = window.OrderData;
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g,
     (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   const results = $("deliveryResults");
@@ -69,7 +69,7 @@
       const key = pickupMode
         ? JSON.stringify([location?.name, location?.cep, location?.number, location?.address, location?.complement])
         : location && order.deliveryLocationId ? order.deliveryLocationId : "";
-      const description = pickupMode ? pickupLocationDescription(location) : location?.description || "";
+      const description = pickupMode ? pickupLocationLabel(location) : formatDeliveryAddress(location?.description || "");
       if (!groups.has(key)) groups.set(key, {
         name: location?.name || (pickupMode ? "Local de coleta não informado" : "Endereço não informado"),
         description, orders: []

@@ -66,7 +66,7 @@
         const results = await response.json();
         // Nunca posiciona no centro da rua/CEP: exige correspondência do número predial.
         const exact = results.find((item) => String(item.address?.house_number || "").trim().toLocaleLowerCase("pt-BR") === String(number).trim().toLocaleLowerCase("pt-BR"));
-        if (!exact) throw new Error(`O OpenStreetMap não retornou o número ${number} como endereço predial exato. O mapa não será colocado em um ponto aproximado.`);
+        if (!exact) throw new Error(`O endereço exato não foi encontrado no OpenStreetMap, em caso de dúvida, verifique o Street View.`);
         const lat = Number(exact.lat), lon = Number(exact.lon);
         if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new Error("Coordenadas inválidas retornadas pelo mapa.");
         return [lat, lon];
@@ -140,7 +140,7 @@
     }
     const addressLine = document.createElement("p");
     addressLine.className = "delivery-map-address muted small";
-    addressLine.textContent = location.description;
+    addressLine.textContent = window.OrderData?.formatDeliveryAddress?.(location.description) || location.description;
     container.append(addressLine, status);
     // Interpreta CEP, número e endereço sem perder bairro/município/UF.
     const addressMatch = location.description.match(/^CEP:\s*([\d-]+),\s*Nº\s*(\d+)(?:\s*-\s*(.*))?$/i);
@@ -162,7 +162,14 @@
     canvas.className = "delivery-map-canvas";
     canvas.hidden = true;
     canvas.setAttribute("aria-label", `Mapa do ${title.toLocaleLowerCase("pt-BR")} ${location.name}`);
-    container.appendChild(canvas);
+    const streetViewLink = document.createElement("a");
+    streetViewLink.className = "delivery-map-streetview";
+    streetViewLink.textContent = "🔗 Ver no Street View";
+    streetViewLink.target = "_blank";
+    streetViewLink.rel = "noopener noreferrer";
+    streetViewLink.hidden = true;
+    streetViewLink.setAttribute("aria-label", "Abrir esta localização no Google Maps Street View em uma nova aba");
+    container.append(canvas, streetViewLink);
     const state = {};
     maps.set(container, state);
     const load = async () => {
@@ -216,6 +223,9 @@
           attribution: "© OpenStreetMap contributors", maxZoom: 19
         }).addTo(state.map);
         window.L.marker(point).addTo(state.map);
+        // Abre o panorama mais próximo disponível no Google Maps para as coordenadas do mapa.
+        streetViewLink.href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${encodeURIComponent(`${point[0]},${point[1]}`)}`;
+        streetViewLink.hidden = false;
         setStatus(onStatus ? "Confira o endereço e a prévia do mapa." : "");
       } catch (error) {
         if (maps.get(container) === state) setStatus(error.name === "TypeError"
