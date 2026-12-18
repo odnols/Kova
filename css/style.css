@@ -394,7 +394,8 @@ body {
     font: 600 13px 'DM Sans', sans-serif;
     cursor: pointer;
     text-decoration: none;
-    transition: .15s
+    transition: .15s;
+    text-align: center;
 }
 
 .btn:hover {
@@ -846,7 +847,7 @@ body {
 }
 
 .supplier-items th:nth-child(3) {
-    width: 26%
+    width: 50%
 }
 
 .supplier-items th:nth-child(5) {
