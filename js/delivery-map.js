@@ -167,8 +167,11 @@
     streetViewLink.textContent = "🔗 Ver no Street View";
     streetViewLink.target = "_blank";
     streetViewLink.rel = "noopener noreferrer";
-    streetViewLink.hidden = true;
-    streetViewLink.setAttribute("aria-label", "Abrir esta localização no Google Maps Street View em uma nova aba");
+    streetViewLink.setAttribute("aria-label", "Abrir esta localização no Google Maps em uma nova aba");
+    // O link fica disponível mesmo quando a consulta ou os tiles do OpenStreetMap falham.
+    // Até obter coordenadas, abre a pesquisa do endereço no Google Maps.
+    streetViewLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location.description)}`;
+    streetViewLink.hidden = false;
     container.append(canvas, streetViewLink);
     const state = {};
     maps.set(container, state);

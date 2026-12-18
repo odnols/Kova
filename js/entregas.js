@@ -14,6 +14,14 @@
     /^(\d{4})-(AF|OS)-\d+$/.test(orderIdentifier(order));
   const formatItemIndex = (value) => escapeHtml(value === "" ? "—" : value ?? "—");
   const totalOrders = (orders) => money(orders.reduce((sum, order) => sum + order.valor_aberto, 0));
+  const deliveryLocationDescription = (location) => {
+    if (!location) return "";
+    // Endereços de entrega podem chegar como descrição textual ou como campos
+    // estruturados (CEP, número, logradouro e complemento), assim como a coleta.
+    const rawDescription = location.description ||
+      (location.cep ? pickupLocationDescription(location) : location.address || "");
+    return formatDeliveryAddress?.(rawDescription) || rawDescription;
+  };
   const orderLink = (order) => {
     const identifier = orderIdentifier(order);
     const match = /^(\d{4})-(AF|OS)-(\d+)$/.exec(identifier);
@@ -69,7 +77,7 @@
       const key = pickupMode
         ? JSON.stringify([location?.name, location?.cep, location?.number, location?.address, location?.complement])
         : location && order.deliveryLocationId ? order.deliveryLocationId : "";
-      const description = pickupMode ? pickupLocationLabel(location) : formatDeliveryAddress(location?.description || "");
+      const description = pickupMode ? pickupLocationLabel(location) : deliveryLocationDescription(location);
       if (!groups.has(key)) groups.set(key, {
         name: location?.name || (pickupMode ? "Local de coleta não informado" : "Endereço não informado"),
         description, orders: []

@@ -34,6 +34,7 @@ async function setup(orders, error = "") {
     OrderData: {
       shortItemDescription: orderDataWindow.OrderData.shortItemDescription,
       pickupLocationDescription: orderDataWindow.OrderData.pickupLocationDescription,
+      formatDeliveryAddress: orderDataWindow.OrderData.formatDeliveryAddress,
       loadDeliveryOrders: async () => { if (error) throw new Error(error); return orders; },
       orderIdentifier: (order) => order.identifier || order.id,
       money: (value) => `R$ ${value.toFixed(2)}`,
@@ -83,6 +84,18 @@ test("agrupa por endereço, mostra até três itens e destaca prazos", async () 
   assert.match(html, /data-unit="Caixa &quot;grande&quot;"/);
   assert.match(html, /<div class="table-scroll"><table class="items-table consolidated-table">/);
   assert.doesNotMatch(html, /PED-3|PED-4|PED-5|PED-6|PED-9|PED-10/);
+});
+
+test("endereço de entrega exibe o CEP ao final também quando recebido em campos estruturados", async () => {
+  const base = { descricao: "Pedido", fornecedor: "Empresa", status: "em aberto", total: 10,
+    valor_aberto: 10, itens: [{ descricao: "Material", quantidade: 1, valor_unitario: 10 }] };
+  const { get } = await setup([{
+    ...base, id: "PED-CEP", identifier: "2026-AF-5001", deliveryLocationId: "loc-1",
+    deliveryLocation: { name: "Almoxarifado", cep: "12930-009", number: "117",
+      address: "Rua Zeferino de Lima, Centro, Tuiuti - SP" }
+  }]);
+  assert.match(get("deliveryResults").innerHTML,
+    /Rua Zeferino de Lima, n° 117 - Centro - Tuiuti \/ SP; CEP: 12930-009/);
 });
 
 test("cada AF mostra até três itens e a quantidade restante, sem limitar OS", async () => {

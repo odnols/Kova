@@ -63,9 +63,27 @@
   };
   const formatDeliveryAddress = (description) => {
     const value = String(description || "").trim();
-    const match = value.match(/^CEP:\s*([\d-]+),\s*Nº\s*([^,]+?)(?:\s*-\s*(.*))?$/i);
-    if (!match) return value;
-    const [, cep, number, rawAddress = ""] = match;
+    if (!value) return value;
+
+    // Aceita tanto o formato armazenado atualmente (CEP no início) quanto
+    // cadastros/endereços antigos que trazem o CEP ao final da descrição.
+    const prefixMatch = value.match(/^CEP:\s*([\d-]+),\s*Nº\s*([^,]+?)(?:\s*-\s*(.*))?$/i);
+    const suffixMatch = value.match(/^(.*?)(?:[;,]\s*)CEP:\s*([\d-]+)\s*$/i);
+    let cep, number, rawAddress;
+
+    if (prefixMatch) {
+      [, cep, number, rawAddress = ""] = prefixMatch;
+    } else if (suffixMatch) {
+      rawAddress = suffixMatch[1].trim().replace(/[;,\s]+$/, "");
+      cep = suffixMatch[2];
+      const numberMatch = rawAddress.match(/(?:^|[,;]\s*|\s-\s*)Nº\s*([^,;\s-]+)\s*/i);
+      if (!numberMatch) return value;
+      number = numberMatch[1];
+      rawAddress = rawAddress.replace(numberMatch[0], ", ").replace(/^\s*[,;-]+|[,;\s]+$/g, "");
+    } else {
+      return value;
+    }
+
     const parts = rawAddress.split(",").map((part) => part.trim()).filter(Boolean);
     const complementIndex = parts.findIndex((part) => /^Complemento:/i.test(part));
     const complement = complementIndex >= 0 ? parts.splice(complementIndex).join(", ") : "";
